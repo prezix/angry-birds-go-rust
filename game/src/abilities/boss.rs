@@ -9,7 +9,9 @@ pub struct BlueBossAbility {
 
 impl BlueBossAbility {
     pub fn new(level: f32) -> BlueBossAbility {
-        BlueBossAbility { base: AbilityBase::new(level) }
+        BlueBossAbility {
+            base: AbilityBase::new(level),
+        }
     }
 }
 
@@ -35,7 +37,9 @@ pub struct ChuckBossAbility {
 
 impl ChuckBossAbility {
     pub fn new(level: f32) -> ChuckBossAbility {
-        ChuckBossAbility { base: AbilityBase::new(level) }
+        ChuckBossAbility {
+            base: AbilityBase::new(level),
+        }
     }
 }
 

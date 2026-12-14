@@ -16,7 +16,10 @@ fn tracks() -> Vec<PathBuf> {
         }
     }
     let mut v = Vec::new();
-    walk(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../assets292/tracks"), &mut v);
+    walk(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../assets292/tracks"),
+        &mut v,
+    );
     v.sort();
     v
 }
@@ -42,23 +45,48 @@ fn every_track_parses_and_is_sane() {
     for f in tracks() {
         let data = std::fs::read(&f).unwrap();
         let s = stm::parse(&data).unwrap_or_else(|e| panic!("{}: {e}", f.display()));
-        assert!(!s.sections.is_empty() && !s.meshes.is_empty() && !s.kd_trees.is_empty(), "{}", f.display());
+        assert!(
+            !s.sections.is_empty() && !s.meshes.is_empty() && !s.kd_trees.is_empty(),
+            "{}",
+            f.display()
+        );
         for m in &s.meshes {
-            assert!(m.indices.iter().all(|&i| (i as usize) < m.vertices.len()), "{} {}", f.display(), m.section_name);
-            assert!(m.vertices.iter().all(|v| v.pos.iter().all(|c| c.is_finite())));
+            assert!(
+                m.indices.iter().all(|&i| (i as usize) < m.vertices.len()),
+                "{} {}",
+                f.display(),
+                m.section_name
+            );
+            assert!(m
+                .vertices
+                .iter()
+                .all(|v| v.pos.iter().all(|c| c.is_finite())));
         }
         let tris = s.collision_triangles();
-        assert!(tris.iter().all(|t| t.v.iter().all(|p| p.iter().all(|c| c.is_finite()))));
+        assert!(tris
+            .iter()
+            .all(|t| t.v.iter().all(|p| p.iter().all(|c| c.is_finite()))));
         // the race spline must run on the collision surface (sample every 5th point; most must lie over a triangle (the line floats 0-5 m above the surface; multi-level tracks differ more))
-        let sp = s.spline("race_001").or_else(|| s.pvs.splines.iter().find(|x| x.name.starts_with("race_"))).expect("race spline");
+        let sp = s
+            .spline("race_001")
+            .or_else(|| s.pvs.splines.iter().find(|x| x.name.starts_with("race_")))
+            .expect("race spline");
         let (mut hit, mut total) = (0, 0);
         for p in sp.points.iter().step_by(5) {
             total += 1;
-            if tris.iter().filter_map(|t| point_in_tri_xz(*p, t)).any(|y| y.is_finite()) {
+            if tris
+                .iter()
+                .filter_map(|t| point_in_tri_xz(*p, t))
+                .any(|y| y.is_finite())
+            {
                 hit += 1;
             }
         }
-        assert!(hit * 10 >= total * 9, "{}: only {hit}/{total} race spline points lie on the collision surface", f.display());
+        assert!(
+            hit * 10 >= total * 9,
+            "{}: only {hit}/{total} race spline points lie on the collision surface",
+            f.display()
+        );
     }
 }
 
@@ -74,7 +102,9 @@ fn dbg_spline_offsets() {
             let mut best: Option<f32> = None;
             for y in tris.iter().filter_map(|t| point_in_tri_xz(*p, t)) {
                 let d = p[1] - y;
-                if best.map_or(true, |b| d.abs() < b.abs()) { best = Some(d); }
+                if best.map_or(true, |b| d.abs() < b.abs()) {
+                    best = Some(d);
+                }
             }
             offs.push(best.map(|d| (d * 10.0).round() / 10.0));
         }
@@ -90,14 +120,21 @@ fn normals_are_unit_length() {
         for m in s.meshes.iter().filter(|m| m.vertex_flags & 4 != 0) {
             for v in &m.vertices {
                 n += 1;
-                let l = (v.normal[0] * v.normal[0] + v.normal[1] * v.normal[1] + v.normal[2] * v.normal[2]).sqrt();
+                let l = (v.normal[0] * v.normal[0]
+                    + v.normal[1] * v.normal[1]
+                    + v.normal[2] * v.normal[2])
+                    .sqrt();
                 if (l - 1.0).abs() < 0.06 {
                     ok += 1;
                 }
             }
         }
         println!("{}: {ok}/{n}", f.display());
-        assert!(n == 0 || ok * 10 >= n * 9, "{}: normals are not unit length ({ok}/{n})", f.display());
+        assert!(
+            n == 0 || ok * 10 >= n * 9,
+            "{}: normals are not unit length ({ok}/{n})",
+            f.display()
+        );
     }
 }
 
@@ -107,7 +144,11 @@ fn toc_has_no_split_entries_and_tiles_the_file() {
         let data = std::fs::read(&f).unwrap();
         let s = stm::parse(&data).unwrap();
         // NonStreamedLoad's split/skip fields (+0x30/+0x34) are unused in every shipped track
-        assert!(s.toc.iter().all(|e| e.skip_a == 0 && e.skip_b == 0), "{}", f.display());
+        assert!(
+            s.toc.iter().all(|e| e.skip_a == 0 && e.skip_b == 0),
+            "{}",
+            f.display()
+        );
         // every byte after the toc belongs to exactly one entry (disk block + streamed section data)
         let mut spans: Vec<(u32, u32, String)> = Vec::new();
         for e in s.toc.iter().filter(|e| e.disk_size != 0) {
@@ -126,7 +167,12 @@ fn toc_has_no_split_entries_and_tiles_the_file() {
             assert_eq!(*off, at, "{}: gap/overlap before {name}", f.display());
             at = off + len;
         }
-        assert_eq!(at as usize, data.len(), "{}: bytes after the last entry", f.display());
+        assert_eq!(
+            at as usize,
+            data.len(),
+            "{}: bytes after the last entry",
+            f.display()
+        );
     }
 }
 
@@ -138,10 +184,18 @@ fn visual_meshes_lie_on_the_collision_surface() {
         let s = stm::parse(&std::fs::read(&f).unwrap()).unwrap();
         let tris = s.collision_triangles();
         let (mut near, mut total) = (0, 0);
-        for m in s.meshes_for_quality(2).into_iter().filter(|m| m.section_name.to_lowercase().starts_with("road_")) {
+        for m in s
+            .meshes_for_quality(2)
+            .into_iter()
+            .filter(|m| m.section_name.to_lowercase().starts_with("road_"))
+        {
             for v in m.vertices.iter().step_by(37) {
                 total += 1;
-                if tris.iter().filter_map(|t| point_in_tri_xz(v.pos, t)).any(|y| (y - v.pos[1]).abs() < 1.0) {
+                if tris
+                    .iter()
+                    .filter_map(|t| point_in_tri_xz(v.pos, t))
+                    .any(|y| (y - v.pos[1]).abs() < 1.0)
+                {
                     near += 1;
                 }
             }
@@ -161,9 +215,21 @@ fn collision_triangle_normals_match_geometry() {
         let s = stm::parse(&std::fs::read(&f).unwrap()).unwrap();
         let (mut n, mut ok, mut same_dir) = (0usize, 0usize, 0usize);
         for t in s.collision_triangles() {
-            let e1 = [t.v[1][0] - t.v[0][0], t.v[1][1] - t.v[0][1], t.v[1][2] - t.v[0][2]];
-            let e2 = [t.v[2][0] - t.v[0][0], t.v[2][1] - t.v[0][1], t.v[2][2] - t.v[0][2]];
-            let c = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+            let e1 = [
+                t.v[1][0] - t.v[0][0],
+                t.v[1][1] - t.v[0][1],
+                t.v[1][2] - t.v[0][2],
+            ];
+            let e2 = [
+                t.v[2][0] - t.v[0][0],
+                t.v[2][1] - t.v[0][1],
+                t.v[2][2] - t.v[0][2],
+            ];
+            let c = [
+                e1[1] * e2[2] - e1[2] * e2[1],
+                e1[2] * e2[0] - e1[0] * e2[2],
+                e1[0] * e2[1] - e1[1] * e2[0],
+            ];
             let l = (c[0] * c[0] + c[1] * c[1] + c[2] * c[2]).sqrt();
             if l < 1e-6 {
                 continue;
@@ -177,7 +243,10 @@ fn collision_triangle_normals_match_geometry() {
                 same_dir += 1;
             }
         }
-        println!("{}: {ok}/{n} normals match the triangle plane, {same_dir} wound the same way", f.display());
+        println!(
+            "{}: {ok}/{n} normals match the triangle plane, {same_dir} wound the same way",
+            f.display()
+        );
         assert!(ok * 100 >= n * 99);
     }
 }
@@ -195,6 +264,10 @@ fn dbg_tri_flags() {
             *us.entry(t.user).or_default() += 1;
             *mt.entry(t.material).or_default() += 1;
         }
-        println!("{}: mat {mt:?} flags {fl:?} user {:?}", f.display(), us.iter().take(6).collect::<Vec<_>>());
+        println!(
+            "{}: mat {mt:?} flags {fl:?} user {:?}",
+            f.display(),
+            us.iter().take(6).collect::<Vec<_>>()
+        );
     }
 }

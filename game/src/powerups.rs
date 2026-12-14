@@ -281,7 +281,12 @@ impl PlayerPowerups {
     /// sponsor campaign running and ad feature 6 active the SpeedBooster is switched on for free via
     /// `SetPowerUpActive(2, 1)` (force). Returns true when it was newly activated (the caller then plays the
     /// power-up UI sounds `OnPowerUpSelected(2)`, `OnEvent(0x26)` and bumps the `UsePowerUp` achievement counter).
-    pub fn sponsored_speedbooster_on_game_begin(&mut self, game_32cc_set: bool, campaign_active: bool, ad_feature_6: bool) -> bool {
+    pub fn sponsored_speedbooster_on_game_begin(
+        &mut self,
+        game_32cc_set: bool,
+        campaign_active: bool,
+        ad_feature_6: bool,
+    ) -> bool {
         if game_32cc_set && campaign_active && ad_feature_6 {
             return self.set_active(2, true) == 1;
         }
@@ -352,17 +357,29 @@ impl Default for DebugTweakables {
 }
 
 fn xml_f32(doc: &roxmltree::Document, tag: &str) -> Option<f32> {
-    doc.descendants().find(|n| n.has_tag_name(tag)).and_then(|n| n.text()).and_then(|t| t.trim().parse::<f32>().ok())
+    doc.descendants()
+        .find(|n| n.has_tag_name(tag))
+        .and_then(|n| n.text())
+        .and_then(|t| t.trim().parse::<f32>().ok())
 }
 fn xml_i32(doc: &roxmltree::Document, tag: &str) -> Option<i32> {
-    doc.descendants().find(|n| n.has_tag_name(tag)).and_then(|n| n.text()).and_then(|t| t.trim().parse::<i32>().ok())
+    doc.descendants()
+        .find(|n| n.has_tag_name(tag))
+        .and_then(|n| n.text())
+        .and_then(|t| t.trim().parse::<i32>().ok())
 }
 
 fn sec_f32(sec: &roxmltree::Node, tag: &str) -> Option<f32> {
-    sec.children().find(|n| n.is_element() && n.has_tag_name(tag)).and_then(|n| n.text()).and_then(|t| t.trim().parse::<f32>().ok())
+    sec.children()
+        .find(|n| n.is_element() && n.has_tag_name(tag))
+        .and_then(|n| n.text())
+        .and_then(|t| t.trim().parse::<f32>().ok())
 }
 fn sec_i32(sec: &roxmltree::Node, tag: &str) -> Option<i32> {
-    sec.children().find(|n| n.is_element() && n.has_tag_name(tag)).and_then(|n| n.text()).and_then(|t| t.trim().parse::<i32>().ok())
+    sec.children()
+        .find(|n| n.is_element() && n.has_tag_name(tag))
+        .and_then(|n| n.text())
+        .and_then(|t| t.trim().parse::<i32>().ok())
 }
 
 impl DebugTweakables {
@@ -372,22 +389,33 @@ impl DebugTweakables {
     /// reads). Missing keys keep their [`Default`].
     pub fn from_xml(xml: &str) -> Option<DebugTweakables> {
         let doc = roxmltree::Document::parse(xml).ok()?;
-        let sec = doc.descendants().find(|n| n.is_element() && n.has_tag_name("Powerup"))?;
+        let sec = doc
+            .descendants()
+            .find(|n| n.is_element() && n.has_tag_name("Powerup"))?;
         let d = DebugTweakables::default();
         Some(DebugTweakables {
-            autorepair_start_delay: sec_f32(&sec, "Autorepair_Start_Delay").unwrap_or(d.autorepair_start_delay),
-            autorepair_vfx_delay: sec_f32(&sec, "Autorepair_VFX_Delay").unwrap_or(d.autorepair_vfx_delay),
-            autorepair_damaged_pieces: sec_i32(&sec, "Autorepair_Damaged_Pieces").unwrap_or(d.autorepair_damaged_pieces),
+            autorepair_start_delay: sec_f32(&sec, "Autorepair_Start_Delay")
+                .unwrap_or(d.autorepair_start_delay),
+            autorepair_vfx_delay: sec_f32(&sec, "Autorepair_VFX_Delay")
+                .unwrap_or(d.autorepair_vfx_delay),
+            autorepair_damaged_pieces: sec_i32(&sec, "Autorepair_Damaged_Pieces")
+                .unwrap_or(d.autorepair_damaged_pieces),
             drift_angle_start: sec_f32(&sec, "Drift_Angle_Start").unwrap_or(d.drift_angle_start),
             drift_angle_stop: sec_f32(&sec, "Drift_Angle_Stop").unwrap_or(d.drift_angle_stop),
             drift_speed_start: sec_f32(&sec, "Drift_Speed_Start").unwrap_or(d.drift_speed_start),
             boost_push_factor: sec_f32(&sec, "Boost_Push_Factor").unwrap_or(d.boost_push_factor),
-            boost_camera_max_distance: sec_f32(&sec, "Boost_Camera_Max_Distance").unwrap_or(d.boost_camera_max_distance),
-            boost_camera_start_speed: sec_f32(&sec, "Boost_Camera_Start_Speed").unwrap_or(d.boost_camera_start_speed),
-            boost_camera_end_speed: sec_f32(&sec, "Boost_Camera_End_Speed").unwrap_or(d.boost_camera_end_speed),
-            boost_camera_start_delay: sec_f32(&sec, "Boost_Camera_Start_Delay").unwrap_or(d.boost_camera_start_delay),
-            king_sling_force_multiplier: sec_f32(&sec, "King_Sling_Force_Multiplier").unwrap_or(d.king_sling_force_multiplier),
-            king_sling_catchup_disabled_time: sec_f32(&sec, "King_Sling_Catchup_Disabled_Time").unwrap_or(d.king_sling_catchup_disabled_time),
+            boost_camera_max_distance: sec_f32(&sec, "Boost_Camera_Max_Distance")
+                .unwrap_or(d.boost_camera_max_distance),
+            boost_camera_start_speed: sec_f32(&sec, "Boost_Camera_Start_Speed")
+                .unwrap_or(d.boost_camera_start_speed),
+            boost_camera_end_speed: sec_f32(&sec, "Boost_Camera_End_Speed")
+                .unwrap_or(d.boost_camera_end_speed),
+            boost_camera_start_delay: sec_f32(&sec, "Boost_Camera_Start_Delay")
+                .unwrap_or(d.boost_camera_start_delay),
+            king_sling_force_multiplier: sec_f32(&sec, "King_Sling_Force_Multiplier")
+                .unwrap_or(d.king_sling_force_multiplier),
+            king_sling_catchup_disabled_time: sec_f32(&sec, "King_Sling_Catchup_Disabled_Time")
+                .unwrap_or(d.king_sling_catchup_disabled_time),
         })
     }
 
@@ -659,10 +687,19 @@ impl AutoRepair {
         for i in 0..NUM_BODY_PARTS {
             if body.state[i] == 4 {
                 if body.vfx_effect[i] != -1 {
-                    effects.push(CarEffect::Particle { name: body.effect_name[i].clone(), car: Some(car), pos: Vec3::ZERO });
+                    effects.push(CarEffect::Particle {
+                        name: body.effect_name[i].clone(),
+                        car: Some(car),
+                        pos: Vec3::ZERO,
+                    });
                 }
             } else if body.has_smackable[i] {
-                effects.push(CarEffect::Other { tag: "RemoveSmackable", car: Some(car), vals: [i as f32, 1.0, 0.0, 0.0], pos: Vec3::ZERO });
+                effects.push(CarEffect::Other {
+                    tag: "RemoveSmackable",
+                    car: Some(car),
+                    vals: [i as f32, 1.0, 0.0, 0.0],
+                    pos: Vec3::ZERO,
+                });
             }
         }
         body.reset_all();
@@ -692,7 +729,13 @@ pub struct PowerupVfx {
 
 impl Default for PowerupVfx {
     fn default() -> Self {
-        PowerupVfx { repair_vfx: false, boost_vfx: false, boost_start_sound: false, boost_loop_sound: false, boost_ramp: 0.0 }
+        PowerupVfx {
+            repair_vfx: false,
+            boost_vfx: false,
+            boost_start_sound: false,
+            boost_loop_sound: false,
+            boost_ramp: 0.0,
+        }
     }
 }
 
@@ -742,7 +785,12 @@ pub struct PowerupFrame {
 ///   `SpeedBoostEffect`; sound `ABY_powerup_boost_start`, then `ABY_powerup_boost_loop` once the start sound ended.
 ///   When the power-up (or the player) is gone: particle removed, `ABY_powerup_boost_stop`.
 /// * KingSling has no per-frame particle here; its spawn burst is [`king_sling_spawn_in_effect`].
-pub fn integrate_powerups(inp: &PowerupInput, pu: &PlayerPowerups, vfx: &mut PowerupVfx, tw: &DebugTweakables) -> PowerupFrame {
+pub fn integrate_powerups(
+    inp: &PowerupInput,
+    pu: &PlayerPowerups,
+    vfx: &mut PowerupVfx,
+    tw: &DebugTweakables,
+) -> PowerupFrame {
     let mut out = PowerupFrame::default();
     let car = inp.car;
     let _ = tw;
@@ -757,19 +805,41 @@ pub fn integrate_powerups(inp: &PowerupInput, pu: &PlayerPowerups, vfx: &mut Pow
             if !vfx.repair_vfx {
                 if inp.repairing {
                     vfx.repair_vfx = true;
-                    out.effects.push(CarEffect::Particle { name: "AutoRepair/RepairEffect".to_string(), car: Some(car), pos: Vec3::ZERO });
+                    out.effects.push(CarEffect::Particle {
+                        name: "AutoRepair/RepairEffect".to_string(),
+                        car: Some(car),
+                        pos: Vec3::ZERO,
+                    });
                     if inp.local_audio {
-                        out.effects.push(CarEffect::Sound { name: "ABY_powerup_autorepair".to_string(), car: Some(car) });
-                        out.effects.push(CarEffect::Other { tag: "VoiceOnPowerUp", car: Some(car), vals: [inp.character as f32, 0.0, 0.0, 0.0], pos: Vec3::ZERO });
+                        out.effects.push(CarEffect::Sound {
+                            name: "ABY_powerup_autorepair".to_string(),
+                            car: Some(car),
+                        });
+                        out.effects.push(CarEffect::Other {
+                            tag: "VoiceOnPowerUp",
+                            car: Some(car),
+                            vals: [inp.character as f32, 0.0, 0.0, 0.0],
+                            pos: Vec3::ZERO,
+                        });
                     }
                 }
             } else if !inp.repairing {
                 vfx.repair_vfx = false;
-                out.effects.push(CarEffect::Other { tag: "RemoveParticle:RepairEffect", car: Some(car), vals: [0.0; 4], pos: Vec3::ZERO });
+                out.effects.push(CarEffect::Other {
+                    tag: "RemoveParticle:RepairEffect",
+                    car: Some(car),
+                    vals: [0.0; 4],
+                    pos: Vec3::ZERO,
+                });
             }
         } else if vfx.repair_vfx {
             vfx.repair_vfx = false;
-            out.effects.push(CarEffect::Other { tag: "RemoveParticle:RepairEffect", car: Some(car), vals: [0.0; 4], pos: Vec3::ZERO });
+            out.effects.push(CarEffect::Other {
+                tag: "RemoveParticle:RepairEffect",
+                car: Some(car),
+                vals: [0.0; 4],
+                pos: Vec3::ZERO,
+            });
         }
     }
     // ---- SpeedBooster ----
@@ -783,11 +853,22 @@ pub fn integrate_powerups(inp: &PowerupInput, pu: &PlayerPowerups, vfx: &mut Pow
             return out;
         }
         vfx.boost_vfx = true;
-        let name = if inp.branded { "SpeedBoostBranded/SpeedBoostEffect" } else { "SpeedBoost/SpeedBoostEffect" };
-        out.effects.push(CarEffect::Particle { name: name.to_string(), car: Some(car), pos: Vec3::ZERO });
+        let name = if inp.branded {
+            "SpeedBoostBranded/SpeedBoostEffect"
+        } else {
+            "SpeedBoost/SpeedBoostEffect"
+        };
+        out.effects.push(CarEffect::Particle {
+            name: name.to_string(),
+            car: Some(car),
+            pos: Vec3::ZERO,
+        });
         if !vfx.boost_start_sound && !vfx.boost_loop_sound {
             vfx.boost_start_sound = true;
-            out.effects.push(CarEffect::Sound { name: "ABY_powerup_boost_start".to_string(), car: Some(car) });
+            out.effects.push(CarEffect::Sound {
+                name: "ABY_powerup_boost_start".to_string(),
+                car: Some(car),
+            });
         }
     }
     // follow the car, ramp (+0x1c60) and the start -> loop sound hand-over
@@ -796,7 +877,10 @@ pub fn integrate_powerups(inp: &PowerupInput, pu: &PlayerPowerups, vfx: &mut Pow
     if vfx.boost_start_sound && !inp.boost_start_sound_playing {
         vfx.boost_start_sound = false;
         vfx.boost_loop_sound = true;
-        out.effects.push(CarEffect::Sound { name: "ABY_powerup_boost_loop".to_string(), car: Some(car) });
+        out.effects.push(CarEffect::Sound {
+            name: "ABY_powerup_boost_loop".to_string(),
+            car: Some(car),
+        });
     }
     out
 }
@@ -809,8 +893,16 @@ fn stop_boost(inp: &PowerupInput, vfx: &mut PowerupVfx, out: &mut PowerupFrame) 
     vfx.boost_vfx = false;
     vfx.boost_start_sound = false;
     vfx.boost_loop_sound = false;
-    out.effects.push(CarEffect::Other { tag: "RemoveParticle:SpeedBoostEffect", car: Some(inp.car), vals: [0.0; 4], pos: Vec3::ZERO });
-    out.effects.push(CarEffect::Sound { name: "ABY_powerup_boost_stop".to_string(), car: Some(inp.car) });
+    out.effects.push(CarEffect::Other {
+        tag: "RemoveParticle:SpeedBoostEffect",
+        car: Some(inp.car),
+        vals: [0.0; 4],
+        pos: Vec3::ZERO,
+    });
+    out.effects.push(CarEffect::Sound {
+        name: "ABY_powerup_boost_stop".to_string(),
+        car: Some(inp.car),
+    });
 }
 
 /// `CEnvObjectManager::EnableKingSlingForPlayer() @001e5140`: when KingSling is chosen the local player's launch
@@ -818,7 +910,11 @@ fn stop_boost(inp: &PowerupInput, vfx: &mut PowerupVfx, out: &mut PowerupFrame) 
 /// (`this+0x4750 = 0x3dcccccd`).
 pub fn king_sling_spawn_in_effect(pu: &PlayerPowerups, car: CarId) -> Option<CarEffect> {
     if pu.is_active(0) {
-        Some(CarEffect::Particle { name: "KingSlingSpawnIn".to_string(), car: Some(car), pos: Vec3::ZERO })
+        Some(CarEffect::Particle {
+            name: "KingSlingSpawnIn".to_string(),
+            car: Some(car),
+            pos: Vec3::ZERO,
+        })
     } else {
         None
     }
@@ -838,7 +934,13 @@ pub fn king_sling_launch_scale(pu: &PlayerPowerups, is_player: bool, tw: &DebugT
 /// inside `if (car+0x1af0 != 0)`, i.e. only for the human car): returns the
 /// new value of the timer. With KingSling it is raised to at least `King_Sling_Catchup_Disabled_Time` (0x5d),
 /// otherwise -- only when `0 <= t_a - t_b < 0.1` (`DAT_0019a0ec`, `just_launched`) -- to at least 5.0.
-pub fn catchup_disabled_floor(current: f32, is_player: bool, pu: &PlayerPowerups, tw: &DebugTweakables, just_launched: bool) -> f32 {
+pub fn catchup_disabled_floor(
+    current: f32,
+    is_player: bool,
+    pu: &PlayerPowerups,
+    tw: &DebugTweakables,
+    just_launched: bool,
+) -> f32 {
     if !is_player {
         return current;
     }
@@ -863,10 +965,27 @@ pub fn catchup_disabled_floor(current: f32, is_player: bool, pu: &PlayerPowerups
 /// `Boost_Camera_Max_Distance * clamp01((speed - Start_Speed)/(End_Speed - Start_Speed)) * clamp01(boost_time / Start_Delay)`
 /// (`speed` = `CCar+0x1ab4`, `boost_time` = `CCar+0x1c44`; the clamp floor constant `DAT_001a43e0` is 0.0).
 pub fn boost_cam_behind_mod(speed: f32, boost_time: f32, tw: &DebugTweakables) -> f32 {
-    let a = (speed - tw.boost_camera_start_speed) / (tw.boost_camera_end_speed - tw.boost_camera_start_speed);
-    let a = if 0.0 <= a { if a > 1.0 { 1.0 } else { a } } else { 0.0 };
+    let a = (speed - tw.boost_camera_start_speed)
+        / (tw.boost_camera_end_speed - tw.boost_camera_start_speed);
+    let a = if 0.0 <= a {
+        if a > 1.0 {
+            1.0
+        } else {
+            a
+        }
+    } else {
+        0.0
+    };
     let b = boost_time / tw.boost_camera_start_delay;
-    let b = if 0.0 <= b { if b > 1.0 { 1.0 } else { b } } else { 0.0 };
+    let b = if 0.0 <= b {
+        if b > 1.0 {
+            1.0
+        } else {
+            b
+        }
+    } else {
+        0.0
+    };
     tw.boost_camera_max_distance * a * b
 }
 
@@ -1097,7 +1216,19 @@ pub struct Pickup {
 
 impl Pickup {
     pub fn new(kind: PickupKind, pos: Vec3, extent: f32) -> Pickup {
-        Pickup { kind, pos, extent, active: true, picked: false, picker: None, picker_player: -1, timer: 0.0, token_kind: 0, nearly_missed: false, model_loaded: true }
+        Pickup {
+            kind,
+            pos,
+            extent,
+            active: true,
+            picked: false,
+            picker: None,
+            picker_player: -1,
+            timer: 0.0,
+            token_kind: 0,
+            nearly_missed: false,
+            model_loaded: true,
+        }
     }
 
     /// `CPickup*::IsInRadius(CXGSVector32 const&, float, int)` (e.g. `CPickupCoin::IsInRadius @001e7380`).
@@ -1112,7 +1243,12 @@ impl Pickup {
     /// `CPickup*::CanBePicked(CCar*)` (coin @001e77b0, gem @001ec0e8, mega coin @001ee484, large token @001eae6c,
     /// gift box @001ecdd8, seed-rush token @001e83c0). `fruit_rush_blocks` is the global tested by the plain token
     /// (`DAT_001e8414 + 0x1e83e4`): a car with `flag_1af4` cannot pick it while it is set.
-    pub fn can_be_picked(&self, car: Option<&PickupCar>, ctx: &PickupCtx, fruit_rush_blocks: bool) -> bool {
+    pub fn can_be_picked(
+        &self,
+        car: Option<&PickupCar>,
+        ctx: &PickupCtx,
+        fruit_rush_blocks: bool,
+    ) -> bool {
         let blocked = car.map(|c| c.flag_1af4).unwrap_or(false);
         match self.kind {
             PickupKind::Coin => !blocked && ctx.mp_idle && self.active && !self.picked,
@@ -1122,7 +1258,10 @@ impl Pickup {
                 }
                 self.active && !self.picked
             }
-            PickupKind::Gem | PickupKind::MegaCoin | PickupKind::SeedRushTokenLarge | PickupKind::GiftBox => !blocked && self.active && !self.picked,
+            PickupKind::Gem
+            | PickupKind::MegaCoin
+            | PickupKind::SeedRushTokenLarge
+            | PickupKind::GiftBox => !blocked && self.active && !self.picked,
             PickupKind::Boost => true,
             _ => false,
         }
@@ -1148,14 +1287,23 @@ impl Pickup {
     /// token @001e871c, large token @001eada8, gem @001ec050, gift box @001ecc8c, mega coin @001ee3b8.
     /// `gap` (token only) = `|car - token| - (radius + extent)`: positive means "close but not touching".
     /// `behind` (token only) = `dot(car - token, car_axis0) >= 0` (the token has been passed).
-    pub fn on_car_in_radius(&mut self, car: &PickupCar, ctx: &PickupCtx, gap: f32, behind: bool) -> Vec<PickupEvent> {
+    pub fn on_car_in_radius(
+        &mut self,
+        car: &PickupCar,
+        ctx: &PickupCtx,
+        gap: f32,
+        behind: bool,
+    ) -> Vec<PickupEvent> {
         let mut ev = Vec::new();
         match self.kind {
             PickupKind::Coin => {
                 self.timer = 0.0;
                 self.picked = car.is_player;
                 self.picker = Some(car.id);
-                ev.push(PickupEvent::Coins { car: car.id, value: coin_value(ctx) });
+                ev.push(PickupEvent::Coins {
+                    car: car.id,
+                    value: coin_value(ctx),
+                });
                 ev.push(PickupEvent::Sound { id: 2 });
             }
             PickupKind::Boost => {
@@ -1177,7 +1325,10 @@ impl Pickup {
                 self.picked = car.player_index != -1;
                 self.picker_player = car.player_index;
                 if car.is_player {
-                    ev.push(PickupEvent::Coins { car: car.id, value: coins_value(MEGA_COIN_VALUE, ctx) });
+                    ev.push(PickupEvent::Coins {
+                        car: car.id,
+                        value: coins_value(MEGA_COIN_VALUE, ctx),
+                    });
                     ev.push(PickupEvent::Sound { id: 2 });
                 }
             }
@@ -1198,7 +1349,10 @@ impl Pickup {
                         ev.push(PickupEvent::GiftBoxFirst { car: car.id });
                         ev.push(PickupEvent::Sound { id: 6 });
                     } else {
-                        ev.push(PickupEvent::Coins { car: car.id, value: coin_value(ctx) });
+                        ev.push(PickupEvent::Coins {
+                            car: car.id,
+                            value: coin_value(ctx),
+                        });
                         ev.push(PickupEvent::Sound { id: 2 });
                     }
                 }
@@ -1218,10 +1372,16 @@ impl Pickup {
                 self.picker_player = car.player_index;
                 if ctx.fruit_rush_mode < 2 {
                     if car.is_player {
-                        ev.push(PickupEvent::Fruit { car: car.id, kind: self.token_kind });
+                        ev.push(PickupEvent::Fruit {
+                            car: car.id,
+                            kind: self.token_kind,
+                        });
                     }
                 } else if car.is_player {
-                    ev.push(PickupEvent::Coins { car: car.id, value: coin_value(ctx) });
+                    ev.push(PickupEvent::Coins {
+                        car: car.id,
+                        value: coin_value(ctx),
+                    });
                     ev.push(PickupEvent::Sound { id: 2 });
                 }
             }
@@ -1249,7 +1409,12 @@ pub fn seed_token_particle_name(kind: u8) -> Option<&'static str> {
 /// projection are visited): for every pickup that `can_be_picked` and `is_in_radius`, in list order, returns its index.
 /// (The original also lets an active ability pick objects up first, `CheckPickupByAbility @001dd88c`:
 /// UNRESOLVED -- the ability type table belongs to `abilities.rs`.)
-pub fn pickups_in_radius(list: &[Pickup], car: &PickupCar, ctx: &PickupCtx, radius: f32) -> Vec<usize> {
+pub fn pickups_in_radius(
+    list: &[Pickup],
+    car: &PickupCar,
+    ctx: &PickupCtx,
+    radius: f32,
+) -> Vec<usize> {
     let mut v = Vec::new();
     for (i, p) in list.iter().enumerate() {
         if p.can_be_picked(Some(car), ctx, false) && p.is_in_radius(car.pos, radius) {
@@ -1345,10 +1510,16 @@ pub struct ScoreConfig {
 pub const THEME_NAMES: [&str; 5] = ["Seedway", "RockyRoad", "Air", "Stunt", "SubZero"];
 
 fn child_f32(n: &roxmltree::Node, tag: &str) -> Option<f32> {
-    n.children().find(|c| c.has_tag_name(tag)).and_then(|c| c.text()).and_then(|t| t.trim().parse::<f32>().ok())
+    n.children()
+        .find(|c| c.has_tag_name(tag))
+        .and_then(|c| c.text())
+        .and_then(|t| t.trim().parse::<f32>().ok())
 }
 fn child_i32(n: &roxmltree::Node, tag: &str) -> Option<i32> {
-    n.children().find(|c| c.has_tag_name(tag)).and_then(|c| c.text()).and_then(|t| t.trim().parse::<i32>().ok())
+    n.children()
+        .find(|c| c.has_tag_name(tag))
+        .and_then(|c| c.text())
+        .and_then(|t| t.trim().parse::<i32>().ok())
 }
 
 impl ScoreConfig {
@@ -1387,18 +1558,48 @@ impl ScoreConfig {
             match n.tag_name().name() {
                 "ScoreCounterFinishingPosition" => c.has_finishing_position = true,
                 "ScoreCounterJenga" => c.has_jenga = true,
-                "ScoreCounterFinishingFruit" => c.fruit = Some([f("PercentForMinScore"), f("PercentForMaxScore"), f("MinFruitScore"), f("MaxFruitScore")]),
-                "ScoreCounterFinishingTime" => c.time = Some([f("PercentOverForMaxScore"), f("PercentOverForMinScore"), f("MaxTimeScore"), f("MinTimeScore")]),
-                "ScoreCounterDamageDone" => c.damage_done = Some([f("ScorePerDamagePoint"), f("PerCCPowerModifier")]),
-                "ScoreCounterDeaths" => c.deaths = Some([f("MaxScoreDivisor"), f("MultiplierPerDeath")]),
-                "ScoreCounterTopSpeed" => c.top_speed = Some(([f("SpeedThreshold"), f("X"), f("Y"), f("Z")], theme(&n))),
-                "ScoreCounterAcceleration" => c.acceleration = Some(([f("X"), f("Y"), f("Z")], theme(&n))),
+                "ScoreCounterFinishingFruit" => {
+                    c.fruit = Some([
+                        f("PercentForMinScore"),
+                        f("PercentForMaxScore"),
+                        f("MinFruitScore"),
+                        f("MaxFruitScore"),
+                    ])
+                }
+                "ScoreCounterFinishingTime" => {
+                    c.time = Some([
+                        f("PercentOverForMaxScore"),
+                        f("PercentOverForMinScore"),
+                        f("MaxTimeScore"),
+                        f("MinTimeScore"),
+                    ])
+                }
+                "ScoreCounterDamageDone" => {
+                    c.damage_done = Some([f("ScorePerDamagePoint"), f("PerCCPowerModifier")])
+                }
+                "ScoreCounterDeaths" => {
+                    c.deaths = Some([f("MaxScoreDivisor"), f("MultiplierPerDeath")])
+                }
+                "ScoreCounterTopSpeed" => {
+                    c.top_speed = Some(([f("SpeedThreshold"), f("X"), f("Y"), f("Z")], theme(&n)))
+                }
+                "ScoreCounterAcceleration" => {
+                    c.acceleration = Some(([f("X"), f("Y"), f("Z")], theme(&n)))
+                }
                 "ScoreCounterDrift" => c.drift = Some([f("ScorePerMeter"), f("MinDistance")]),
                 "ScoreCounterInAir" => c.in_air = Some([f("ScorePerMeter"), f("MinDistance")]),
                 "ScoreCounterDrafting" => c.drafting = Some([f("ScorePerMeter"), f("MinDistance")]),
-                "ScoreCounterHitBoostPad" => c.hit_boost_pad = Some(child_i32(&n, "Score").unwrap_or(0)),
+                "ScoreCounterHitBoostPad" => {
+                    c.hit_boost_pad = Some(child_i32(&n, "Score").unwrap_or(0))
+                }
                 "ScoreCounterImpactWithObject" => {
-                    c.impact = Some(([f("MinImpactVelocity"), f("MaxImpactVelocity")], [child_i32(&n, "MinImpactScore").unwrap_or(0), child_i32(&n, "MaxImpactScore").unwrap_or(0)]))
+                    c.impact = Some((
+                        [f("MinImpactVelocity"), f("MaxImpactVelocity")],
+                        [
+                            child_i32(&n, "MinImpactScore").unwrap_or(0),
+                            child_i32(&n, "MaxImpactScore").unwrap_or(0),
+                        ],
+                    ))
                 }
                 _ => {}
             }
@@ -1433,7 +1634,16 @@ impl DistanceCounter {
     /// Constructor defaults: Drift `@001f17a4` and InAir `@001f32b0` `ScorePerMeter = 20.0` (`0x41a00000`),
     /// `MinDistance = 1.0`; Drafting `@001f11a0` `ScorePerMeter = 20.0`.
     pub fn new(use_min: bool) -> DistanceCounter {
-        DistanceCounter { score: 0.0, running: false, start: Vec3::ZERO, base: 0.0, per_meter: 20.0, min_distance: 1.0, use_min, popup: ScorePopup::default() }
+        DistanceCounter {
+            score: 0.0,
+            running: false,
+            start: Vec3::ZERO,
+            base: 0.0,
+            per_meter: 20.0,
+            min_distance: 1.0,
+            use_min,
+            popup: ScorePopup::default(),
+        }
     }
     /// `Reset @001f1364` (Drift): score 0 and not running.
     pub fn reset(&mut self) {
@@ -1490,10 +1700,28 @@ pub struct PowerCounter {
 
 impl PowerCounter {
     pub fn acceleration(cfg: ([f32; 3], [f32; 5])) -> PowerCounter {
-        PowerCounter { score: 0.0, time: 0.0, kart_cc: -1, x: cfg.0[0], y: cfg.0[1], z: cfg.0[2], theme: cfg.1, speed_threshold: 0.0 }
+        PowerCounter {
+            score: 0.0,
+            time: 0.0,
+            kart_cc: -1,
+            x: cfg.0[0],
+            y: cfg.0[1],
+            z: cfg.0[2],
+            theme: cfg.1,
+            speed_threshold: 0.0,
+        }
     }
     pub fn top_speed(cfg: ([f32; 4], [f32; 5])) -> PowerCounter {
-        PowerCounter { score: 0.0, time: 0.0, kart_cc: -1, x: cfg.0[1], y: cfg.0[2], z: cfg.0[3], theme: cfg.1, speed_threshold: cfg.0[0] }
+        PowerCounter {
+            score: 0.0,
+            time: 0.0,
+            kart_cc: -1,
+            x: cfg.0[1],
+            y: cfg.0[2],
+            z: cfg.0[3],
+            theme: cfg.1,
+            speed_threshold: cfg.0[0],
+        }
     }
     /// `Reset`: score 0, time 0, cc -1.
     pub fn reset(&mut self) {
@@ -1515,7 +1743,14 @@ impl PowerCounter {
     }
     /// `CScoreCounterTopSpeed::Update(CPlayer*, float) @001f3854`: time accrues while
     /// `top_speed_of_kart * SpeedThreshold <= speed` (`car+0x1aa8 -> +0x438` x threshold vs `car+0x1ab4`).
-    pub fn update_top_speed(&mut self, dt: f32, suspended: bool, kart_top_speed: f32, speed: f32, kart_cc: i32) {
+    pub fn update_top_speed(
+        &mut self,
+        dt: f32,
+        suspended: bool,
+        kart_top_speed: f32,
+        speed: f32,
+        kart_cc: i32,
+    ) {
         if suspended {
             return;
         }
@@ -1550,7 +1785,12 @@ pub struct DeathsCounter {
 }
 impl DeathsCounter {
     pub fn new(cfg: [f32; 2]) -> DeathsCounter {
-        DeathsCounter { max_score_divisor: cfg[0], multiplier_per_death: cfg[1], deaths: 0, score: 0.0 }
+        DeathsCounter {
+            max_score_divisor: cfg[0],
+            multiplier_per_death: cfg[1],
+            deaths: 0,
+            score: 0.0,
+        }
     }
     pub fn reset(&mut self) {
         self.score = 0.0;
@@ -1611,7 +1851,15 @@ impl ContactBuffer {
 
 impl ImpactCounter {
     pub fn new(cfg: ([f32; 2], [i32; 2])) -> ImpactCounter {
-        ImpactCounter { min_velocity: cfg.0[0], max_velocity: cfg.0[1], min_score: cfg.1[0], max_score: cfg.1[1], score: 0, contacts: ContactBuffer::default(), popup: ScorePopup::default() }
+        ImpactCounter {
+            min_velocity: cfg.0[0],
+            max_velocity: cfg.0[1],
+            min_score: cfg.1[0],
+            max_score: cfg.1[1],
+            score: 0,
+            contacts: ContactBuffer::default(),
+            popup: ScorePopup::default(),
+        }
     }
     pub fn reset(&mut self) {
         self.score = 0;
@@ -1619,7 +1867,13 @@ impl ImpactCounter {
     }
     /// `rel_speed` = `dot(car_pos_velocity... )` as in the original: `dot(rb_car[0x10..0x18] - body[0x10..0x18],
     /// normal)` (relative velocity along the contact normal). Returns true when it scored.
-    pub fn on_collision(&mut self, suspended: bool, body: Option<u32>, rel_speed: f32, now_ms: u32) -> bool {
+    pub fn on_collision(
+        &mut self,
+        suspended: bool,
+        body: Option<u32>,
+        rel_speed: f32,
+        now_ms: u32,
+    ) -> bool {
         if suspended {
             return false;
         }
@@ -1627,9 +1881,15 @@ impl ImpactCounter {
             return false;
         }
         if self.min_velocity < rel_speed {
-            let v = if rel_speed < self.max_velocity { rel_speed } else { self.max_velocity };
+            let v = if rel_speed < self.max_velocity {
+                rel_speed
+            } else {
+                self.max_velocity
+            };
             let t = (v - self.min_velocity) / (self.max_velocity - self.min_velocity);
-            let pts = (self.min_score as f32 + t * (self.max_score as f32 - self.min_score as f32) + 0.5) as i32;
+            let pts = (self.min_score as f32
+                + t * (self.max_score as f32 - self.min_score as f32)
+                + 0.5) as i32;
             self.score += pts;
             self.popup.delta += pts;
             self.popup.show = self.popup.delta > 0;
@@ -1672,7 +1932,11 @@ impl ScoreSystem {
             race_cc: 0,
             max_race_score: 0,
             cached: -1,
-            position: if cfg.has_finishing_position { Some((false, 0)) } else { None },
+            position: if cfg.has_finishing_position {
+                Some((false, 0))
+            } else {
+                None
+            },
             time: cfg.time.map(|_| (false, 0)),
             fruit: cfg.fruit.map(|_| (false, 0)),
             damage_done: cfg.damage_done.map(|c| (c[0], c[1], 0.0, 0)),
@@ -1696,7 +1960,9 @@ impl ScoreSystem {
                 d.per_meter = c[0];
                 d
             }),
-            hit_boost_pad: cfg.hit_boost_pad.map(|s| (0, s, false, ScorePopup::default())),
+            hit_boost_pad: cfg
+                .hit_boost_pad
+                .map(|s| (0, s, false, ScorePopup::default())),
             impact: cfg.impact.map(ImpactCounter::new),
             jenga: if cfg.has_jenga { Some(0.0) } else { None },
             cfg,
@@ -1734,7 +2000,10 @@ impl ScoreSystem {
         if let Some(d) = &mut self.acceleration {
             d.reset();
         }
-        for d in [&mut self.drift, &mut self.in_air, &mut self.drafting].into_iter().flatten() {
+        for d in [&mut self.drift, &mut self.in_air, &mut self.drafting]
+            .into_iter()
+            .flatten()
+        {
             d.reset();
         }
         if let Some(h) = &mut self.hit_boost_pad {
@@ -2099,27 +2368,56 @@ pub enum ChallengeEvent {
     Activated,
     Finalize,
     RaceStart,
-    RaceFinish { car: CarSnap },
-    RaceQuit { car: CarSnap },
+    RaceFinish {
+        car: CarSnap,
+    },
+    RaceQuit {
+        car: CarSnap,
+    },
     RaceRestart,
     /// Per-frame (`CPlayer::Process @00146bb8`).
-    Update { dt: f32, car: CarSnap },
+    Update {
+        dt: f32,
+        car: CarSnap,
+    },
     /// The player's slingshot launch; `others` = every other car.
-    Launch { car: CarSnap, others: Vec<CarSnap> },
-    Hit { hit: HitInfo },
+    Launch {
+        car: CarSnap,
+        others: Vec<CarSnap>,
+    },
+    Hit {
+        hit: HitInfo,
+    },
     Respawn,
     /// `event+8` = ability id of the character, `event+0xc` = 1 on use / 0 on end.
-    Ability { ability: i32, used: bool },
+    Ability {
+        ability: i32,
+        used: bool,
+    },
     /// Boost pad touched (`CPickupBoost::OnCarInRadius`); `pad_id` identifies the pad object.
-    Boost { pad_id: u32, car: CarSnap },
+    Boost {
+        pad_id: u32,
+        car: CarSnap,
+    },
     /// A pickup was collected; `kind` is the pickup's type.
     /// `car` = the collecting player's car; `token_kind` = seed-rush token kind 0..5 (only meaningful for tokens).
-    Pickup { kind: PickupKind, token_kind: u8, car: CarSnap },
+    Pickup {
+        kind: PickupKind,
+        token_kind: u8,
+        car: CarSnap,
+    },
     /// `token_kind` is `Some` when the missed object is a seed-rush token.
-    NearlyMiss { gap: f32, token_kind: Option<u8> },
+    NearlyMiss {
+        gap: f32,
+        token_kind: Option<u8>,
+    },
     /// `CChallengeEventDestroy`: `object` = the destroyed physical object (`None` = a one-hit destruction without object,
     /// judged by `amount >= 0.9`); `drifting_player` = the local player's car is drifting.
-    Destroy { object: Option<PhysObj>, amount: f32, drifting_player: bool },
+    Destroy {
+        object: Option<PhysObj>,
+        amount: f32,
+        drifting_player: bool,
+    },
 }
 
 /// Game state the challenge code reads besides the car.
@@ -2157,7 +2455,9 @@ pub struct ChallengeEnv<'a> {
 
 /// Which counter an event bumped, for the HUD ticks (`CChallenge::GetScaleAnimTime` etc. are UI; not ported).
 fn child_text<'a>(n: &roxmltree::Node<'a, 'a>, tag: &str) -> Option<&'a str> {
-    n.children().find(|c| c.is_element() && c.tag_name().name() == tag).and_then(|c| c.text())
+    n.children()
+        .find(|c| c.is_element() && c.tag_name().name() == tag)
+        .and_then(|c| c.text())
 }
 fn rd_i32(n: &roxmltree::Node, tag: &str, dst: &mut i32) {
     if let Some(t) = child_text(n, tag) {
@@ -2208,14 +2508,22 @@ impl ChRaceTime {
                     return;
                 }
                 self.done = 1.0;
-                self.result = if self.count_time_left { env.mode_time_left } else { car.race_time };
+                self.result = if self.count_time_left {
+                    env.mode_time_left
+                } else {
+                    car.race_time
+                };
             }
             _ => {}
         }
     }
     /// `IsCompletedInternal @001f9740`.
     pub fn is_completed(&self) -> bool {
-        let (a, b) = if self.count_time_left { (self.result, self.limit) } else { (self.limit, self.result) };
+        let (a, b) = if self.count_time_left {
+            (self.result, self.limit)
+        } else {
+            (self.limit, self.result)
+        };
         if self.done == 0.0 {
             false
         } else {
@@ -2331,7 +2639,9 @@ impl ChCollectCoins {
                     self.count = self.saved;
                 }
             }
-            ChallengeEvent::RaceQuit { .. } | ChallengeEvent::RaceRestart => self.count = self.saved,
+            ChallengeEvent::RaceQuit { .. } | ChallengeEvent::RaceRestart => {
+                self.count = self.saved
+            }
             ChallengeEvent::Reset => self.count = 0,
             _ => {}
         }
@@ -2611,7 +2921,19 @@ pub struct ChUsePowerUp {
 }
 impl Default for ChUsePowerUp {
     fn default() -> Self {
-        ChUsePowerUp { count: 0, saved: 0, all_four_races: 0, used: [false; 4], target: 0, powerup: -1, use_in_row: false, use_different: false, maximum: false, use_all_diff_races: false, finished: false }
+        ChUsePowerUp {
+            count: 0,
+            saved: 0,
+            all_four_races: 0,
+            used: [false; 4],
+            target: 0,
+            powerup: -1,
+            use_in_row: false,
+            use_different: false,
+            maximum: false,
+            use_all_diff_races: false,
+            finished: false,
+        }
     }
 }
 impl ChUsePowerUp {
@@ -2640,7 +2962,11 @@ impl ChUsePowerUp {
                     return;
                 }
                 if !self.use_different {
-                    let any = if self.powerup == -1 { (0..4).any(|i| pu.is_active(i)) } else { pu.is_active(self.powerup) };
+                    let any = if self.powerup == -1 {
+                        (0..4).any(|i| pu.is_active(i))
+                    } else {
+                        pu.is_active(self.powerup)
+                    };
                     if any {
                         self.count += 1;
                         return;
@@ -2686,7 +3012,9 @@ impl ChUsePowerUp {
                 }
                 self.count = self.saved;
             }
-            ChallengeEvent::RaceQuit { .. } | ChallengeEvent::RaceRestart => self.count = self.saved,
+            ChallengeEvent::RaceQuit { .. } | ChallengeEvent::RaceRestart => {
+                self.count = self.saved
+            }
             ChallengeEvent::Reset => {
                 self.count = 0;
                 self.saved = 0;
@@ -2750,7 +3078,11 @@ impl ChUseAbility {
                     if c < 5
                         && (c < 1
                             || (self.seen[0] != id
-                                && (c == 1 || (self.seen[1] != id && (c == 2 || (self.seen[2] != id && (c != 4 || self.seen[3] != id)))))))
+                                && (c == 1
+                                    || (self.seen[1] != id
+                                        && (c == 2
+                                            || (self.seen[2] != id
+                                                && (c != 4 || self.seen[3] != id)))))))
                     {
                         self.count = c + 1;
                         self.seen[c as usize] = id;
@@ -2806,7 +3138,14 @@ pub struct ChWinWithKart {
 }
 impl Default for ChWinWithKart {
     fn default() -> Self {
-        ChWinWithKart { count: 0, won_now: false, kart_matches: false, target: 1, stars: 0, kart: String::new() }
+        ChWinWithKart {
+            count: 0,
+            won_now: false,
+            kart_matches: false,
+            target: 1,
+            stars: 0,
+            kart: String::new(),
+        }
     }
 }
 fn name32(s: &str) -> String {
@@ -3078,7 +3417,11 @@ impl ChJump {
             if self.duration <= 0.0 {
                 return self.length <= self.longest;
             }
-            let t = if !persistent { self.best_air_time } else { self.air_time };
+            let t = if !persistent {
+                self.best_air_time
+            } else {
+                self.air_time
+            };
             return self.duration <= t;
         }
         self.count <= self.jumps
@@ -4022,10 +4365,16 @@ impl ChSlipstream {
     }
 }
 
-
 // ---- CChallengeCollectFruit @00204b84 / OnEvent @00206378 -----------------------------------------------------------
 /// Fruit order of the per-type counters / `MaxFruit` index: Banana 0, Melon 1, Strawberry 2, IceWafer 3, IceLolly 4, IceCream 5.
-pub const FRUIT_NAMES: [&str; 6] = ["Banana", "Melon", "Strawberry", "IceWafer", "IceLolly", "IceCream"];
+pub const FRUIT_NAMES: [&str; 6] = [
+    "Banana",
+    "Melon",
+    "Strawberry",
+    "IceWafer",
+    "IceLolly",
+    "IceCream",
+];
 
 /// `<ChallengeCollectFruit>` (80 challenges): collect seed-rush tokens under various conditions.
 #[derive(Clone, Debug, PartialEq)]
@@ -4202,7 +4551,11 @@ impl ChCollectFruit {
                     self.bits |= 0x20;
                 }
             }
-            ChallengeEvent::Pickup { kind, token_kind, car } => {
+            ChallengeEvent::Pickup {
+                kind,
+                token_kind,
+                car,
+            } => {
                 if self.nearly_miss {
                     return;
                 }
@@ -4217,7 +4570,10 @@ impl ChCollectFruit {
                     return;
                 }
                 let k = (*token_kind as usize).min(5);
-                if !self.has_filter || ((!self.in_row || (k as i32 == self.last_kind || self.last_kind == -1)) && self.filter[k]) {
+                if !self.has_filter
+                    || ((!self.in_row || (k as i32 == self.last_kind || self.last_kind == -1))
+                        && self.filter[k])
+                {
                     self.count += 1;
                     self.collected[k] += 1;
                     if self.timer_limit != 0.0 && self.timer == -1.0 {
@@ -4249,7 +4605,9 @@ impl ChCollectFruit {
                     self.best = self.count;
                 }
             }
-            ChallengeEvent::Ability { used, .. } => self.bits = (self.bits & 0xf7) | (((*used) as u8) << 3),
+            ChallengeEvent::Ability { used, .. } => {
+                self.bits = (self.bits & 0xf7) | (((*used) as u8) << 3)
+            }
             ChallengeEvent::Boost { .. } => {
                 self.boost_window = OVERTAKE_BOOST_WINDOW;
                 self.bits |= 0x10;
@@ -4506,7 +4864,11 @@ impl ChGet3Stars {
                     self.count3 = 0;
                     return;
                 }
-                register_slot(&mut self.chars, self.num_characters, env.player_character as i32);
+                register_slot(
+                    &mut self.chars,
+                    self.num_characters,
+                    env.player_character as i32,
+                );
                 if self.num_karts != 0 {
                     // `@002002e8`: register the kart id, then return (no count)
                     let want = self.num_karts;
@@ -4676,9 +5038,19 @@ impl ChDestroy {
                 if self.hit.len() > 7 {
                     return;
                 }
-                self.hit.push((obj.id, 1.0, hit.attacker_wheels_on_ground.map(|w| w == 0).unwrap_or(false)));
+                self.hit.push((
+                    obj.id,
+                    1.0,
+                    hit.attacker_wheels_on_ground
+                        .map(|w| w == 0)
+                        .unwrap_or(false),
+                ));
             }
-            ChallengeEvent::Destroy { object, amount, drifting_player } => {
+            ChallengeEvent::Destroy {
+                object,
+                amount,
+                drifting_player,
+            } => {
                 let o = match object {
                     None => {
                         if self.one_hit && 0.9 <= *amount {
@@ -4730,7 +5102,10 @@ impl ChDestroy {
                 self.total = env
                     .destroyable_items
                     .iter()
-                    .filter(|n| self.smackable_filter.is_empty() || partial_match_nocase(n, &self.smackable_filter))
+                    .filter(|n| {
+                        self.smackable_filter.is_empty()
+                            || partial_match_nocase(n, &self.smackable_filter)
+                    })
                     .count() as i32;
                 self.timer = 0.0;
                 self.best_time = f32::INFINITY;
@@ -4741,7 +5116,9 @@ impl ChDestroy {
                 }
                 self.destroyed = self.saved;
             }
-            ChallengeEvent::RaceQuit { .. } | ChallengeEvent::RaceRestart => self.destroyed = self.saved,
+            ChallengeEvent::RaceQuit { .. } | ChallengeEvent::RaceRestart => {
+                self.destroyed = self.saved
+            }
             ChallengeEvent::Reset => {
                 self.destroyed = 0;
                 self.hit.clear();
@@ -4844,9 +5221,13 @@ impl Challenge {
             "ChallengeDrift" => ChallengeKind::Drift(ChDrift::read(n)),
             "ChallengeUseBoostPad" => ChallengeKind::UseBoostPad(ChUseBoostPad::read(n)),
             "ChallengeUsePowerUp" => ChallengeKind::UsePowerUp(ChUsePowerUp::read(n)),
-            "ChallengeUseAbility" => ChallengeKind::UseAbility(ChUseAbility::read(n, res.ability_by_name)),
+            "ChallengeUseAbility" => {
+                ChallengeKind::UseAbility(ChUseAbility::read(n, res.ability_by_name))
+            }
             "ChallengeWinWithKart" => ChallengeKind::WinWithKart(ChWinWithKart::read(n)),
-            "ChallengeWinWithDifferentKarts" => ChallengeKind::WinWithDifferentKarts(ChWinWithDifferentKarts::read(n)),
+            "ChallengeWinWithDifferentKarts" => {
+                ChallengeKind::WinWithDifferentKarts(ChWinWithDifferentKarts::read(n))
+            }
             "ChallengeJump" => ChallengeKind::Jump(ChJump::read(n)),
             "ChallengeLaunch" => ChallengeKind::Launch(ChLaunch::read(n)),
             "ChallengeHit" => ChallengeKind::Hit(ChHit::read(n, res.smackable_by_helper)),
@@ -4857,13 +5238,22 @@ impl Challenge {
             "ChallengeCollectFruit" => ChallengeKind::CollectFruit(ChCollectFruit::read(n)),
             "ChallengeGet3Stars" => ChallengeKind::Get3Stars(ChGet3Stars::read(n)),
             "ChallengeDestroy" => ChallengeKind::Destroy(ChDestroy::read(n)),
-            "ChallengeSpinAndWin" | "ChallengeNearlyMissObstacles" | "ChallengeAvoidObstacles"
-            | "ChallengeTravelDistance" | "ChallengeBeatScore" => {
+            "ChallengeSpinAndWin"
+            | "ChallengeNearlyMissObstacles"
+            | "ChallengeAvoidObstacles"
+            | "ChallengeTravelDistance"
+            | "ChallengeBeatScore" => {
                 let mut props = Vec::new();
                 for ch in n.children().filter(|c| c.is_element()) {
-                    props.push((ch.tag_name().name().to_string(), ch.text().unwrap_or("").trim().to_string()));
+                    props.push((
+                        ch.tag_name().name().to_string(),
+                        ch.text().unwrap_or("").trim().to_string(),
+                    ));
                 }
-                ChallengeKind::Unported(ChUnported { class: class.to_string(), props })
+                ChallengeKind::Unported(ChUnported {
+                    class: class.to_string(),
+                    props,
+                })
             }
             _ => return None,
         };
@@ -4897,7 +5287,11 @@ impl Challenge {
             ChallengeKind::Overtake(c) => c.on_event(ev),
             ChallengeKind::PositionInTime(c) => c.on_event(ev, env),
             ChallengeKind::Slipstream(c) => {
-                let draft = if let ChallengeEvent::Update { car, .. } = ev { car.draft } else { 0.0 };
+                let draft = if let ChallengeEvent::Update { car, .. } = ev {
+                    car.draft
+                } else {
+                    0.0
+                };
                 let locked = self.locked;
                 c.on_event(ev, p, locked, draft)
             }
@@ -4967,30 +5361,75 @@ pub struct ChallengeManager {
 impl ChallengeManager {
     /// `CChallengeManager::Init(char const* file)`: parse templates and episodes. `platform` is `"Android"` for the
     /// shipped build (a child with a different `Platform` is skipped, one without is always applied).
-    pub fn from_xml(xml: &str, platform: &str, res: &ChallengeResolvers) -> Option<ChallengeManager> {
+    pub fn from_xml(
+        xml: &str,
+        platform: &str,
+        res: &ChallengeResolvers,
+    ) -> Option<ChallengeManager> {
         let doc = roxmltree::Document::parse(xml).ok()?;
         let root = doc.root_element();
-        let mut m = ChallengeManager { version: root.attribute("Version").unwrap_or("").to_string(), ..Default::default() };
-        let plat_ok = |n: &roxmltree::Node| n.attribute("Platform").map(|p| p.eq_ignore_ascii_case(platform)).unwrap_or(true);
-        if let Some(chs) = root.children().find(|c| c.is_element() && c.tag_name().name() == "Challenges") {
+        let mut m = ChallengeManager {
+            version: root.attribute("Version").unwrap_or("").to_string(),
+            ..Default::default()
+        };
+        let plat_ok = |n: &roxmltree::Node| {
+            n.attribute("Platform")
+                .map(|p| p.eq_ignore_ascii_case(platform))
+                .unwrap_or(true)
+        };
+        if let Some(chs) = root
+            .children()
+            .find(|c| c.is_element() && c.tag_name().name() == "Challenges")
+        {
             for n in chs.children().filter(|c| c.is_element()) {
                 if let Some(c) = Challenge::from_xml(&n, res) {
                     m.templates.push(c);
                 }
             }
         }
-        let exists = |m: &ChallengeManager, name: &str| m.templates.iter().any(|t| t.name.eq_ignore_ascii_case(name));
-        for ep in root.children().filter(|c| c.is_element() && c.tag_name().name() == "Episode") {
-            let mut e = EpisodeChallenges { name: ep.attribute("Name").unwrap_or("").to_string(), events: Vec::new() };
-            for ev in ep.children().filter(|c| c.is_element() && c.tag_name().name() == "Event") {
+        let exists = |m: &ChallengeManager, name: &str| {
+            m.templates
+                .iter()
+                .any(|t| t.name.eq_ignore_ascii_case(name))
+        };
+        for ep in root
+            .children()
+            .filter(|c| c.is_element() && c.tag_name().name() == "Episode")
+        {
+            let mut e = EpisodeChallenges {
+                name: ep.attribute("Name").unwrap_or("").to_string(),
+                events: Vec::new(),
+            };
+            for ev in ep
+                .children()
+                .filter(|c| c.is_element() && c.tag_name().name() == "Event")
+            {
                 let filename = match ev.attribute("Filename") {
                     Some(f) => f.to_string(),
                     None => continue,
                 };
-                let mut entry = EventChallenges { filename: filename.clone(), ..Default::default() };
+                let mut entry = EventChallenges {
+                    filename: filename.clone(),
+                    ..Default::default()
+                };
                 // FromEpisode + FromEvent: copy the lists of an event parsed earlier
-                if let (Some(fe), Some(fv)) = (ev.attribute("FromEpisode"), ev.attribute("FromEvent")) {
-                    let src = if fe.eq_ignore_ascii_case(&e.name) { e.events.iter().find(|x| x.filename.eq_ignore_ascii_case(fv)) } else { m.episodes.iter().find(|x| x.name.eq_ignore_ascii_case(fe)).and_then(|x| x.events.iter().find(|y| y.filename.eq_ignore_ascii_case(fv))) };
+                if let (Some(fe), Some(fv)) =
+                    (ev.attribute("FromEpisode"), ev.attribute("FromEvent"))
+                {
+                    let src = if fe.eq_ignore_ascii_case(&e.name) {
+                        e.events
+                            .iter()
+                            .find(|x| x.filename.eq_ignore_ascii_case(fv))
+                    } else {
+                        m.episodes
+                            .iter()
+                            .find(|x| x.name.eq_ignore_ascii_case(fe))
+                            .and_then(|x| {
+                                x.events
+                                    .iter()
+                                    .find(|y| y.filename.eq_ignore_ascii_case(fv))
+                            })
+                    };
                     if let Some(s) = src {
                         entry.names = s.names.clone();
                         entry.start_loop = s.start_loop.clone();
@@ -5021,7 +5460,11 @@ impl ChallengeManager {
                         if let (Some(old), Some(new)) = (ch.attribute("Old"), ch.attribute("New")) {
                             if plat_ok(&ch) && exists(&m, new) {
                                 // `FindChallenge` returns the LAST occurrence
-                                if let Some(i) = entry.names.iter().rposition(|x| x.eq_ignore_ascii_case(old)) {
+                                if let Some(i) = entry
+                                    .names
+                                    .iter()
+                                    .rposition(|x| x.eq_ignore_ascii_case(old))
+                                {
                                     entry.names[i] = new.to_string();
                                 }
                             }
@@ -5029,7 +5472,9 @@ impl ChallengeManager {
                     } else if tag.eq_ignore_ascii_case("Remove") {
                         if plat_ok(&ch) {
                             if let Some(nm) = ch.attribute("Name") {
-                                if let Some(i) = entry.names.iter().rposition(|x| x.eq_ignore_ascii_case(nm)) {
+                                if let Some(i) =
+                                    entry.names.iter().rposition(|x| x.eq_ignore_ascii_case(nm))
+                                {
                                     entry.names.remove(i);
                                 }
                             }
@@ -5051,18 +5496,31 @@ impl ChallengeManager {
 
     /// `CChallengeManager::FindChallengeTemplate` + `CChallenge::CopyInstance`: a fresh runtime copy of a template.
     pub fn instantiate(&self, name: &str) -> Option<Challenge> {
-        self.templates.iter().find(|t| t.name.eq_ignore_ascii_case(name)).cloned()
+        self.templates
+            .iter()
+            .find(|t| t.name.eq_ignore_ascii_case(name))
+            .cloned()
     }
 
     /// The challenge names of `episode`/`event` (e.g. `"episode_main_01"`, `"EventDef_Episode01_Event00_StageXX.xml"`).
     pub fn event_challenges(&self, episode: &str, event: &str) -> Option<&EventChallenges> {
-        self.episodes.iter().find(|e| e.name.eq_ignore_ascii_case(episode))?.events.iter().find(|v| v.filename.eq_ignore_ascii_case(event))
+        self.episodes
+            .iter()
+            .find(|e| e.name.eq_ignore_ascii_case(episode))?
+            .events
+            .iter()
+            .find(|v| v.filename.eq_ignore_ascii_case(event))
     }
 
     /// `CChallengeManager::Event(const CChallengeEvent&) @001f6604`: forwards `ev` to the (up to three) active
     /// challenges, last slot first (`for i in 2..=0`). The original suppresses all events in game mode 10 and while
     /// the manager's pause flag (`+0x34`) is set, except the event whose id equals `DAT_001f6ef8`.
-    pub fn dispatch(active: &mut [Challenge], ev: &ChallengeEvent, env: &ChallengeEnv, now_ms: u32) {
+    pub fn dispatch(
+        active: &mut [Challenge],
+        ev: &ChallengeEvent,
+        env: &ChallengeEnv,
+        now_ms: u32,
+    ) {
         for c in active.iter_mut().take(3).rev() {
             c.on_event(ev, env, now_ms);
         }
@@ -5077,7 +5535,9 @@ mod tests {
     use super::*;
 
     fn have_assets() -> bool {
-        std::path::Path::new(ASSETS292).join("xml/gameplay/misc/challenges.xml").exists()
+        std::path::Path::new(ASSETS292)
+            .join("xml/gameplay/misc/challenges.xml")
+            .exists()
     }
 
     #[test]
@@ -5131,18 +5591,36 @@ mod tests {
         assert!((t.king_sling_force_multiplier - 1.4024).abs() < 1e-6);
         assert_eq!(t.king_sling_catchup_disabled_time, 10.0);
         // `<Powerup>` section values (the stray 2.00 Boost_Camera_Start_Delay under `<Gameplay>` is not read)
-        assert_eq!((t.drift_angle_start, t.drift_angle_stop, t.drift_speed_start), (0.2, 0.2, 15.0));
-        assert_eq!((t.boost_camera_max_distance, t.boost_camera_start_speed, t.boost_camera_end_speed, t.boost_camera_start_delay), (1.0, 1.0, 1.01, 0.0));
+        assert_eq!(
+            (t.drift_angle_start, t.drift_angle_stop, t.drift_speed_start),
+            (0.2, 0.2, 15.0)
+        );
+        assert_eq!(
+            (
+                t.boost_camera_max_distance,
+                t.boost_camera_start_speed,
+                t.boost_camera_end_speed,
+                t.boost_camera_start_delay
+            ),
+            (1.0, 1.0, 1.01, 0.0)
+        );
         assert_eq!(t, DebugTweakables::default(), "Default == shipped xml");
         let g = GameplayTweakables::load().expect("gameplaytweakables.xml");
         assert!((g.competitor_damage - 1.1).abs() < 1e-6);
         assert_eq!(g.max_one_hit, 30.0);
         assert_eq!(g.crash[6], 0.8);
         assert_eq!(g.crash[7], 2.4);
-        let txt = std::fs::read_to_string(format!("{}/xml/gameplay/misc/debugtweakables.xml", ASSETS292)).unwrap();
+        let txt = std::fs::read_to_string(format!(
+            "{}/xml/gameplay/misc/debugtweakables.xml",
+            ASSETS292
+        ))
+        .unwrap();
         let gifts = InitialGifts::from_xml(&txt).unwrap();
         assert_eq!(gifts.sling, 1);
-        assert_eq!(gifts.partner, None, "xml spells the key Initial_Partner_Gift, the binary reads Initial_PartnerCar_Gift");
+        assert_eq!(
+            gifts.partner, None,
+            "xml spells the key Initial_Partner_Gift, the binary reads Initial_PartnerCar_Gift"
+        );
     }
 
     #[test]
@@ -5162,7 +5640,10 @@ mod tests {
             ar.update(0.1, 0, true, true, &mut body, &tw, &mut fx);
             steps += 1;
         }
-        assert!((20..=21).contains(&steps), "armed after ~2.0 s, took {steps} steps");
+        assert!(
+            (20..=21).contains(&steps),
+            "armed after ~2.0 s, took {steps} steps"
+        );
         assert!(fx.is_empty());
         for _ in 0..8 {
             ar.update(0.1, 0, true, true, &mut body, &tw, &mut fx);
@@ -5172,8 +5653,16 @@ mod tests {
             ar.update(0.1, 0, true, true, &mut body, &tw, &mut fx);
         }
         assert!(!ar.repairing);
-        assert!(fx.iter().any(|e| matches!(e, CarEffect::Repair { fraction, .. } if *fraction == 1.0)));
-        assert!(fx.iter().any(|e| matches!(e, CarEffect::Other { tag: "RemoveSmackable", .. })));
+        assert!(fx
+            .iter()
+            .any(|e| matches!(e, CarEffect::Repair { fraction, .. } if *fraction == 1.0)));
+        assert!(fx.iter().any(|e| matches!(
+            e,
+            CarEffect::Other {
+                tag: "RemoveSmackable",
+                ..
+            }
+        )));
         assert_eq!(body.state[3], 0);
         assert_eq!(body.wheel_damage, [0.0; 4]);
         // a detached ancestor blocks counting
@@ -5214,24 +5703,34 @@ mod tests {
         let f = integrate_powerups(&inp, &pu, &mut vfx, &tw);
         assert!(f.boost);
         assert!(vfx.boost_vfx);
-        assert!(f.effects.iter().any(|e| matches!(e, CarEffect::Particle { name, .. } if name.starts_with("SpeedBoost/"))));
-        assert!(f.effects.iter().any(|e| matches!(e, CarEffect::Sound { name, .. } if name == "ABY_powerup_boost_start")));
+        assert!(f.effects.iter().any(
+            |e| matches!(e, CarEffect::Particle { name, .. } if name.starts_with("SpeedBoost/"))
+        ));
+        assert!(f.effects.iter().any(
+            |e| matches!(e, CarEffect::Sound { name, .. } if name == "ABY_powerup_boost_start")
+        ));
         assert!((vfx.boost_ramp - 0.5).abs() < 1e-6);
         let mut inp2 = inp;
         inp2.boost_start_sound_playing = false;
         let f2 = integrate_powerups(&inp2, &pu, &mut vfx, &tw);
-        assert!(f2.effects.iter().any(|e| matches!(e, CarEffect::Sound { name, .. } if name == "ABY_powerup_boost_loop")));
+        assert!(f2.effects.iter().any(
+            |e| matches!(e, CarEffect::Sound { name, .. } if name == "ABY_powerup_boost_loop")
+        ));
         pu.unset(2);
         let f3 = integrate_powerups(&inp2, &pu, &mut vfx, &tw);
         assert!(!f3.boost);
-        assert!(f3.effects.iter().any(|e| matches!(e, CarEffect::Sound { name, .. } if name == "ABY_powerup_boost_stop")));
+        assert!(f3.effects.iter().any(
+            |e| matches!(e, CarEffect::Sound { name, .. } if name == "ABY_powerup_boost_stop")
+        ));
         // repair vfx
         pu.add_charges(1, 1);
         pu.set_active(1, false);
         let mut inp3 = inp;
         inp3.repairing = true;
         let f4 = integrate_powerups(&inp3, &pu, &mut vfx, &tw);
-        assert!(f4.effects.iter().any(|e| matches!(e, CarEffect::Sound { name, .. } if name == "ABY_powerup_autorepair")));
+        assert!(f4.effects.iter().any(
+            |e| matches!(e, CarEffect::Sound { name, .. } if name == "ABY_powerup_autorepair")
+        ));
         assert!(vfx.repair_vfx);
         // KingSling
         pu.add_charges(0, 1);
@@ -5241,12 +5740,22 @@ mod tests {
         pu.unset(0);
         assert_eq!(catchup_disabled_floor(0.0, true, &pu, &tw, true), 5.0);
         assert_eq!(catchup_disabled_floor(0.0, true, &pu, &tw, false), 0.0);
-        assert_eq!(catchup_disabled_floor(1.0, false, &pu, &tw, true), 1.0, "AI cars are untouched");
+        assert_eq!(
+            catchup_disabled_floor(1.0, false, &pu, &tw, true),
+            1.0,
+            "AI cars are untouched"
+        );
     }
 
     #[test]
     fn boost_camera_ramps() {
-        let tw = DebugTweakables { boost_camera_max_distance: 2.0, boost_camera_start_speed: 10.0, boost_camera_end_speed: 30.0, boost_camera_start_delay: 1.0, ..Default::default() };
+        let tw = DebugTweakables {
+            boost_camera_max_distance: 2.0,
+            boost_camera_start_speed: 10.0,
+            boost_camera_end_speed: 30.0,
+            boost_camera_start_delay: 1.0,
+            ..Default::default()
+        };
         assert_eq!(boost_cam_behind_mod(5.0, 5.0, &tw), 0.0);
         assert!((boost_cam_behind_mod(20.0, 0.5, &tw) - 0.5).abs() < 1e-6);
         assert!((boost_cam_behind_mod(99.0, 9.0, &tw) - 2.0).abs() < 1e-6);
@@ -5254,14 +5763,43 @@ mod tests {
 
     #[test]
     fn pickups() {
-        assert_eq!(pickup_kind_from_helper_name("pickup_coin"), Some(PickupKind::Coin));
-        assert_eq!(pickup_kind_from_helper_name("PICKUP_COIN_03"), Some(PickupKind::Coin));
-        assert_eq!(pickup_kind_from_helper_name("pickup_seedrushtoken_large"), Some(PickupKind::SeedRushTokenLarge));
-        assert_eq!(pickup_kind_from_helper_name("boost_pad"), Some(PickupKind::Boost));
-        assert_eq!(pickup_kind_from_helper_name("ai_hotspot_large"), Some(PickupKind::AIHotspot(2)));
+        assert_eq!(
+            pickup_kind_from_helper_name("pickup_coin"),
+            Some(PickupKind::Coin)
+        );
+        assert_eq!(
+            pickup_kind_from_helper_name("PICKUP_COIN_03"),
+            Some(PickupKind::Coin)
+        );
+        assert_eq!(
+            pickup_kind_from_helper_name("pickup_seedrushtoken_large"),
+            Some(PickupKind::SeedRushTokenLarge)
+        );
+        assert_eq!(
+            pickup_kind_from_helper_name("boost_pad"),
+            Some(PickupKind::Boost)
+        );
+        assert_eq!(
+            pickup_kind_from_helper_name("ai_hotspot_large"),
+            Some(PickupKind::AIHotspot(2))
+        );
         assert_eq!(pickup_kind_from_helper_name("nothing"), None);
-        let ctx = PickupCtx { coin_doubler: false, mp_idle: true, fruit_rush_mode: 5, gift_box_opened_before: true };
-        let car = PickupCar { id: 0, is_player: true, is_local_player: true, player_index: 0, flag_1af4: false, pos: Vec3::ZERO, axis0: Vec3::X, axis1: Vec3::Y };
+        let ctx = PickupCtx {
+            coin_doubler: false,
+            mp_idle: true,
+            fruit_rush_mode: 5,
+            gift_box_opened_before: true,
+        };
+        let car = PickupCar {
+            id: 0,
+            is_player: true,
+            is_local_player: true,
+            player_index: 0,
+            flag_1af4: false,
+            pos: Vec3::ZERO,
+            axis0: Vec3::X,
+            axis1: Vec3::Y,
+        };
         let mut coin = Pickup::new(PickupKind::Coin, Vec3::new(1.0, 0.0, 0.0), 0.5);
         assert!(coin.can_be_picked(Some(&car), &ctx, false));
         assert!(coin.is_in_radius(Vec3::ZERO, 0.6));
@@ -5273,14 +5811,20 @@ mod tests {
         assert!(coin.active);
         coin.update(0.1, None);
         assert!(!coin.active, "gone after 0.2 s");
-        let dbl = PickupCtx { coin_doubler: true, ..ctx };
+        let dbl = PickupCtx {
+            coin_doubler: true,
+            ..ctx
+        };
         assert_eq!(coin_value(&dbl), 2);
         assert_eq!(coins_value(MEGA_COIN_VALUE, &dbl), 100);
         assert_eq!(add_soft_currency(999_999_990, 50), 999_999_999);
         assert_eq!(add_soft_currency(10, -5), 10);
         assert_eq!(add_soft_currency(10, 5), 15);
         // fruit rush token
-        let fruit = PickupCtx { fruit_rush_mode: 0, ..ctx };
+        let fruit = PickupCtx {
+            fruit_rush_mode: 0,
+            ..ctx
+        };
         let mut tok = Pickup::new(PickupKind::SeedRushToken, Vec3::ZERO, 0.5);
         tok.token_kind = 2;
         let ev = tok.on_car_in_radius(&car, &fruit, -0.1, false);
@@ -5294,7 +5838,10 @@ mod tests {
         assert!((pickup_fly_offset(0.1) - (1.65 + 1.35)).abs() < 1e-4);
         // boost pad
         let mut pad = Pickup::new(PickupKind::Boost, Vec3::ZERO, 1.0);
-        assert_eq!(pad.on_car_in_radius(&car, &ctx, 0.0, false), vec![PickupEvent::BoostPad { car: 0 }]);
+        assert_eq!(
+            pad.on_car_in_radius(&car, &ctx, 0.0, false),
+            vec![PickupEvent::BoostPad { car: 0 }]
+        );
     }
 
     #[test]
@@ -5325,7 +5872,10 @@ mod tests {
         assert_eq!(s.get_bonus_score(GAME_MODE_TIME_ATTACK), 15000);
         // fruit: half way between min (0.125 S) and max (1.0 S)
         s.set_fruit_percent(GAME_MODE_SEED_RUSH, 0.5);
-        assert_eq!(s.fruit.unwrap().1, (15000.0f32 * 0.125 + 0.5 * (15000.0 - 15000.0 * 0.125)) as i32);
+        assert_eq!(
+            s.fruit.unwrap().1,
+            (15000.0f32 * 0.125 + 0.5 * (15000.0 - 15000.0 * 0.125)) as i32
+        );
         // deaths: (S / 1.5) * 0.5^deaths
         s.add_death();
         s.add_death();
@@ -5360,14 +5910,24 @@ mod tests {
         // after a reset deaths = 0 -> S / 1.5; Acceleration has no `cc == -1` guard in the original: (0 * pow(-1, 1) + -1 * 35) = -35
         assert_eq!(s.get_score(theme), 10000 - 35);
         assert_eq!(race_max_score(30), 4500);
-        assert!(is_counter_available(ScoreCounterType::Jenga, GAME_MODE_JENGA));
-        assert!(!is_counter_available(ScoreCounterType::Drift, GAME_MODE_JENGA));
+        assert!(is_counter_available(
+            ScoreCounterType::Jenga,
+            GAME_MODE_JENGA
+        ));
+        assert!(!is_counter_available(
+            ScoreCounterType::Drift,
+            GAME_MODE_JENGA
+        ));
         // contact buffer
         let mut cb = ContactBuffer::default();
         assert_eq!(cb.on_collision(None, 0), 2);
         assert_eq!(cb.on_collision(Some(7), 0), 0);
         assert_eq!(cb.on_collision(Some(7), 100), 1);
-        assert_eq!(cb.on_collision(Some(7), 6000), 0, "older than 5 s is forgotten");
+        assert_eq!(
+            cb.on_collision(Some(7), 6000),
+            0,
+            "older than 5 s is forgotten"
+        );
     }
 
     #[test]
@@ -5377,7 +5937,11 @@ mod tests {
         d.min_distance = 5.0;
         d.update(true, false, Vec3::ZERO, 0);
         d.update(true, false, Vec3::new(3.0, 0.0, 0.0), 0);
-        assert_eq!(d.get_score(), 0, "run shorter than MinDistance does not score");
+        assert_eq!(
+            d.get_score(),
+            0,
+            "run shorter than MinDistance does not score"
+        );
         d.update(true, false, Vec3::new(10.0, 0.0, 0.0), 0);
         assert_eq!(d.get_score(), 20);
         d.update(false, false, Vec3::new(12.0, 0.0, 0.0), 0);
@@ -5385,7 +5949,16 @@ mod tests {
     }
 
     fn resolvers<'a>() -> ChallengeResolvers<'a> {
-        ChallengeResolvers { ability_by_name: &|s: &str| if s.is_empty() { 0 } else { 1 + (s.len() as i32 % 7) }, smackable_by_helper: &|_s: &str| 0x7e }
+        ChallengeResolvers {
+            ability_by_name: &|s: &str| {
+                if s.is_empty() {
+                    0
+                } else {
+                    1 + (s.len() as i32 % 7)
+                }
+            },
+            smackable_by_helper: &|_s: &str| 0x7e,
+        }
     }
 
     #[test]
@@ -5395,15 +5968,38 @@ mod tests {
         }
         let m = ChallengeManager::load("Android", &resolvers()).expect("challenges.xml");
         assert_eq!(m.version, "8");
-        let doc_text = std::fs::read_to_string(format!("{}/xml/gameplay/misc/challenges.xml", ASSETS292)).unwrap();
+        let doc_text =
+            std::fs::read_to_string(format!("{}/xml/gameplay/misc/challenges.xml", ASSETS292))
+                .unwrap();
         let doc = roxmltree::Document::parse(&doc_text).unwrap();
-        let n_templates = doc.descendants().find(|n| n.has_tag_name("Challenges")).unwrap().children().filter(|c| c.is_element()).count();
-        assert_eq!(m.templates.len(), n_templates, "every class element must have a parser");
-        let ev = m.event_challenges("episode_main_01", "EventDef_Episode01_Event00_StageXX.xml").unwrap();
+        let n_templates = doc
+            .descendants()
+            .find(|n| n.has_tag_name("Challenges"))
+            .unwrap()
+            .children()
+            .filter(|c| c.is_element())
+            .count();
+        assert_eq!(
+            m.templates.len(),
+            n_templates,
+            "every class element must have a parser"
+        );
+        let ev = m
+            .event_challenges("episode_main_01", "EventDef_Episode01_Event00_StageXX.xml")
+            .unwrap();
         assert_eq!(ev.start_loop.as_deref(), Some("Win5xInSeq"));
-        assert_eq!(&ev.names[..3], &["FinishMax3rd".to_string(), "Get40Coins1Race".to_string(), "Hit1Opp1Race".to_string()]);
+        assert_eq!(
+            &ev.names[..3],
+            &[
+                "FinishMax3rd".to_string(),
+                "Get40Coins1Race".to_string(),
+                "Hit1Opp1Race".to_string()
+            ]
+        );
         // FromEvent copy
-        let copy = m.event_challenges("episode_main_01", "EventDef_Episode01_Event04_StageXX.xml").unwrap();
+        let copy = m
+            .event_challenges("episode_main_01", "EventDef_Episode01_Event04_StageXX.xml")
+            .unwrap();
         assert!(!copy.names.is_empty());
         let r = m.instantiate("Win3xInSeq").unwrap();
         assert!(r.persistent);
@@ -5426,7 +6022,23 @@ mod tests {
     }
 
     fn env<'a>(pu: &'a PlayerPowerups, others: &'a [Vec3]) -> ChallengeEnv<'a> {
-        ChallengeEnv { powerups: pu, score: 0, stars: 3, kart_name: "kart", num_cars: 8, player_character: 2, mode_time_left: 0.0, others_pos: others, fruit_rush_mode: 5, num_seed_tokens: 0, game_mode: 4, fruit_bar_full: false, destroyable_items: &[], kart_id: 0, broken_wheels: 0 }
+        ChallengeEnv {
+            powerups: pu,
+            score: 0,
+            stars: 3,
+            kart_name: "kart",
+            num_cars: 8,
+            player_character: 2,
+            mode_time_left: 0.0,
+            others_pos: others,
+            fruit_rush_mode: 5,
+            num_seed_tokens: 0,
+            game_mode: 4,
+            fruit_bar_full: false,
+            destroyable_items: &[],
+            kart_id: 0,
+            broken_wheels: 0,
+        }
     }
 
     #[test]
@@ -5438,7 +6050,13 @@ mod tests {
         let mut c = m.instantiate("Win2xInSeq").unwrap();
         let pu = PlayerPowerups::default();
         let e = env(&pu, &[]);
-        let finish = |pos: i32| ChallengeEvent::RaceFinish { car: CarSnap { finished: true, final_position: pos, ..Default::default() } };
+        let finish = |pos: i32| ChallengeEvent::RaceFinish {
+            car: CarSnap {
+                finished: true,
+                final_position: pos,
+                ..Default::default()
+            },
+        };
         c.on_event(&ChallengeEvent::RaceStart, &e, 0);
         c.on_event(&finish(1), &e, 0);
         assert_eq!(c.is_completed(&e), Some(false));
@@ -5462,14 +6080,25 @@ mod tests {
         let e = env(&pu, &[]);
         let mut c = m.instantiate("Drift10").unwrap();
         c.on_event(&ChallengeEvent::RaceStart, &e, 0);
-        let upd = |drifting: bool, d: f32| ChallengeEvent::Update { dt: 0.1, car: CarSnap { drifting, spline_dist: d, ..Default::default() } };
+        let upd = |drifting: bool, d: f32| ChallengeEvent::Update {
+            dt: 0.1,
+            car: CarSnap {
+                drifting,
+                spline_dist: d,
+                ..Default::default()
+            },
+        };
         c.on_event(&upd(true, 100.0), &e, 0);
         c.on_event(&upd(true, 105.0), &e, 0);
         c.on_event(&upd(false, 108.0), &e, 0);
         assert_eq!(c.is_completed(&e), Some(false), "8 m < 10 m");
         c.on_event(&upd(true, 200.0), &e, 0);
         c.on_event(&upd(false, 212.0), &e, 0);
-        assert_eq!(c.is_completed(&e), Some(true), "Continuous: best single drift 12 m >= 10");
+        assert_eq!(
+            c.is_completed(&e),
+            Some(true),
+            "Continuous: best single drift 12 m >= 10"
+        );
         // count based
         let mut c2 = m.instantiate("Drift2x1Race").unwrap();
         c2.on_event(&ChallengeEvent::RaceStart, &e, 0);
@@ -5494,33 +6123,85 @@ mod tests {
         let mut c = m.instantiate("UseBoost3x").unwrap();
         c.on_event(&ChallengeEvent::RaceStart, &e, 0);
         for pad in 1..=3u32 {
-            c.on_event(&ChallengeEvent::Boost { pad_id: pad, car: CarSnap::default() }, &e, 0);
-            c.on_event(&ChallengeEvent::Update { dt: 1.5, car: CarSnap::default() }, &e, 0);
+            c.on_event(
+                &ChallengeEvent::Boost {
+                    pad_id: pad,
+                    car: CarSnap::default(),
+                },
+                &e,
+                0,
+            );
+            c.on_event(
+                &ChallengeEvent::Update {
+                    dt: 1.5,
+                    car: CarSnap::default(),
+                },
+                &e,
+                0,
+            );
         }
         assert_eq!(c.is_completed(&e), Some(true));
         // any power-up used at the launch
         let mut u = m.instantiate("UseAnyPowerup").unwrap();
         u.on_event(&ChallengeEvent::RaceStart, &e, 0);
-        u.on_event(&ChallengeEvent::Launch { car: CarSnap::default(), others: vec![] }, &e, 0);
+        u.on_event(
+            &ChallengeEvent::Launch {
+                car: CarSnap::default(),
+                others: vec![],
+            },
+            &e,
+            0,
+        );
         assert_eq!(u.is_completed(&e), Some(true));
         // WinNoPowerUp (RacePosition with DoNotUsePowerUp): fails when a power-up is active
         let mut w = m.instantiate("WinNoPowerUp").unwrap();
         w.on_event(&ChallengeEvent::RaceStart, &e, 0);
-        w.on_event(&ChallengeEvent::RaceFinish { car: CarSnap { finished: true, final_position: 1, ..Default::default() } }, &e, 0);
+        w.on_event(
+            &ChallengeEvent::RaceFinish {
+                car: CarSnap {
+                    finished: true,
+                    final_position: 1,
+                    ..Default::default()
+                },
+            },
+            &e,
+            0,
+        );
         assert_eq!(w.is_completed(&e), Some(false));
         let none = PlayerPowerups::default();
         let e2 = env(&none, &[]);
         let mut w2 = m.instantiate("WinNoPowerUp").unwrap();
         w2.on_event(&ChallengeEvent::RaceStart, &e2, 0);
-        w2.on_event(&ChallengeEvent::RaceFinish { car: CarSnap { finished: true, final_position: 1, ..Default::default() } }, &e2, 0);
+        w2.on_event(
+            &ChallengeEvent::RaceFinish {
+                car: CarSnap {
+                    finished: true,
+                    final_position: 1,
+                    ..Default::default()
+                },
+            },
+            &e2,
+            0,
+        );
         assert_eq!(w2.is_completed(&e2), Some(true));
         // Use different abilities
         let mut a = m.instantiate("UseDiffAbility").unwrap();
         a.on_event(&ChallengeEvent::RaceStart, &e, 0);
         for id in [3, 3, 4, 5] {
-            a.on_event(&ChallengeEvent::Ability { ability: id, used: true }, &e, 0);
+            a.on_event(
+                &ChallengeEvent::Ability {
+                    ability: id,
+                    used: true,
+                },
+                &e,
+                0,
+            );
         }
-        assert_eq!(a.is_completed(&e), Some(true), "3 different abilities used (the repeated 3 is ignored)");
+        assert_eq!(
+            a.is_completed(&e),
+            Some(true),
+            "3 different abilities used (the repeated 3 is ignored)"
+        );
     }
 
     #[test]
@@ -5534,40 +6215,123 @@ mod tests {
         let mut c = m.instantiate("Get5Coins1Race").unwrap();
         c.on_event(&ChallengeEvent::RaceStart, &e, 0);
         for _ in 0..5 {
-            c.on_event(&ChallengeEvent::Pickup { kind: PickupKind::Coin, token_kind: 0, car: CarSnap::default() }, &e, 0);
+            c.on_event(
+                &ChallengeEvent::Pickup {
+                    kind: PickupKind::Coin,
+                    token_kind: 0,
+                    car: CarSnap::default(),
+                },
+                &e,
+                0,
+            );
         }
-        c.on_event(&ChallengeEvent::Pickup { kind: PickupKind::Gem, token_kind: 0, car: CarSnap::default() }, &e, 0);
+        c.on_event(
+            &ChallengeEvent::Pickup {
+                kind: PickupKind::Gem,
+                token_kind: 0,
+                car: CarSnap::default(),
+            },
+            &e,
+            0,
+        );
         assert_eq!(c.is_completed(&e), Some(true));
         let mut h = m.instantiate("Hit2Opp1Race").unwrap();
         h.on_event(&ChallengeEvent::RaceStart, &e, 0);
-        h.on_event(&ChallengeEvent::Launch { car: CarSnap::default(), others: vec![] }, &e, 0);
-        let hit = |id: u32| ChallengeEvent::Hit { hit: HitInfo { other_id: id, has_object: true, is_opponent: true, ..Default::default() } };
+        h.on_event(
+            &ChallengeEvent::Launch {
+                car: CarSnap::default(),
+                others: vec![],
+            },
+            &e,
+            0,
+        );
+        let hit = |id: u32| ChallengeEvent::Hit {
+            hit: HitInfo {
+                other_id: id,
+                has_object: true,
+                is_opponent: true,
+                ..Default::default()
+            },
+        };
         h.on_event(&hit(11), &e, 1);
         assert_eq!(h.is_completed(&e), Some(false));
         h.on_event(&hit(12), &e, 2);
         assert_eq!(h.is_completed(&e), Some(true));
         let mut f = m.instantiate("FinishMax3rd").unwrap();
         f.on_event(&ChallengeEvent::RaceStart, &e, 0);
-        f.on_event(&ChallengeEvent::RaceFinish { car: CarSnap { finished: true, final_position: 4, ..Default::default() } }, &e, 0);
+        f.on_event(
+            &ChallengeEvent::RaceFinish {
+                car: CarSnap {
+                    finished: true,
+                    final_position: 4,
+                    ..Default::default()
+                },
+            },
+            &e,
+            0,
+        );
         assert_eq!(f.is_completed(&e), Some(false));
         f.on_event(&ChallengeEvent::RaceStart, &e, 0);
-        f.on_event(&ChallengeEvent::RaceFinish { car: CarSnap { finished: true, final_position: 3, ..Default::default() } }, &e, 0);
+        f.on_event(
+            &ChallengeEvent::RaceFinish {
+                car: CarSnap {
+                    finished: true,
+                    final_position: 3,
+                    ..Default::default()
+                },
+            },
+            &e,
+            0,
+        );
         assert_eq!(f.is_completed(&e), Some(true));
         let mut t = m.instantiate("FinishIn50").unwrap();
         t.on_event(&ChallengeEvent::RaceStart, &e, 0);
-        t.on_event(&ChallengeEvent::RaceFinish { car: CarSnap { finished: true, race_time: 49.0, ..Default::default() } }, &e, 0);
+        t.on_event(
+            &ChallengeEvent::RaceFinish {
+                car: CarSnap {
+                    finished: true,
+                    race_time: 49.0,
+                    ..Default::default()
+                },
+            },
+            &e,
+            0,
+        );
         assert_eq!(t.is_completed(&e), Some(true));
         let mut s = m.instantiate("Score90k").unwrap();
         let mut e3 = env(&pu, &[]);
         e3.score = 95_000;
         s.on_event(&ChallengeEvent::RaceStart, &e3, 0);
         assert_eq!(s.is_completed(&e3), Some(false), "needs Finish");
-        s.on_event(&ChallengeEvent::RaceFinish { car: CarSnap { finished: true, ..Default::default() } }, &e3, 0);
+        s.on_event(
+            &ChallengeEvent::RaceFinish {
+                car: CarSnap {
+                    finished: true,
+                    ..Default::default()
+                },
+            },
+            &e3,
+            0,
+        );
         assert_eq!(s.is_completed(&e3), Some(true));
         let mut j = m.instantiate("Jump20").unwrap();
         j.on_event(&ChallengeEvent::RaceStart, &e, 0);
-        j.on_event(&ChallengeEvent::Launch { car: CarSnap::default(), others: vec![] }, &e, 0);
-        let upd = |w: i32, x: f32| ChallengeEvent::Update { dt: 0.1, car: CarSnap { wheels_on_ground: w, pos: Vec3::new(x, 0.0, 0.0), ..Default::default() } };
+        j.on_event(
+            &ChallengeEvent::Launch {
+                car: CarSnap::default(),
+                others: vec![],
+            },
+            &e,
+            0,
+        );
+        let upd = |w: i32, x: f32| ChallengeEvent::Update {
+            dt: 0.1,
+            car: CarSnap {
+                wheels_on_ground: w,
+                pos: Vec3::new(x, 0.0, 0.0),
+                ..Default::default()
+            },
+        };
         j.on_event(&upd(0, 0.0), &e, 0); // airborne (bit3)
         j.on_event(&upd(4, 0.0), &e, 0); // landed once (bit2)
         j.on_event(&upd(0, 0.0), &e, 0); // jump starts
@@ -5598,26 +6362,57 @@ mod tests {
             c.on_event(&ChallengeEvent::RaceStart, &e, 0);
             for k in 0..10u8 {
                 assert_eq!(c.is_completed(&e), Some(false));
-                c.on_event(&ChallengeEvent::Pickup { kind: PickupKind::SeedRushToken, token_kind: k % 3, car: car.clone() }, &e, 0);
+                c.on_event(
+                    &ChallengeEvent::Pickup {
+                        kind: PickupKind::SeedRushToken,
+                        token_kind: k % 3,
+                        car: car.clone(),
+                    },
+                    &e,
+                    0,
+                );
             }
             assert_eq!(c.is_completed(&e), Some(true), "{name}");
         }
         // fruit pick-ups are ignored outside fruit rush
         let mut e2 = env(&pu, &[]);
         e2.fruit_rush_mode = 5;
-        let mut cf = ChCollectFruit { amount: 1, ..Default::default() };
-        cf.on_event(&ChallengeEvent::Pickup { kind: PickupKind::SeedRushToken, token_kind: 0, car: car.clone() }, false, &e2);
+        let mut cf = ChCollectFruit {
+            amount: 1,
+            ..Default::default()
+        };
+        cf.on_event(
+            &ChallengeEvent::Pickup {
+                kind: PickupKind::SeedRushToken,
+                token_kind: 0,
+                car: car.clone(),
+            },
+            false,
+            &e2,
+        );
         assert_eq!(cf.count, 0);
         // type filter + "Maximum" + percentage
-        let mut cf2 = ChCollectFruit { amount: 100, percentage: true, ..Default::default() };
+        let mut cf2 = ChCollectFruit {
+            amount: 100,
+            percentage: true,
+            ..Default::default()
+        };
         cf2.total_tokens = 10;
         cf2.best = 5;
         assert!(!cf2.is_completed());
         cf2.best = 10;
         assert!(cf2.is_completed());
         // ---- Get3Stars: needs 3 stars (env.stars = 3) and finishing
-        let mut g = ChGet3Stars { count: 2, ..Default::default() };
-        let fin = ChallengeEvent::RaceFinish { car: CarSnap { finished: true, ..Default::default() } };
+        let mut g = ChGet3Stars {
+            count: 2,
+            ..Default::default()
+        };
+        let fin = ChallengeEvent::RaceFinish {
+            car: CarSnap {
+                finished: true,
+                ..Default::default()
+            },
+        };
         g.on_event(&ChallengeEvent::RaceStart, true, &e);
         g.on_event(&fin, true, &e);
         assert!(!g.is_completed());
@@ -5630,42 +6425,141 @@ mod tests {
         g.on_event(&fin, true, &e1);
         assert_eq!(g.count3, 0, "a non-3-star finish breaks the row");
         // ---- Destroy: hit then destroy
-        let mut d = ChDestroy { objects_destroyed: 2, ..Default::default() };
+        let mut d = ChDestroy {
+            objects_destroyed: 2,
+            ..Default::default()
+        };
         d.on_event(&ChallengeEvent::RaceStart, false, &e);
-        let obj = |id: u32| PhysObj { id, is_opponent: true, is_smackable: false, smackable_name: String::new() };
+        let obj = |id: u32| PhysObj {
+            id,
+            is_opponent: true,
+            is_smackable: false,
+            smackable_name: String::new(),
+        };
         for id in [1u32, 2] {
-            d.on_event(&ChallengeEvent::Hit { hit: HitInfo { object: Some(obj(id)), ..Default::default() } }, false, &e);
-            d.on_event(&ChallengeEvent::Destroy { object: Some(obj(id)), amount: 1.0, drifting_player: false }, false, &e);
+            d.on_event(
+                &ChallengeEvent::Hit {
+                    hit: HitInfo {
+                        object: Some(obj(id)),
+                        ..Default::default()
+                    },
+                },
+                false,
+                &e,
+            );
+            d.on_event(
+                &ChallengeEvent::Destroy {
+                    object: Some(obj(id)),
+                    amount: 1.0,
+                    drifting_player: false,
+                },
+                false,
+                &e,
+            );
         }
         assert!(d.is_completed());
         // the tracked bodies expire after 1 s
-        let mut d2 = ChDestroy { objects_destroyed: 1, ..Default::default() };
-        d2.on_event(&ChallengeEvent::Hit { hit: HitInfo { object: Some(obj(5)), ..Default::default() } }, false, &e);
-        d2.on_event(&ChallengeEvent::Update { dt: 1.1, car: car.clone() }, false, &e);
-        d2.on_event(&ChallengeEvent::Destroy { object: Some(obj(5)), amount: 1.0, drifting_player: false }, false, &e);
+        let mut d2 = ChDestroy {
+            objects_destroyed: 1,
+            ..Default::default()
+        };
+        d2.on_event(
+            &ChallengeEvent::Hit {
+                hit: HitInfo {
+                    object: Some(obj(5)),
+                    ..Default::default()
+                },
+            },
+            false,
+            &e,
+        );
+        d2.on_event(
+            &ChallengeEvent::Update {
+                dt: 1.1,
+                car: car.clone(),
+            },
+            false,
+            &e,
+        );
+        d2.on_event(
+            &ChallengeEvent::Destroy {
+                object: Some(obj(5)),
+                amount: 1.0,
+                drifting_player: false,
+            },
+            false,
+            &e,
+        );
         assert!(!d2.is_completed());
         // ---- Launch: "LaunchFirst" = start in position 1
         let mut l = m.instantiate("LaunchFirst").unwrap();
         l.on_event(&ChallengeEvent::RaceStart, &e, 0);
-        l.on_event(&ChallengeEvent::Launch { car: car.clone(), others: vec![CarSnap { suspended: false, ..Default::default() }] }, &e, 0);
-        assert_eq!(l.is_completed(&e), Some(false), "one other car already launched ahead: position 2");
+        l.on_event(
+            &ChallengeEvent::Launch {
+                car: car.clone(),
+                others: vec![CarSnap {
+                    suspended: false,
+                    ..Default::default()
+                }],
+            },
+            &e,
+            0,
+        );
+        assert_eq!(
+            l.is_completed(&e),
+            Some(false),
+            "one other car already launched ahead: position 2"
+        );
         let mut l2 = m.instantiate("LaunchFirst").unwrap();
         l2.on_event(&ChallengeEvent::RaceStart, &e, 0);
-        l2.on_event(&ChallengeEvent::Launch { car: car.clone(), others: vec![CarSnap { suspended: true, ..Default::default() }] }, &e, 0);
+        l2.on_event(
+            &ChallengeEvent::Launch {
+                car: car.clone(),
+                others: vec![CarSnap {
+                    suspended: true,
+                    ..Default::default()
+                }],
+            },
+            &e,
+            0,
+        );
         assert_eq!(l2.is_completed(&e), Some(true));
         // ---- Overtake: count places gained
-        let mut o = ChOvertake { count: 2, ..Default::default() };
+        let mut o = ChOvertake {
+            count: 2,
+            ..Default::default()
+        };
         o.on_event(&ChallengeEvent::RaceStart);
-        o.on_event(&ChallengeEvent::Launch { car: car.clone(), others: vec![] });
-        let up = |pos: i32| ChallengeEvent::Update { dt: 0.1, car: CarSnap { position: pos, launch_state: 1, ..Default::default() } };
+        o.on_event(&ChallengeEvent::Launch {
+            car: car.clone(),
+            others: vec![],
+        });
+        let up = |pos: i32| ChallengeEvent::Update {
+            dt: 0.1,
+            car: CarSnap {
+                position: pos,
+                launch_state: 1,
+                ..Default::default()
+            },
+        };
         o.on_event(&up(5)); // first update only latches `started`
         o.on_event(&up(5));
         o.on_event(&up(4));
         o.on_event(&up(3));
         assert!(o.is_completed());
         // ---- Slipstream: needs `Time` seconds of draft > 0.5, continuous resets
-        let mut s = ChSlipstream { target: 1.0, continuous: true, ..Default::default() };
-        let dr = |draft: f32| ChallengeEvent::Update { dt: 0.5, car: CarSnap { draft, ..Default::default() } };
+        let mut s = ChSlipstream {
+            target: 1.0,
+            continuous: true,
+            ..Default::default()
+        };
+        let dr = |draft: f32| ChallengeEvent::Update {
+            dt: 0.5,
+            car: CarSnap {
+                draft,
+                ..Default::default()
+            },
+        };
         s.on_event(&dr(0.9), false, false, 0.9);
         s.on_event(&dr(0.0), false, false, 0.0);
         assert_eq!(s.time, 0.0);
@@ -5673,10 +6567,28 @@ mod tests {
         s.on_event(&dr(0.9), false, false, 0.9);
         assert!(s.is_completed());
         // ---- PositionInTime: be in position <= 2 within 3 s of being 5th
-        let mut p = ChPositionInTime { start_position: 5, end_position: 2, time: 3.0, ..Default::default() };
+        let mut p = ChPositionInTime {
+            start_position: 5,
+            end_position: 2,
+            time: 3.0,
+            ..Default::default()
+        };
         p.on_event(&ChallengeEvent::RaceStart, &e);
-        p.on_event(&ChallengeEvent::Launch { car: car.clone(), others: vec![] }, &e);
-        let pit = |w: i32, pos: i32, dt: f32| ChallengeEvent::Update { dt, car: CarSnap { wheels_on_ground: w, position: pos, ..Default::default() } };
+        p.on_event(
+            &ChallengeEvent::Launch {
+                car: car.clone(),
+                others: vec![],
+            },
+            &e,
+        );
+        let pit = |w: i32, pos: i32, dt: f32| ChallengeEvent::Update {
+            dt,
+            car: CarSnap {
+                wheels_on_ground: w,
+                position: pos,
+                ..Default::default()
+            },
+        };
         p.on_event(&pit(4, 8, 0.1), &e); // saw the ground (bit4)
         p.on_event(&pit(4, 5, 0.1), &e); // reached start position
         p.on_event(&pit(4, 4, 1.0), &e);

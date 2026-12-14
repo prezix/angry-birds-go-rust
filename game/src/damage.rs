@@ -207,7 +207,9 @@ impl Default for BodyworkSpec {
 }
 
 fn attr_f32(n: roxmltree::Node, key: &str) -> Option<f32> {
-    n.attribute(key).and_then(|s| s.trim().parse::<f64>().ok()).map(|v| v as f32)
+    n.attribute(key)
+        .and_then(|s| s.trim().parse::<f64>().ok())
+        .map(|v| v as f32)
 }
 
 impl BodyworkSpec {
@@ -215,7 +217,9 @@ impl BodyworkSpec {
     /// original would `strtod(NULL)`); `fDownForce`, `fDetachedThrust`, `iMaxAttachLoosePoint`, `sAudibleMaterial`,
     /// `sEffectSound` are optional with the original defaults.
     pub fn from_node(n: roxmltree::Node) -> Result<BodyworkSpec, String> {
-        let req = |k: &str| attr_f32(n, k).ok_or_else(|| format!("BodyworkSpec: missing/invalid attribute {k}"));
+        let req = |k: &str| {
+            attr_f32(n, k).ok_or_else(|| format!("BodyworkSpec: missing/invalid attribute {k}"))
+        };
         let mut s = BodyworkSpec {
             mass: req("fMass")?,
             drag: req("fDrag")?,
@@ -274,7 +278,11 @@ pub fn load_part_dir(dir: &std::path::Path) -> Vec<(String, BodyworkSpec)> {
                 continue;
             }
             if let Ok(spec) = BodyworkSpec::from_file(&p) {
-                let name = p.file_stem().and_then(|x| x.to_str()).unwrap_or("").to_string();
+                let name = p
+                    .file_stem()
+                    .and_then(|x| x.to_str())
+                    .unwrap_or("")
+                    .to_string();
                 out.push((name, spec));
             }
         }
@@ -287,7 +295,13 @@ pub fn load_part_dir(dir: &std::path::Path) -> Vec<(String, BodyworkSpec)> {
 /// is done in `carsim.rs`). Returns `None` when the attribute is absent.
 pub fn read_fragility(xml: &str) -> Option<f32> {
     let doc = roxmltree::Document::parse(xml).ok()?;
-    doc.descendants().find_map(|n| if n.is_element() { attr_f32(n, "m_fFragility") } else { None })
+    doc.descendants().find_map(|n| {
+        if n.is_element() {
+            attr_f32(n, "m_fFragility")
+        } else {
+            None
+        }
+    })
 }
 
 // ------------------------------------------------------------------------------------------------------------
@@ -381,7 +395,10 @@ impl DamageState {
     }
     /// Spring physics runs for states 1..=3 (`IntegrateVisualDamage`: `state - 1 < 3`).
     pub fn is_springy(self) -> bool {
-        matches!(self, DamageState::AttachedA | DamageState::AttachedB | DamageState::Loose)
+        matches!(
+            self,
+            DamageState::AttachedA | DamageState::AttachedB | DamageState::Loose
+        )
     }
 }
 
@@ -398,8 +415,12 @@ pub enum Side {
 
 /// Wheel `i` (EWheel order FL, FR, RR, RL) -> (axle side, lateral side) used by `GetWheelState @0019f090`,
 /// `GetNumOfBrokenWheels @0019f16c`, `RenderOpaque` and the AutoRepair count.
-pub const WHEEL_SIDES: [(Side, Side); 4] =
-    [(Side::Front, Side::Left), (Side::Front, Side::Right), (Side::Rear, Side::Right), (Side::Rear, Side::Left)];
+pub const WHEEL_SIDES: [(Side, Side); 4] = [
+    (Side::Front, Side::Left),
+    (Side::Front, Side::Right),
+    (Side::Rear, Side::Right),
+    (Side::Rear, Side::Left),
+];
 
 /// One bodywork part definition (an entry of the `CCarModel` part table).
 #[derive(Clone, Debug)]
@@ -416,40 +437,76 @@ pub struct PartDef {
 #[derive(Clone, Debug, PartialEq)]
 pub enum DamageEvent {
     /// `CSmackableManager::AddBodyworkSmackable`: spawn the part's rigid body at its attach pose (state 1/2 attached).
-    PartMaterialised { part: usize, state: DamageState },
+    PartMaterialised {
+        part: usize,
+        state: DamageState,
+    },
     /// `CSmackableManager::RemoveSmackable(smackable, 1)`: delete the part body (repair).
-    PartRemoved { part: usize },
+    PartRemoved {
+        part: usize,
+    },
     /// A part got state 4: the body keeps living as free debris (and receives [`DamageEvent::DetachedThrust`]).
-    PartDetached { part: usize },
+    PartDetached {
+        part: usize,
+    },
     /// The driver was ejected (`AddImpactDamage` 3-sides rule / `DetachPilot`).
-    PilotEjected { part: usize },
+    PilotEjected {
+        part: usize,
+    },
     /// `CPilotAnimationHandler::SetAnimState(state)` (5 hurt, 6 ejected).
-    PilotAnim { state: i32 },
+    PilotAnim {
+        state: i32,
+    },
     /// `CCar+0x4a0` ran out: spawn the character's `FeatherEffect` at the pilot part (`Integrate @001b0190`).
-    PilotFeathers { part: usize },
+    PilotFeathers {
+        part: usize,
+    },
     /// Wheel visual damage level changed (0 intact, 1, 2, 3 = wheel not rendered).
-    WheelState { wheel: usize, from: u8, to: u8 },
+    WheelState {
+        wheel: usize,
+        from: u8,
+        to: u8,
+    },
     /// `ABKSound::CKartController::OnBodyworkSpawnParticleEffect(sEffectSound)` + effect respawn on repair.
-    RepairEffect { part: usize, effect_sound: String },
+    RepairEffect {
+        part: usize,
+        effect_sound: String,
+    },
     AutoRepairStarted,
     /// Everything was repaired (`FullRepair` / AutoRepair finish).
     Repaired,
     /// Spring-force damage burst: `CImpactEffectManager::Add(0, ..)` + `OnSpawnNutsAndBolts(intensity)`.
-    NutsAndBolts { part: usize, intensity: i32 },
+    NutsAndBolts {
+        part: usize,
+        intensity: i32,
+    },
     /// `CGame::SpawnSparksAndDebris(0, ..)` at the contact (materials 0x12/0x14/0x15).
-    Sparks { pos: Vec3, mag: f32 },
+    Sparks {
+        pos: Vec3,
+        mag: f32,
+    },
     /// HP-meter sparks at every wheel on the ground (`Integrate`: hp > 75): intensity `250 + (hp-25)*10`.
-    HpSparks { intensity: f32 },
+    HpSparks {
+        intensity: f32,
+    },
     /// Respawn material hit with `car+0x1b60 == 0` (`car+0x4d4 = 1`).
     RespawnRequested,
     /// Kill material 0x1f: every damage accumulator set to +inf.
     Wrecked,
     /// Credit `damage` to the *other* (human) car's `CScoreCounterDamageDone` (`AddDamageDone`).
-    DamageDone { amount: f32 },
+    DamageDone {
+        amount: f32,
+    },
     /// Force on a detached part: local force `(0,0,dt*fDetachedThrust)` at local `(0,0,-0.3)` (`ApplyBodyForce`).
-    DetachedThrust { part: usize, force_local: Vec3, at_local: Vec3 },
+    DetachedThrust {
+        part: usize,
+        force_local: Vec3,
+        at_local: Vec3,
+    },
     /// HP meter changed (`CCar+0x1b08`).
-    HpMeter { value: f32 },
+    HpMeter {
+        value: f32,
+    },
 }
 
 /// Ability / power-up damage filter (vtable `+0x50` `OnCarImpactDamage(pos, dmg) -> dmg`): shields return 0, overtake
@@ -482,14 +539,26 @@ pub fn world_to_car_local(world_hit: Vec3, car_pos: Vec3, car_rot: Quat) -> Vec3
 
 /// Which two accumulators a directional hit at car-local `local` feeds.
 pub fn sides_of_hit(local: Vec3) -> (Side, Side) {
-    (if local.z > 0.0 { Side::Front } else { Side::Rear }, if local.x > 0.0 { Side::Right } else { Side::Left })
+    (
+        if local.z > 0.0 {
+            Side::Front
+        } else {
+            Side::Rear
+        },
+        if local.x > 0.0 {
+            Side::Right
+        } else {
+            Side::Left
+        },
+    )
 }
 
 /// Pilot ejection test of `AddImpactDamage @001a0830..001a09ec`: front, left and right all > 10, or rear, left and right
 /// all > 10. `side` = [front, rear, left, right].
 pub fn pilot_eject_condition(side: &[f32; 4]) -> bool {
     let (f, r, l, rt) = (side[0], side[1], side[2], side[3]);
-    (f.min(l) > PILOT_EJECT_SIDES && f.min(rt) > PILOT_EJECT_SIDES) || (r.min(l) > PILOT_EJECT_SIDES && r.min(rt) > PILOT_EJECT_SIDES)
+    (f.min(l) > PILOT_EJECT_SIDES && f.min(rt) > PILOT_EJECT_SIDES)
+        || (r.min(l) > PILOT_EJECT_SIDES && r.min(rt) > PILOT_EJECT_SIDES)
 }
 
 /// `CCar::GetImpactCamShakeMod @001a3f28` (also clamps / zeroes the stored value). Feeds the camera shake.
@@ -663,8 +732,12 @@ pub fn collision_damage(c: &CollisionInput, ramp: f32) -> CollisionOutcome {
     let lat = v - c.up * (UP_REMOVE * along);
     out.impact = lat.length() / mass;
     let base = match c.other {
-        OtherBody::Smackable { type_id } if type_id == SMACKABLE_TYPE_X10 => out.impact * SMACKABLE_X10,
-        OtherBody::Smackable { type_id } if type_id == SMACKABLE_TYPE_FIXED => SMACKABLE_FIXED_IMPACT,
+        OtherBody::Smackable { type_id } if type_id == SMACKABLE_TYPE_X10 => {
+            out.impact * SMACKABLE_X10
+        }
+        OtherBody::Smackable { type_id } if type_id == SMACKABLE_TYPE_FIXED => {
+            SMACKABLE_FIXED_IMPACT
+        }
         _ => out.impact,
     };
     out.scaled = base * ramp;
@@ -672,7 +745,11 @@ pub fn collision_damage(c: &CollisionInput, ramp: f32) -> CollisionOutcome {
         out.damage = Some(out.scaled - IMPACT_SUB);
     }
     out.sparks = SPARK_MATERIALS.contains(&c.material);
-    if let OtherBody::Car { has_player, height_above } = c.other {
+    if let OtherBody::Car {
+        has_player,
+        height_above,
+    } = c.other
+    {
         if has_player {
             out.damage_done = Some(out.scaled - IMPACT_SUB);
         }
@@ -695,7 +772,14 @@ pub fn collision_damage(c: &CollisionInput, ramp: f32) -> CollisionOutcome {
 /// sum(PhysMaterial_GetWearRate(material, offroad_tyre))`. Returns `(damage_this_frame, stored wear factor car+0xa0c)`.
 /// `skip` = `CCar+0x1b50 != 0` (overtake ability) -> no damage (the stored factor is still updated). `speed` is `CCar+0x1ab4`
 /// (named by its uses: camera `*5.0`, speed gates `<= 1.5` / `> 10`; inferred, not symbol-confirmed).
-pub fn wear_damage(dt: f32, fragility: f32, speed: f32, wheels_on_ground: u32, wear_sum: f32, skip: bool) -> (f32, f32) {
+pub fn wear_damage(
+    dt: f32,
+    fragility: f32,
+    speed: f32,
+    wheels_on_ground: u32,
+    wear_sum: f32,
+    skip: bool,
+) -> (f32, f32) {
     if wheels_on_ground == 0 {
         return (0.0, 0.0);
     }
@@ -706,7 +790,12 @@ pub fn wear_damage(dt: f32, fragility: f32, speed: f32, wheels_on_ground: u32, w
 /// Spring softening of a part (`IntegrateVisualDamage @0019d17c`): `(stiffness factor, damping factor)` from the part
 /// damage `damage`, its loose threshold and `CCar+0x534` (`scale534`, 1.0 normally). The pilot part and parts with an
 /// explicit loose point are never softened.
-pub fn spring_softening(spec: &BodyworkSpec, damage: f32, scale534: f32, exempt: bool) -> (f32, f32) {
+pub fn spring_softening(
+    spec: &BodyworkSpec,
+    damage: f32,
+    scale534: f32,
+    exempt: bool,
+) -> (f32, f32) {
     if exempt {
         return (1.0, 1.0);
     }
@@ -724,7 +813,14 @@ pub fn spring_softening(spec: &BodyworkSpec, damage: f32, scale534: f32, exempt:
 /// negated on the host body. All terms are already multiplied by the step: `k = step*fAttachStiffness*soft_k`,
 /// `c = step*fAttachDamping*soft_c` with `step` = the body's dt (or [`SPRING_FIXED_DT`] in the engine's fixed mode).
 /// `host_vel`/`part_vel` are the velocities *at the attach points* (`v + omega x (p - com)`).
-pub fn spring_point_force(k: f32, c: f32, host_pt: Vec3, part_pt: Vec3, host_vel: Vec3, part_vel: Vec3) -> Vec3 {
+pub fn spring_point_force(
+    k: f32,
+    c: f32,
+    host_pt: Vec3,
+    part_pt: Vec3,
+    host_vel: Vec3,
+    part_vel: Vec3,
+) -> Vec3 {
     (host_pt - part_pt) * k + (host_vel - part_vel) * c
 }
 
@@ -776,15 +872,38 @@ pub fn spring_damage_step(spec: &BodyworkSpec, i: &SpringDamageInput) -> SpringD
     if thr * thr < f2 {
         d += f2.sqrt() - thr;
     }
-    let add = if i.no_damage { 0.0 } else { d * SPRING_DAMAGE_GAIN };
+    let add = if i.no_damage {
+        0.0
+    } else {
+        d * SPRING_DAMAGE_GAIN
+    };
     let burst = d * NUTS_FACTOR;
-    SpringDamage { add_damage: add, nuts: if burst > NUTS_MIN { Some(burst as i32) } else { None } }
+    SpringDamage {
+        add_damage: add,
+        nuts: if burst > NUTS_MIN {
+            Some(burst as i32)
+        } else {
+            None
+        },
+    }
 }
 
 /// Gate of the spring damage (`pCVar12` in `IntegrateVisualDamage`): `age = CCar+0x460 > 0.1`, `CCar+0x464 == 0`, no
 /// `CCar+0x1b50`, no ability veto (vtable `+0x90`), mode 5/8/9, and not a remote car in a network race.
-pub fn spring_damage_enabled(age: f32, flag_464: bool, no_damage_1b50: bool, ability_veto: bool, mode_id: i32, remote_net_car: bool) -> bool {
-    !flag_464 && age > SPRING_GRACE_AGE && !no_damage_1b50 && !ability_veto && mode_allows_spring_damage(mode_id) && !remote_net_car
+pub fn spring_damage_enabled(
+    age: f32,
+    flag_464: bool,
+    no_damage_1b50: bool,
+    ability_veto: bool,
+    mode_id: i32,
+    remote_net_car: bool,
+) -> bool {
+    !flag_464
+        && age > SPRING_GRACE_AGE
+        && !no_damage_1b50
+        && !ability_veto
+        && mode_allows_spring_damage(mode_id)
+        && !remote_net_car
 }
 
 // ------------------------------------------------------------------------------------------------------------
@@ -927,7 +1046,9 @@ impl Bodywork {
         if self.boss {
             return 0;
         }
-        (0..num_wheels.min(4)).filter(|&w| self.wheel_state(w) == 2).count()
+        (0..num_wheels.min(4))
+            .filter(|&w| self.wheel_state(w) == 2)
+            .count()
     }
 
     /// Emit [`DamageEvent::WheelState`] for every wheel whose level changed since the last call.
@@ -935,7 +1056,11 @@ impl Bodywork {
         for w in 0..4 {
             let to = self.wheel_state(w);
             if to != self.wheel_states[w] {
-                ev.push(DamageEvent::WheelState { wheel: w, from: self.wheel_states[w], to });
+                ev.push(DamageEvent::WheelState {
+                    wheel: w,
+                    from: self.wheel_states[w],
+                    to,
+                });
                 self.wheel_states[w] = to;
             }
         }
@@ -975,7 +1100,10 @@ impl Bodywork {
     }
 
     fn clear_part_slot(&mut self, i: usize, remove_body: bool, ev: &mut Vec<DamageEvent>) {
-        if remove_body && self.state[i] != DamageState::NoBody && self.state[i] != DamageState::Detached {
+        if remove_body
+            && self.state[i] != DamageState::NoBody
+            && self.state[i] != DamageState::Detached
+        {
             ev.push(DamageEvent::PartRemoved { part: i });
         }
         self.part_damage[i] = 0.0; // DAT_001a36f0 = 0.0
@@ -992,7 +1120,10 @@ impl Bodywork {
             if self.state[i] == DamageState::Detached {
                 if self.part_effect[i] {
                     if let Some(p) = self.parts.get(i) {
-                        ev.push(DamageEvent::RepairEffect { part: i, effect_sound: p.spec.effect_sound.clone() });
+                        ev.push(DamageEvent::RepairEffect {
+                            part: i,
+                            effect_sound: p.spec.effect_sound.clone(),
+                        });
                     }
                 }
                 // the debris body is kept: `smackable != 0 && state != 4` is false
@@ -1079,7 +1210,9 @@ impl Bodywork {
         self.pilot_timer = PILOT_DETACH_TIMER;
         ev.push(DamageEvent::PartDetached { part: p });
         ev.push(DamageEvent::PilotEjected { part: p });
-        ev.push(DamageEvent::PilotAnim { state: PILOT_ANIM_EJECTED });
+        ev.push(DamageEvent::PilotAnim {
+            state: PILOT_ANIM_EJECTED,
+        });
     }
 
     /// `CCar::Kill @001a2310`: every side accumulator and the first part slots set to +inf (visual wreck; the pilot is
@@ -1119,7 +1252,16 @@ impl Bodywork {
     /// the car-local position ([`world_to_car_local`] with the chassis pose) is only used to pick the two sides.
     /// `hooks` = active abilities' `OnCarImpactDamage` filters in the original order (main ability first). Returns the
     /// fragility-scaled damage that was added.
-    pub fn add_impact_damage(&mut self, hit_world: Vec3, car_pos: Vec3, car_rot: Quat, damage: f32, directional: bool, hooks: &mut [ImpactHook], ev: &mut Vec<DamageEvent>) -> f32 {
+    pub fn add_impact_damage(
+        &mut self,
+        hit_world: Vec3,
+        car_pos: Vec3,
+        car_rot: Quat,
+        damage: f32,
+        directional: bool,
+        hooks: &mut [ImpactHook],
+        ev: &mut Vec<DamageEvent>,
+    ) -> f32 {
         let car_local_hit = world_to_car_local(hit_world, car_pos, car_rot);
         let mut d = damage;
         for h in hooks.iter_mut() {
@@ -1142,7 +1284,12 @@ impl Bodywork {
         if self.boss {
             return f;
         }
-        if pilot_eject_condition(&self.side_damage) && self.pilot.map(|p| self.state[p] != DamageState::Detached).unwrap_or(false) {
+        if pilot_eject_condition(&self.side_damage)
+            && self
+                .pilot
+                .map(|p| self.state[p] != DamageState::Detached)
+                .unwrap_or(false)
+        {
             self.detach_pilot(ev);
         }
         f
@@ -1150,17 +1297,38 @@ impl Bodywork {
 
     /// `CarEffect::Damage{amount}` from an ability/boss: `AddImpactDamage` with `hit_world` when known (directional) else
     /// non-directional (r3 = 0).
-    pub fn apply_damage_effect(&mut self, amount: f32, hit_world: Option<(Vec3, Vec3, Quat)>, hooks: &mut [ImpactHook], ev: &mut Vec<DamageEvent>) -> f32 {
+    pub fn apply_damage_effect(
+        &mut self,
+        amount: f32,
+        hit_world: Option<(Vec3, Vec3, Quat)>,
+        hooks: &mut [ImpactHook],
+        ev: &mut Vec<DamageEvent>,
+    ) -> f32 {
         match hit_world {
             Some((hit, pos, rot)) => self.add_impact_damage(hit, pos, rot, amount, true, hooks, ev),
-            None => self.add_impact_damage(Vec3::ZERO, Vec3::ZERO, Quat::IDENTITY, amount, false, hooks, ev),
+            None => self.add_impact_damage(
+                Vec3::ZERO,
+                Vec3::ZERO,
+                Quat::IDENTITY,
+                amount,
+                false,
+                hooks,
+                ev,
+            ),
         }
     }
 
     /// Full damage part of `CCar::CollisionCallback @001a0cf8`: runs [`collision_damage`], applies the damage and records
     /// the camera shake. Returns the outcome (its `stomp_*` fields are for the host to apply to the car velocity,
     /// `response_scale` is the callback's return value).
-    pub fn on_collision(&mut self, c: &CollisionInput, car_pos: Vec3, car_rot: Quat, hooks: &mut [ImpactHook], ev: &mut Vec<DamageEvent>) -> CollisionOutcome {
+    pub fn on_collision(
+        &mut self,
+        c: &CollisionInput,
+        car_pos: Vec3,
+        car_rot: Quat,
+        hooks: &mut [ImpactHook],
+        ev: &mut Vec<DamageEvent>,
+    ) -> CollisionOutcome {
         let mut c2 = c.clone();
         c2.pilot_detached = self.is_pilot_detached();
         let out = collision_damage(&c2, self.ramp);
@@ -1178,7 +1346,9 @@ impl Bodywork {
             self.impact_shake = out.shake_candidate;
         }
         if out.hurt_anim {
-            ev.push(DamageEvent::PilotAnim { state: PILOT_ANIM_HURT });
+            ev.push(DamageEvent::PilotAnim {
+                state: PILOT_ANIM_HURT,
+            });
         }
         if let Some(d) = out.damage {
             self.add_impact_damage(c.hit_pos, car_pos, car_rot, d, true, hooks, ev);
@@ -1191,15 +1361,32 @@ impl Bodywork {
             ev.push(DamageEvent::Wrecked);
         }
         if out.sparks {
-            ev.push(DamageEvent::Sparks { pos: c.hit_pos, mag: out.mag });
+            ev.push(DamageEvent::Sparks {
+                pos: c.hit_pos,
+                mag: out.mag,
+            });
         }
         out
     }
 
     /// Per-frame wear of `Integrate`: adds to all four side accumulators and updates `CCar+0xa0c`; also the armour ramp
     /// (`+0xa10`, only while a wheel is on the ground). Returns the damage added.
-    pub fn wear_step(&mut self, dt: f32, speed: f32, wheels_on_ground: u32, wear_sum: f32, ev: &mut Vec<DamageEvent>) -> f32 {
-        let (d, w) = wear_damage(dt, self.fragility, speed, wheels_on_ground, wear_sum, self.no_wear_damage);
+    pub fn wear_step(
+        &mut self,
+        dt: f32,
+        speed: f32,
+        wheels_on_ground: u32,
+        wear_sum: f32,
+        ev: &mut Vec<DamageEvent>,
+    ) -> f32 {
+        let (d, w) = wear_damage(
+            dt,
+            self.fragility,
+            speed,
+            wheels_on_ground,
+            wear_sum,
+            self.no_wear_damage,
+        );
         if wheels_on_ground == 0 {
             self.wear = 0.0; // `CCar+0xa0c = 0` is written every frame before the grounded test
             return 0.0;
@@ -1225,7 +1412,8 @@ impl Bodywork {
 
     /// Spring factors for `part` right now (stiffness factor, damping factor) - pilot and loose-point parts exempt.
     pub fn part_spring_softening(&self, part: usize) -> (f32, f32) {
-        let exempt = self.pilot == Some(part) || self.loose_point.get(part).copied().unwrap_or(-1) >= 0;
+        let exempt =
+            self.pilot == Some(part) || self.loose_point.get(part).copied().unwrap_or(-1) >= 0;
         match self.parts.get(part) {
             Some(p) => spring_softening(&p.spec, self.part_damage[part], self.scale534, exempt),
             None => (1.0, 1.0),
@@ -1260,7 +1448,13 @@ impl Bodywork {
     // ---- convenience wrappers returning event vectors ------------------------------------------------
 
     /// [`Bodywork::on_collision`] returning the events (name asked for in the task: `apply_impact`).
-    pub fn apply_impact(&mut self, c: &CollisionInput, car_pos: Vec3, car_rot: Quat, hooks: &mut [ImpactHook]) -> (CollisionOutcome, Vec<DamageEvent>) {
+    pub fn apply_impact(
+        &mut self,
+        c: &CollisionInput,
+        car_pos: Vec3,
+        car_rot: Quat,
+        hooks: &mut [ImpactHook],
+    ) -> (CollisionOutcome, Vec<DamageEvent>) {
         let mut ev = Vec::new();
         let o = self.on_collision(c, car_pos, car_rot, hooks, &mut ev);
         (o, ev)
@@ -1337,28 +1531,68 @@ pub fn events_to_car_effects(car: CarId, pos: Vec3, events: &[DamageEvent]) -> V
     for e in events {
         match e {
             // NOT CarEffect::Repair: the host maps that onto `repair_fraction`, which would loop
-            DamageEvent::Repaired => out.push(CarEffect::Other { tag: "CCar::FullRepair", car: Some(car), vals: [0.0; 4], pos }),
-            DamageEvent::Sparks { pos: p, mag } => out.push(CarEffect::Other { tag: "CGame::SpawnSparksAndDebris(0)", car: Some(car), vals: [*mag, 0.0, 0.0, 0.0], pos: *p }),
-            DamageEvent::RepairEffect { effect_sound, .. } => {
-                out.push(CarEffect::Sound { name: effect_sound.clone(), car: Some(car) })
-            }
-            DamageEvent::PilotEjected { part } => {
-                out.push(CarEffect::Other { tag: "CCar::DetachPilot", car: Some(car), vals: [*part as f32, 0.0, 0.0, 0.0], pos })
-            }
-            DamageEvent::PilotAnim { state } => {
-                out.push(CarEffect::Other { tag: "CPilotAnimationHandler::SetAnimState", car: Some(car), vals: [*state as f32, 0.0, 0.0, 0.0], pos })
-            }
-            DamageEvent::RespawnRequested => out.push(CarEffect::Other { tag: "CCar+0x4d4 respawn", car: Some(car), vals: [1.0; 4], pos }),
-            DamageEvent::Wrecked => out.push(CarEffect::Other { tag: "CCar::Kill", car: Some(car), vals: [0.0; 4], pos }),
-            DamageEvent::NutsAndBolts { part, intensity } => {
-                out.push(CarEffect::Other { tag: "OnSpawnNutsAndBolts", car: Some(car), vals: [*part as f32, *intensity as f32, 0.0, 0.0], pos })
-            }
-            DamageEvent::DetachedThrust { part, force_local, at_local } => {
-                out.push(CarEffect::Other { tag: "ApplyBodyForce(part)", car: Some(car), vals: [*part as f32, force_local.z, at_local.z, 0.0], pos })
-            }
-            DamageEvent::HpSparks { intensity } => {
-                out.push(CarEffect::Other { tag: "SpawnSparksAndDebris(hp)", car: Some(car), vals: [*intensity, 0.0, 0.0, 0.0], pos })
-            }
+            DamageEvent::Repaired => out.push(CarEffect::Other {
+                tag: "CCar::FullRepair",
+                car: Some(car),
+                vals: [0.0; 4],
+                pos,
+            }),
+            DamageEvent::Sparks { pos: p, mag } => out.push(CarEffect::Other {
+                tag: "CGame::SpawnSparksAndDebris(0)",
+                car: Some(car),
+                vals: [*mag, 0.0, 0.0, 0.0],
+                pos: *p,
+            }),
+            DamageEvent::RepairEffect { effect_sound, .. } => out.push(CarEffect::Sound {
+                name: effect_sound.clone(),
+                car: Some(car),
+            }),
+            DamageEvent::PilotEjected { part } => out.push(CarEffect::Other {
+                tag: "CCar::DetachPilot",
+                car: Some(car),
+                vals: [*part as f32, 0.0, 0.0, 0.0],
+                pos,
+            }),
+            DamageEvent::PilotAnim { state } => out.push(CarEffect::Other {
+                tag: "CPilotAnimationHandler::SetAnimState",
+                car: Some(car),
+                vals: [*state as f32, 0.0, 0.0, 0.0],
+                pos,
+            }),
+            DamageEvent::RespawnRequested => out.push(CarEffect::Other {
+                tag: "CCar+0x4d4 respawn",
+                car: Some(car),
+                vals: [1.0; 4],
+                pos,
+            }),
+            DamageEvent::Wrecked => out.push(CarEffect::Other {
+                tag: "CCar::Kill",
+                car: Some(car),
+                vals: [0.0; 4],
+                pos,
+            }),
+            DamageEvent::NutsAndBolts { part, intensity } => out.push(CarEffect::Other {
+                tag: "OnSpawnNutsAndBolts",
+                car: Some(car),
+                vals: [*part as f32, *intensity as f32, 0.0, 0.0],
+                pos,
+            }),
+            DamageEvent::DetachedThrust {
+                part,
+                force_local,
+                at_local,
+            } => out.push(CarEffect::Other {
+                tag: "ApplyBodyForce(part)",
+                car: Some(car),
+                vals: [*part as f32, force_local.z, at_local.z, 0.0],
+                pos,
+            }),
+            DamageEvent::HpSparks { intensity } => out.push(CarEffect::Other {
+                tag: "SpawnSparksAndDebris(hp)",
+                car: Some(car),
+                vals: [*intensity, 0.0, 0.0, 0.0],
+                pos,
+            }),
             _ => {}
         }
     }
@@ -1406,7 +1640,14 @@ mod tests {
     }
 
     fn car() -> Bodywork {
-        Bodywork::new(vec![part("kartnose", false, None), part("pilot", true, None), part("sidepanelleft", false, None)], 0.5)
+        Bodywork::new(
+            vec![
+                part("kartnose", false, None),
+                part("pilot", true, None),
+                part("sidepanelleft", false, None),
+            ],
+            0.5,
+        )
     }
 
     #[test]
@@ -1443,9 +1684,17 @@ mod tests {
                 continue;
             }
             let s = BodyworkSpec::from_xml(&txt).unwrap_or_else(|e| panic!("{}: {e}", f.display()));
-            assert!(s.mass > 0.0 && s.attach_stiffness > 0.0 && s.attach_damping > 0.0, "{}", f.display());
+            assert!(
+                s.mass > 0.0 && s.attach_stiffness > 0.0 && s.attach_damping > 0.0,
+                "{}",
+                f.display()
+            );
             assert!(s.attach_loose_damage_threshold > 0.0, "{}", f.display());
-            assert!(s.attach_break_damage_threshold >= s.attach_loose_damage_threshold, "{}", f.display());
+            assert!(
+                s.attach_break_damage_threshold >= s.attach_loose_damage_threshold,
+                "{}",
+                f.display()
+            );
             n += 1;
             if s.detached_thrust != 0.0 {
                 thrust += 1;
@@ -1507,7 +1756,18 @@ mod tests {
         let Some(a) = assets() else { return };
         let v = load_part_dir(&a.join("xml/cars/telepod/cargeom/kart_black_blackfriday"));
         let names: Vec<_> = v.iter().map(|x| x.0.as_str()).collect();
-        assert_eq!(names, ["canleft", "canright", "exhaustleft", "exhaustright", "kartnose", "sidepanelleft", "sidepanelright"]);
+        assert_eq!(
+            names,
+            [
+                "canleft",
+                "canright",
+                "exhaustleft",
+                "exhaustright",
+                "kartnose",
+                "sidepanelleft",
+                "sidepanelright"
+            ]
+        );
     }
 
     #[test]
@@ -1522,9 +1782,25 @@ mod tests {
         let mut b = car();
         b.side_damage = [5.0, 0.0, 3.0, 12.0];
         // FL = min(front 5, left 3) = 3 -> 1; FR = min(5, 12) = 5 -> 1; RR = min(rear 0, right) = 0; RL = 0
-        assert_eq!([b.wheel_state(0), b.wheel_state(1), b.wheel_state(2), b.wheel_state(3)], [1, 1, 0, 0]);
+        assert_eq!(
+            [
+                b.wheel_state(0),
+                b.wheel_state(1),
+                b.wheel_state(2),
+                b.wheel_state(3)
+            ],
+            [1, 1, 0, 0]
+        );
         b.side_damage = [30.0, 15.0, 30.0, 30.0];
-        assert_eq!([b.wheel_state(0), b.wheel_state(1), b.wheel_state(2), b.wheel_state(3)], [3, 3, 2, 2]);
+        assert_eq!(
+            [
+                b.wheel_state(0),
+                b.wheel_state(1),
+                b.wheel_state(2),
+                b.wheel_state(3)
+            ],
+            [3, 3, 2, 2]
+        );
         assert_eq!(b.num_broken_wheels(4), 2);
         b.boss = true;
         assert_eq!(b.wheel_state(0), 0);
@@ -1535,14 +1811,38 @@ mod tests {
         let mut b = car();
         let mut ev = Vec::new();
         // hit at front-right: local z > 0, x > 0, damage 4 * fragility 0.5 = 2
-        let f = b.add_impact_damage(Vec3::new(0.5, 0.0, 1.0), Vec3::ZERO, Quat::IDENTITY, 4.0, true, &mut [], &mut ev);
+        let f = b.add_impact_damage(
+            Vec3::new(0.5, 0.0, 1.0),
+            Vec3::ZERO,
+            Quat::IDENTITY,
+            4.0,
+            true,
+            &mut [],
+            &mut ev,
+        );
         assert_eq!(f, 2.0);
         assert_eq!(b.side_damage, [2.0, 0.0, 0.0, 2.0]);
         // rear-left
-        b.add_impact_damage(Vec3::new(-0.5, 0.0, -1.0), Vec3::ZERO, Quat::IDENTITY, 2.0, true, &mut [], &mut ev);
+        b.add_impact_damage(
+            Vec3::new(-0.5, 0.0, -1.0),
+            Vec3::ZERO,
+            Quat::IDENTITY,
+            2.0,
+            true,
+            &mut [],
+            &mut ev,
+        );
         assert_eq!(b.side_damage, [2.0, 1.0, 1.0, 2.0]);
         // non directional -> all four
-        b.add_impact_damage(Vec3::ZERO, Vec3::ZERO, Quat::IDENTITY, 2.0, false, &mut [], &mut ev);
+        b.add_impact_damage(
+            Vec3::ZERO,
+            Vec3::ZERO,
+            Quat::IDENTITY,
+            2.0,
+            false,
+            &mut [],
+            &mut ev,
+        );
         assert_eq!(b.side_damage, [3.0, 2.0, 2.0, 3.0]);
     }
 
@@ -1551,16 +1851,43 @@ mod tests {
         let mut b = car();
         let mut ev = Vec::new();
         let mut zero = |_p: Vec3, _d: f32| 0.0;
-        b.add_impact_damage(Vec3::Z, Vec3::ZERO, Quat::IDENTITY, 10.0, true, &mut [&mut zero], &mut ev);
+        b.add_impact_damage(
+            Vec3::Z,
+            Vec3::ZERO,
+            Quat::IDENTITY,
+            10.0,
+            true,
+            &mut [&mut zero],
+            &mut ev,
+        );
         assert_eq!(b.side_damage, [0.0; 4]);
         let mut half = |_p: Vec3, d: f32| d * 0.5;
-        b.add_impact_damage(Vec3::Z, Vec3::ZERO, Quat::IDENTITY, 10.0, true, &mut [&mut half], &mut ev);
+        b.add_impact_damage(
+            Vec3::Z,
+            Vec3::ZERO,
+            Quat::IDENTITY,
+            10.0,
+            true,
+            &mut [&mut half],
+            &mut ev,
+        );
         assert_eq!(b.side_damage[0], 2.5);
         // the hook receives the WORLD contact point (original passes r1 untouched)
         let seen = std::cell::Cell::new(Vec3::ZERO);
-        let mut spy = |p: Vec3, d: f32| { seen.set(p); d };
+        let mut spy = |p: Vec3, d: f32| {
+            seen.set(p);
+            d
+        };
         let q = Quat::from_rotation_y(std::f32::consts::FRAC_PI_2);
-        b.add_impact_damage(Vec3::new(5.0, 0.0, 7.0), Vec3::new(5.0, 0.0, 6.0), q, 1.0, true, &mut [&mut spy], &mut ev);
+        b.add_impact_damage(
+            Vec3::new(5.0, 0.0, 7.0),
+            Vec3::new(5.0, 0.0, 6.0),
+            q,
+            1.0,
+            true,
+            &mut [&mut spy],
+            &mut ev,
+        );
         assert_eq!(seen.get(), Vec3::new(5.0, 0.0, 7.0));
     }
 
@@ -1574,9 +1901,25 @@ mod tests {
         let mut ev = Vec::new();
         b.side_damage = [9.0, 0.0, 9.0, 9.0];
         // front-right hit adding 2.0 * 0.5... use 4.0 damage -> f = 2.0 on front+right: front 11, right 11, left 9 -> no
-        b.add_impact_damage(Vec3::new(1.0, 0.0, 1.0), Vec3::ZERO, Quat::IDENTITY, 4.0, true, &mut [], &mut ev);
+        b.add_impact_damage(
+            Vec3::new(1.0, 0.0, 1.0),
+            Vec3::ZERO,
+            Quat::IDENTITY,
+            4.0,
+            true,
+            &mut [],
+            &mut ev,
+        );
         assert!(!b.is_pilot_detached());
-        b.add_impact_damage(Vec3::new(-1.0, 0.0, 1.0), Vec3::ZERO, Quat::IDENTITY, 4.0, true, &mut [], &mut ev);
+        b.add_impact_damage(
+            Vec3::new(-1.0, 0.0, 1.0),
+            Vec3::ZERO,
+            Quat::IDENTITY,
+            4.0,
+            true,
+            &mut [],
+            &mut ev,
+        );
         assert!(b.is_pilot_detached());
         assert_eq!(b.pilot_timer, 2.0);
         assert_eq!(b.visual_damage(1), DamageState::Detached);
@@ -1584,20 +1927,35 @@ mod tests {
         // the feathers appear when the 2 s timer runs out
         let mut ev2 = Vec::new();
         b.update(1.0, 1.0, &mut ev2);
-        assert!(!ev2.iter().any(|e| matches!(e, DamageEvent::PilotFeathers { .. })));
+        assert!(!ev2
+            .iter()
+            .any(|e| matches!(e, DamageEvent::PilotFeathers { .. })));
         b.update(1.5, 1.0, &mut ev2);
-        assert!(ev2.iter().any(|e| matches!(e, DamageEvent::PilotFeathers { part: 1 })));
+        assert!(ev2
+            .iter()
+            .any(|e| matches!(e, DamageEvent::PilotFeathers { part: 1 })));
         // boss cars never lose the pilot
         let mut bb = car();
         bb.boss = true;
         bb.side_damage = [50.0; 4];
-        bb.add_impact_damage(Vec3::Z, Vec3::ZERO, Quat::IDENTITY, 4.0, true, &mut [], &mut ev);
+        bb.add_impact_damage(
+            Vec3::Z,
+            Vec3::ZERO,
+            Quat::IDENTITY,
+            4.0,
+            true,
+            &mut [],
+            &mut ev,
+        );
         assert!(!bb.is_pilot_detached());
     }
 
     #[test]
     fn pilot_detached_through_parent_chain() {
-        let mut b = Bodywork::new(vec![part("seat", false, None), part("pilot", true, Some(0))], 1.0);
+        let mut b = Bodywork::new(
+            vec![part("seat", false, None), part("pilot", true, Some(0))],
+            1.0,
+        );
         assert!(!b.is_pilot_detached());
         b.set_state_raw(0, DamageState::Detached);
         assert!(b.is_pilot_detached());
@@ -1649,7 +2007,10 @@ mod tests {
     #[test]
     fn stomp_rule() {
         let mut c = CollisionInput::simple(Vec3::new(0.0, -400.0, 0.0), Vec3::ZERO, 285.0, Vec3::Y);
-        c.other = OtherBody::Car { has_player: true, height_above: 1.5 };
+        c.other = OtherBody::Car {
+            has_player: true,
+            height_above: 1.5,
+        };
         c.cgame_31bc = 2;
         let o = collision_damage(&c, 1.0);
         assert_eq!(o.stomp_speed_scale, Some(0.85));
@@ -1660,7 +2021,10 @@ mod tests {
         let o = collision_damage(&c, 1.0);
         assert_eq!(o.stomp_speed_scale, Some(0.75));
         assert!(o.stomp_wreck);
-        c.other = OtherBody::Car { has_player: false, height_above: 0.5 };
+        c.other = OtherBody::Car {
+            has_player: false,
+            height_above: 0.5,
+        };
         let o = collision_damage(&c, 1.0);
         assert!(o.stomp_speed_scale.is_none() && o.damage_done.is_none());
     }
@@ -1671,7 +2035,12 @@ mod tests {
         let mut ev = Vec::new();
         b.ramp = 1.0;
         // head-on hit at the front, 600 impulse: halved 300 / 285 = 1.0526 lateral impact
-        let mut c = CollisionInput::simple(Vec3::new(0.0, 0.0, 600.0), Vec3::new(0.0, 0.0, 1.2), 285.0, Vec3::Y);
+        let mut c = CollisionInput::simple(
+            Vec3::new(0.0, 0.0, 600.0),
+            Vec3::new(0.0, 0.0, 1.2),
+            285.0,
+            Vec3::Y,
+        );
         c.material = 0x12;
         let o = b.on_collision(&c, Vec3::ZERO, Quat::IDENTITY, &mut [], &mut ev);
         let d = o.damage.unwrap();
@@ -1690,7 +2059,15 @@ mod tests {
         c2.material = 0x1f;
         b.on_collision(&c2, Vec3::ZERO, Quat::IDENTITY, &mut [], &mut ev);
         assert!(b.side_damage.iter().all(|v| v.is_infinite()));
-        assert_eq!([b.wheel_state(0), b.wheel_state(1), b.wheel_state(2), b.wheel_state(3)], [3; 4]);
+        assert_eq!(
+            [
+                b.wheel_state(0),
+                b.wheel_state(1),
+                b.wheel_state(2),
+                b.wheel_state(3)
+            ],
+            [3; 4]
+        );
     }
 
     #[test]
@@ -1764,7 +2141,14 @@ mod tests {
         assert_eq!(spring_softening(s, 1000.0, 1.0, false), (0.5, 0.25));
         assert_eq!(spring_softening(s, 1000.0, 1.0, true), (1.0, 1.0));
         assert_eq!(spring_softening(s, -5.0, 1.0, false), (1.0, 1.0));
-        let f = spring_point_force(2.0, 0.5, Vec3::new(1.0, 0.0, 0.0), Vec3::ZERO, Vec3::new(0.0, 2.0, 0.0), Vec3::ZERO);
+        let f = spring_point_force(
+            2.0,
+            0.5,
+            Vec3::new(1.0, 0.0, 0.0),
+            Vec3::ZERO,
+            Vec3::new(0.0, 2.0, 0.0),
+            Vec3::ZERO,
+        );
         assert_eq!(f, Vec3::new(2.0, 1.0, 0.0));
         // below the threshold: no damage; above: excess
         let mut i = SpringDamageInput {
@@ -1801,7 +2185,10 @@ mod tests {
         b.check_visual_damage(1, &mut ev);
         assert_eq!(ev.len(), 3);
         for i in 0..3 {
-            assert!(matches!(b.visual_damage(i), DamageState::AttachedA | DamageState::AttachedB));
+            assert!(matches!(
+                b.visual_damage(i),
+                DamageState::AttachedA | DamageState::AttachedB
+            ));
         }
         ev.clear();
         b.break_bodywork(0, &mut ev);
@@ -1814,7 +2201,16 @@ mod tests {
         assert_eq!(b.part_damage[2], 0.0);
         assert!((0..3).all(|i| b.visual_damage(i) == DamageState::NoBody));
         // part 0 was detached: no PartRemoved (debris stays), parts 1 and 2 removed
-        let removed: Vec<_> = ev.iter().filter_map(|e| if let DamageEvent::PartRemoved { part } = e { Some(*part) } else { None }).collect();
+        let removed: Vec<_> = ev
+            .iter()
+            .filter_map(|e| {
+                if let DamageEvent::PartRemoved { part } = e {
+                    Some(*part)
+                } else {
+                    None
+                }
+            })
+            .collect();
         assert_eq!(removed, vec![1, 2]);
         assert!(ev.contains(&DamageEvent::Repaired));
     }
@@ -1823,7 +2219,14 @@ mod tests {
     fn restore_damage_state_subsets() {
         let mut wing = part("spoiler", false, None);
         wing.spec.down_force = -0.08;
-        let mut b = Bodywork::new(vec![part("kartnose", false, None), wing, part("pilot", true, None)], 1.0);
+        let mut b = Bodywork::new(
+            vec![
+                part("kartnose", false, None),
+                wing,
+                part("pilot", true, None),
+            ],
+            1.0,
+        );
         let mut ev = Vec::new();
         b.check_visual_damage(1, &mut ev);
         b.part_damage = [9.0; 12];
@@ -1834,7 +2237,16 @@ mod tests {
         assert_eq!(b.part_damage[1], 0.0);
         assert_eq!(b.part_damage[2], 0.0);
         assert_eq!(b.side_damage, [0.0; 4]);
-        let made: Vec<_> = ev.iter().filter_map(|e| if let DamageEvent::PartMaterialised { part, .. } = e { Some(*part) } else { None }).collect();
+        let made: Vec<_> = ev
+            .iter()
+            .filter_map(|e| {
+                if let DamageEvent::PartMaterialised { part, .. } = e {
+                    Some(*part)
+                } else {
+                    None
+                }
+            })
+            .collect();
         assert_eq!(made, vec![1, 2]);
         b.restore_damage_state(true, &mut ev);
         assert_eq!(b.part_damage[0], 0.0);
@@ -1870,11 +2282,21 @@ mod tests {
         assert!(ev.contains(&DamageEvent::Repaired));
         // like the original, the slots stay in state 0 until game-mode code calls `check_visual_damage`
         assert!((0..3).all(|i| b.visual_damage(i) == DamageState::NoBody));
-        assert!(!ev.iter().any(|e| matches!(e, DamageEvent::PartMaterialised { .. })));
+        assert!(!ev
+            .iter()
+            .any(|e| matches!(e, DamageEvent::PartMaterialised { .. })));
         // a hit resets the idle timer
         b.ar_idle = 5.0;
         let mut ev2 = Vec::new();
-        b.add_impact_damage(Vec3::Z, Vec3::ZERO, Quat::IDENTITY, 1.0, true, &mut [], &mut ev2);
+        b.add_impact_damage(
+            Vec3::Z,
+            Vec3::ZERO,
+            Quat::IDENTITY,
+            1.0,
+            true,
+            &mut [],
+            &mut ev2,
+        );
         assert_eq!(b.ar_idle, 0.0);
         // one damaged piece only (count 1, needs > 1) -> idle reset, no repair
         b.side_damage = [5.0, 0.0, 5.0, 0.0];
@@ -1913,7 +2335,11 @@ mod tests {
         b.update(0.1, 1.0, &mut ev);
         assert_eq!(
             ev,
-            vec![DamageEvent::DetachedThrust { part: 0, force_local: Vec3::new(0.0, 0.0, 500.0), at_local: Vec3::new(0.0, 0.0, -0.3) }]
+            vec![DamageEvent::DetachedThrust {
+                part: 0,
+                force_local: Vec3::new(0.0, 0.0, 500.0),
+                at_local: Vec3::new(0.0, 0.0, -0.3)
+            }]
         );
     }
 
@@ -1921,18 +2347,38 @@ mod tests {
     fn effects_mapping() {
         let ev = vec![DamageEvent::Repaired, DamageEvent::PilotEjected { part: 1 }];
         let fx = events_to_car_effects(3, Vec3::ZERO, &ev);
-        assert!(matches!(fx[0], CarEffect::Other { tag: "CCar::FullRepair", car: Some(3), .. })); // never CarEffect::Repair (would loop)
-        assert!(matches!(fx[1], CarEffect::Other { tag: "CCar::DetachPilot", .. }));
+        assert!(matches!(
+            fx[0],
+            CarEffect::Other {
+                tag: "CCar::FullRepair",
+                car: Some(3),
+                ..
+            }
+        )); // never CarEffect::Repair (would loop)
+        assert!(matches!(
+            fx[1],
+            CarEffect::Other {
+                tag: "CCar::DetachPilot",
+                ..
+            }
+        ));
     }
 
     #[test]
     fn wrappers() {
         let mut b = car();
-        let c = CollisionInput::simple(Vec3::new(0.0, 0.0, 1000.0), Vec3::new(0.0, 0.0, 1.0), 285.0, Vec3::Y);
+        let c = CollisionInput::simple(
+            Vec3::new(0.0, 0.0, 1000.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            285.0,
+            Vec3::Y,
+        );
         b.ramp = 1.0;
         let (o, ev) = b.apply_impact(&c, Vec3::ZERO, Quat::IDENTITY, &mut []);
         assert!(o.damage.is_some());
-        assert!(ev.iter().any(|e| matches!(e, DamageEvent::PilotAnim { state: 5 })));
+        assert!(ev
+            .iter()
+            .any(|e| matches!(e, DamageEvent::PilotAnim { state: 5 })));
         assert!(b.side_damage[0] > 0.0);
         assert!(b.tick(0.016).is_empty());
         assert!(b.repair().contains(&DamageEvent::Repaired));

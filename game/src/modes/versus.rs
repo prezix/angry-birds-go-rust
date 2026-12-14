@@ -68,7 +68,10 @@ impl VersusMode {
             mode_elapsed: 0.0,
             is_player,
             local_car: Some(0),
-            totals: ScoreTotals { base_score: params.base_score, bonus_raw: 0 },
+            totals: ScoreTotals {
+                base_score: params.base_score,
+                bonus_raw: 0,
+            },
             position_counter_set: false,
             mode_state: ModeState::Running,
             stars: 0,
@@ -120,9 +123,19 @@ impl VersusMode {
         let is_player = self.is_player[car];
         let won = versus_event_completed(&self.cars[car]);
         let pos = self.cars[car].position;
-        let star_completion = apply_finish(&mut self.cars[car], won, is_player, self.params.event_index, pos, 0);
+        let star_completion = apply_finish(
+            &mut self.cars[car],
+            won,
+            is_player,
+            self.params.event_index,
+            pos,
+            0,
+        );
         if star_completion {
-            events.push(ModeEvent::Other { tag: "AddCurrentEventStarCompletion", value: 1.0 });
+            events.push(ModeEvent::Other {
+                tag: "AddCurrentEventStarCompletion",
+                value: 1.0,
+            });
         }
         if is_player && self.local_car == Some(car) {
             for c in self.cars.iter_mut() {
@@ -140,8 +153,15 @@ impl VersusMode {
             let total = self.totals.total();
             self.stars = stars_from_total(total, &self.header.stars);
             self.mode_state = if won { ModeState::Won } else { ModeState::Lost };
-            events.push(ModeEvent::ScoreChanged { car, score: total as i64 });
-            events.push(ModeEvent::Finished { won, score: total as i64, stars: self.stars });
+            events.push(ModeEvent::ScoreChanged {
+                car,
+                score: total as i64,
+            });
+            events.push(ModeEvent::Finished {
+                won,
+                score: total as i64,
+                stars: self.stars,
+            });
         }
     }
 }
@@ -153,7 +173,13 @@ impl GameModeRules for VersusMode {
 
     /// `CGameModeRace::Update @ 001851b8` -> `CGameMode::ProcessUpdate`: mode clock + `CGameModeRaceData::Update` per car
     /// (current / best position, elapsed time while the race clock runs).
-    fn update(&mut self, dt: f32, karts: &[KartState], _effects: &mut Vec<CarEffect>, _events: &mut Vec<ModeEvent>) {
+    fn update(
+        &mut self,
+        dt: f32,
+        karts: &[KartState],
+        _effects: &mut Vec<CarEffect>,
+        _events: &mut Vec<ModeEvent>,
+    ) {
         self.mode_elapsed += dt;
         if let Some(m) = karts.iter().map(|k| k.id).max() {
             self.grow(m + 1);
@@ -202,8 +228,20 @@ mod tests {
 
     fn karts(p0: u32, p1: u32) -> [KartState; 2] {
         [
-            KartState { id: 0, is_player: true, race_position: p0, race_time: 1.0, ..KartState::default() },
-            KartState { id: 1, is_player: false, race_position: p1, race_time: 1.0, ..KartState::default() },
+            KartState {
+                id: 0,
+                is_player: true,
+                race_position: p0,
+                race_time: 1.0,
+                ..KartState::default()
+            },
+            KartState {
+                id: 1,
+                is_player: false,
+                race_position: p1,
+                race_time: 1.0,
+                ..KartState::default()
+            },
         ]
     }
 

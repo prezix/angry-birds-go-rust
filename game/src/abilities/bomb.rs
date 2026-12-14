@@ -80,7 +80,11 @@ pub(crate) fn spin360_effect(victim: &OtherCar, time: f32, spins: f32) -> Option
         return None;
     }
     let t = if time <= 0.0 { spins * 1.5 } else { time };
-    Some(CarEffect::SpinOut { car: victim.id, time: t, spins })
+    Some(CarEffect::SpinOut {
+        car: victim.id,
+        time: t,
+        spins,
+    })
 }
 
 /// `CBombAbility::CalcCurrentAITriggerChance @001be454` / `CTerenceRageAbility::CalcCurrentAITriggerChance @001d3e18`
@@ -179,7 +183,12 @@ impl Ability for BombAbility {
     fn finish(&mut self, kart: &KartState, out: &mut Vec<CarEffect>) {
         if self.base.is_active() {
             let pos = kart.pos;
-            out.push(CarEffect::Other { tag: "ABKSound::CAbilityController::OnAbilityStart(1,0)", car: Some(kart.id), vals: [1.0, 0.0, 0.0, 0.0], pos });
+            out.push(CarEffect::Other {
+                tag: "ABKSound::CAbilityController::OnAbilityStart(1,0)",
+                car: Some(kart.id),
+                vals: [1.0, 0.0, 0.0, 0.0],
+                pos,
+            });
             let dt = self.base.env.physics_dt;
             let team_mode = self.base.env.team_mode;
             let my_team = self.base.env.team;
@@ -193,7 +202,11 @@ impl Ability for BombAbility {
                 }
                 let d2 = (pos - o.pos).length_squared();
                 if d2 <= self.radius_sq {
-                    out.push(CarEffect::Damage { car: o.id, amount: self.damage, source: Some(kart.id) });
+                    out.push(CarEffect::Damage {
+                        car: o.id,
+                        amount: self.damage,
+                        source: Some(kart.id),
+                    });
                     out.push(CarEffect::BodyForce {
                         car: o.id,
                         force_local: Vec3::new(0.0, 0.0, -(self.slowdown_force * dt)),
@@ -204,7 +217,12 @@ impl Ability for BombAbility {
                     }
                 }
             }
-            out.push(CarEffect::Other { tag: "CEnvObjectManager::GetNearbyPickups", car: Some(kart.id), vals: [10.0, self.radius, 0.0, 0.0], pos });
+            out.push(CarEffect::Other {
+                tag: "CEnvObjectManager::GetNearbyPickups",
+                car: Some(kart.id),
+                vals: [10.0, self.radius, 0.0, 0.0],
+                pos,
+            });
             out.push(CarEffect::Explosion {
                 center: pos,
                 radius: explode_effective_radius(self.explosive_force),
@@ -222,7 +240,9 @@ mod tests {
     use super::*;
 
     fn params() -> Option<AbilityParams> {
-        let xml = std::fs::read_to_string(format!("{}/xml/characters/charxml/char_002.xml", ASSETS292)).ok()?;
+        let xml =
+            std::fs::read_to_string(format!("{}/xml/characters/charxml/char_002.xml", ASSETS292))
+                .ok()?;
         AbilityParams::from_character_xml(&xml)
     }
 
@@ -247,7 +267,13 @@ mod tests {
     }
 
     fn kart() -> KartState {
-        KartState { id: 0, is_player: true, character: 1, pos: Vec3::new(0.0, 1.0, 0.0), ..Default::default() }
+        KartState {
+            id: 0,
+            is_player: true,
+            character: 1,
+            pos: Vec3::new(0.0, 1.0, 0.0),
+            ..Default::default()
+        }
     }
 
     #[test]
@@ -289,7 +315,9 @@ mod tests {
         a.trigger_player(&k, &mut out);
         assert!(a.is_active());
         // the priming effect starts
-        assert!(out.iter().any(|e| matches!(e, CarEffect::Particle { name, .. } if name == "BlackAbilityPriming")));
+        assert!(out.iter().any(
+            |e| matches!(e, CarEffect::Particle { name, .. } if name == "BlackAbilityPriming")
+        ));
         out.clear();
         // 0.5 s duration: run the update until it finishes
         for _ in 0..40 {
@@ -299,13 +327,35 @@ mod tests {
             }
         }
         assert!(!a.base().active);
-        let dmg: Vec<_> = out.iter().filter_map(|e| if let CarEffect::Damage { car, amount, .. } = e { Some((*car, *amount)) } else { None }).collect();
+        let dmg: Vec<_> = out
+            .iter()
+            .filter_map(|e| {
+                if let CarEffect::Damage { car, amount, .. } = e {
+                    Some((*car, *amount))
+                } else {
+                    None
+                }
+            })
+            .collect();
         assert_eq!(dmg, vec![(1, 10.0), (3, 10.0)]);
-        let spins: Vec<_> = out.iter().filter_map(|e| if let CarEffect::SpinOut { car, time, spins } = e { Some((*car, *time, *spins)) } else { None }).collect();
+        let spins: Vec<_> = out
+            .iter()
+            .filter_map(|e| {
+                if let CarEffect::SpinOut { car, time, spins } = e {
+                    Some((*car, *time, *spins))
+                } else {
+                    None
+                }
+            })
+            .collect();
         assert_eq!(spins, vec![(1, 3.0, 1.0)]); // car 3 is immune to spin, car 2 is out of range, car 4 not hittable
-        assert!(out.iter().any(|e| matches!(e, CarEffect::Explosion { force, .. } if *force == 1500.0)));
+        assert!(out
+            .iter()
+            .any(|e| matches!(e, CarEffect::Explosion { force, .. } if *force == 1500.0)));
         // the end effect ("BlackAbility") plays when the effect timer runs out
-        assert!(out.iter().any(|e| matches!(e, CarEffect::Particle { name, .. } if name == "BlackAbility")));
+        assert!(out
+            .iter()
+            .any(|e| matches!(e, CarEffect::Particle { name, .. } if name == "BlackAbility")));
     }
 
     #[test]
@@ -325,7 +375,16 @@ mod tests {
         a.base.triggered = true;
         let mut out = Vec::new();
         a.finish(&kart(), &mut out);
-        let hit: Vec<_> = out.iter().filter_map(|e| if let CarEffect::Damage { car, .. } = e { Some(*car) } else { None }).collect();
+        let hit: Vec<_> = out
+            .iter()
+            .filter_map(|e| {
+                if let CarEffect::Damage { car, .. } = e {
+                    Some(*car)
+                } else {
+                    None
+                }
+            })
+            .collect();
         assert_eq!(hit, vec![2]);
     }
 

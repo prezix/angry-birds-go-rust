@@ -8,17 +8,34 @@
 //! (`CCar::IntegrateSteering` Spin360 term), particles / sounds have no engine and are only logged, explosions / shield bubbles are drawn
 //! as simple opaque meshes.
 use super::*;
-use crate::abilities::{AbilityEconomy, AbilityEnv, CarAbilitySlot, OtherCar, RaceAbilityCtx, WorldEvent, WorldRequest};
+use crate::abilities::{
+    AbilityEconomy, AbilityEnv, CarAbilitySlot, OtherCar, RaceAbilityCtx, WorldEvent, WorldRequest,
+};
 use crate::damage::Bodywork;
-use crate::eventextras::build_ability_slot;
 use crate::items::smackables::{self, SmackState};
 use crate::render3d::{MeshData, MeshId, Vertex3};
 use std::collections::BTreeSet;
 
 /// Seconds of one physics step (UNRESOLVED 1/60 as in carsim / eventextras).
 const PHYSICS_DT: f32 = 1.0 / 60.0;
-/// Smackable names of the objects abilities spawn at run time (none ported yet: bomb/boss objects need the object-spawn abilities).
-pub const ABILITY_OBJECT_MODELS: &[&str] = &[];
+/// Smackable names of every object spawned at runtime by bird & boss abilities so `EventRun::new`
+/// preloads their real `.xgm` models into `item_models` (Matilda eggs, Moustache TNT/rockets,
+/// Bomb bombs, Boss boulders/barrels/boomerangs/minions, Stella bubble, dropped TNT).
+pub const ABILITY_OBJECT_MODELS: &[&str] = &[
+    "matildaegg_whole",
+    "moustachepig_tnt",
+    "bombs_bomb",
+    "cannon_ball",
+    "smck_dropped_tnt_box",
+    "stellashieldbubble_smack",
+    "boss_terencerocks",
+    "boss_bubbles_coins",
+    "boss_bubbles_boost",
+    "boss_bubbles_tnt",
+    "boss_moustache_rocket",
+    "boss_hal_boomerang",
+    "boss_kingsminion",
+];
 /// An ability object does not touch its owner for this long after it spawned (NOT original).
 const OWNER_GRACE: f32 = 1.0;
 
@@ -112,7 +129,11 @@ fn unit_sphere(color: [f32; 4]) -> MeshData {
         for j in 0..=lon {
             let p = j as f32 / lon as f32 * std::f32::consts::TAU;
             let n = Vec3::new(t.sin() * p.cos(), t.cos(), t.sin() * p.sin());
-            m.vertices.push(Vertex3 { pos: n.to_array(), normal: n.to_array(), color });
+            m.vertices.push(Vertex3 {
+                pos: n.to_array(),
+                normal: n.to_array(),
+                color,
+            });
         }
     }
     for i in 0..lat {
@@ -159,13 +180,21 @@ impl AbilityHost {
         }
     }
 
-    /// Register the sphere mesh used for explosions / shield bubbles.
+    /// Register the translucent Fresnel sphere mesh used for explosions / shield bubbles.
     pub fn add_meshes(&mut self, scene: &mut Scene3d) {
-        self.sphere = Some(scene.add_mesh(&unit_sphere([1.0, 1.0, 1.0, 1.0])));
+        self.sphere = Some(scene.add_translucent_mesh(&unit_sphere([1.0, 1.0, 1.0, 1.0])));
     }
 
     /// Install the ability slot of AI kart `id` (the player's slot stays in `PlayerExtras`).
-    pub fn install(&mut self, id: usize, slot: CarAbilitySlot, name: String, character: u8, boss_map: Vec<Option<usize>>, fragility: f32) {
+    pub fn install(
+        &mut self,
+        id: usize,
+        slot: CarAbilitySlot,
+        name: String,
+        character: u8,
+        boss_map: Vec<Option<usize>>,
+        fragility: f32,
+    ) {
         self.slots[id] = Some(slot);
         self.names[id] = name;
         self.chars[id] = character;
@@ -195,7 +224,7 @@ struct Snap {
 }
 
 impl EventRun {
-    fn car_ref(&self, id: usize) -> &CarSim {
+    pub(super) fn car_ref(&self, id: usize) -> &CarSim {
         if id == 0 {
             &self.player.car
         } else {
@@ -203,7 +232,7 @@ impl EventRun {
         }
     }
 
-    fn car_mut(&mut self, id: usize) -> &mut CarSim {
+    pub(super) fn car_mut(&mut self, id: usize) -> &mut CarSim {
         if id == 0 {
             &mut self.player.car
         } else {
@@ -253,7 +282,10 @@ impl EventRun {
             if self.extras.ability.ability.is_none() && self.extras.ability.boss.is_empty() {
                 return None;
             }
-            Some(std::mem::replace(&mut self.extras.ability, CarAbilitySlot::new(None)))
+            Some(std::mem::replace(
+                &mut self.extras.ability,
+                CarAbilitySlot::new(None),
+            ))
         } else {
             self.abil.slots.get_mut(id).and_then(|s| s.take())
         }
@@ -279,7 +311,12 @@ impl EventRun {
         if id == 0 {
             self.extras.ability.immunities()
         } else {
-            self.abil.slots.get(id).and_then(|s| s.as_ref()).map(|s| s.immunities()).unwrap_or((false, false, false))
+            self.abil
+                .slots
+                .get(id)
+                .and_then(|s| s.as_ref())
+                .map(|s| s.immunities())
+                .unwrap_or((false, false, false))
         }
     }
 
@@ -375,7 +412,9 @@ impl EventRun {
             }
             let env = self.make_env(id, &snaps);
             let kart = self.kart_state(id);
-            let Some(mut slot) = self.take_slot(id) else { continue };
+            let Some(mut slot) = self.take_slot(id) else {
+                continue;
+            };
             slot.set_env(&env);
             let mut out = Vec::new();
             slot.tick(dt, &kart, &mut out);
@@ -416,12 +455,18 @@ impl EventRun {
         let snaps: Vec<Snap> = (0..n).map(|i| self.snap(i)).collect();
         let env = self.make_env(id, &snaps);
         let kart = self.kart_state(id);
-        let Some(mut slot) = self.take_slot(id) else { return false };
+        let Some(mut slot) = self.take_slot(id) else {
+            return false;
+        };
         slot.set_env(&env);
         let mut out = Vec::new();
         let fired = match boss_index {
             Some(i) => {
-                let idx = self.abil.boss_maps.get(id).and_then(|m| m.get(i).copied().flatten());
+                let idx = self
+                    .abil
+                    .boss_maps
+                    .get(id)
+                    .and_then(|m| m.get(i).copied().flatten());
                 match idx {
                     Some(k) => slot.trigger_boss(k, &kart, true, &mut out),
                     None => false,
@@ -452,7 +497,12 @@ impl EventRun {
                 Some(i) => format!("boss ability {i}"),
                 None => self.abil_name(id),
             };
-            self.log.push(format!("t={:.1} kart {id} triggers {name} ({} effects, {} requests)", self.rs.clock_s, out.len(), reqs.len()));
+            self.log.push(format!(
+                "t={:.1} kart {id} triggers {name} ({} effects, {} requests)",
+                self.rs.clock_s,
+                out.len(),
+                reqs.len()
+            ));
             self.apply_effects(id, out, 0.0);
             self.apply_requests(id, reqs);
             self.refresh_visuals();
@@ -469,10 +519,14 @@ impl EventRun {
     }
 
     /// Per-frame `CarEffect` application (`dt` = 0 for the instant effects of a trigger).
-    fn apply_effects(&mut self, from: usize, effects: Vec<CarEffect>, _dt: f32) {
+    pub(super) fn apply_effects(&mut self, from: usize, effects: Vec<CarEffect>, _dt: f32) {
         for e in effects {
             match e {
-                CarEffect::BodyForce { car, force_local, at_local } => {
+                CarEffect::BodyForce {
+                    car,
+                    force_local,
+                    at_local,
+                } => {
                     if car < self.rs.cars.len() {
                         self.car_mut(car).rb.apply_body_force(force_local, at_local);
                     }
@@ -489,13 +543,19 @@ impl EventRun {
                 }
                 CarEffect::SetGravityMultiplier { car, mul } => {
                     if car < self.rs.cars.len() {
-                        let base = if self.abil.base_gravity[car].is_nan() { self.car_ref(car).rb.gravity.y } else { self.abil.base_gravity[car] };
+                        let base = if self.abil.base_gravity[car].is_nan() {
+                            self.car_ref(car).rb.gravity.y
+                        } else {
+                            self.abil.base_gravity[car]
+                        };
                         self.abil.base_gravity[car] = base;
                         self.car_mut(car).rb.gravity.y = base * mul;
                     }
                 }
-                CarEffect::SetDownforceMultiplier { .. } => {
-                    self.abil.unsupported.insert("SetDownforceMultiplier (carsim recomputes the downforce every frame)".into());
+                CarEffect::SetDownforceMultiplier { car, mul } => {
+                    if car < self.rs.cars.len() {
+                        self.car_mut(car).downforce_mul = mul;
+                    }
                 }
                 CarEffect::SetInvulnerable { car, seconds } => {
                     if car < self.abil.invuln.len() {
@@ -510,18 +570,35 @@ impl EventRun {
                         if !immune_spin {
                             // CCar::Spin360: time <= 0 -> spins * 1.5 s; spins count is the int argument
                             let t = if time <= 0.0 { spins * 1.5 } else { time };
-                            self.abil.spins[car] = Some(SpinState { total: t.max(0.05), left: t.max(0.05), spins });
+                            self.abil.spins[car] = Some(SpinState {
+                                total: t.max(0.05),
+                                left: t.max(0.05),
+                                spins,
+                            });
                             self.abil.spin_outs += 1;
-                            self.log.push(format!("t={:.1} kart {car} spins out ({spins} spin(s), {t:.1}s)", self.rs.clock_s));
+                            self.log.push(format!(
+                                "t={:.1} kart {car} spins out ({spins} spin(s), {t:.1}s)",
+                                self.rs.clock_s
+                            ));
                         }
                     }
                 }
-                CarEffect::Damage { car, amount, source } => {
+                CarEffect::Damage {
+                    car,
+                    amount,
+                    source,
+                } => {
                     if car < self.rs.cars.len() {
                         self.damage_car(car, amount, source);
                     }
                 }
-                CarEffect::Explosion { center, radius, force, damage, source } => {
+                CarEffect::Explosion {
+                    center,
+                    radius,
+                    force,
+                    damage,
+                    source,
+                } => {
                     self.explosion(center, radius, force, damage, source);
                 }
                 CarEffect::SlowMo { scale, seconds } => {
@@ -535,21 +612,45 @@ impl EventRun {
                         self.extras.bodywork.repair_fraction(fraction, 0, &mut ev);
                     }
                 }
-                CarEffect::Particle { name, .. } => {
+                CarEffect::Particle { name, car, pos } => {
                     self.abil.fx_seen.insert(format!("particle:{name}"));
+                    self.spawn_fx(&name, car, pos);
                 }
                 CarEffect::Sound { name, .. } => {
                     self.abil.fx_seen.insert(format!("sound:{name}"));
+                    if !name.is_empty() {
+                        self.sounds.push(name);
+                    }
                 }
                 CarEffect::SetTimeScale { .. } => {
-                    self.abil.unsupported.insert("SetTimeScale (per-car physics time dilation)".into());
+                    self.abil
+                        .unsupported
+                        .insert("SetTimeScale (per-car physics time dilation)".into());
                 }
-                CarEffect::CameraBehind { .. } => {
-                    self.abil.unsupported.insert("CameraBehind effect".into());
+                CarEffect::CameraBehind {
+                    car,
+                    modifier,
+                    time,
+                } => {
+                    if car == 0 {
+                        self.cam_behind_mod = modifier;
+                        self.cam_behind_timer = time.max(0.0);
+                    }
                 }
-                CarEffect::SpawnObject { kind, pos, velocity, owner } => {
-                    self.log.push(format!("legacy SpawnObject {kind} at {pos:?} from {from}"));
+                CarEffect::SpawnObject {
+                    kind,
+                    pos,
+                    velocity,
+                    owner,
+                } => {
+                    self.log
+                        .push(format!("legacy SpawnObject {kind} at {pos:?} from {from}"));
                     let _ = (velocity, owner);
+                }
+                CarEffect::Other { tag, car, .. }
+                    if tag.starts_with("CXGSParticleEffectManager::RemoveEffect") =>
+                {
+                    self.remove_car_fx(car.unwrap_or(from));
                 }
                 CarEffect::Other { tag, .. } => {
                     self.abil.unsupported.insert(format!("Other:{tag}"));
@@ -578,23 +679,44 @@ impl EventRun {
         }
         self.abil.damage_applied += d;
         let (pos, rot) = (kart.pos, self.car_ref(car).rb.rot);
-        let hit = source.filter(|s| *s < self.rs.cars.len()).map(|s| self.car_ref(s).rb.pos);
+        let hit = source
+            .filter(|s| *s < self.rs.cars.len())
+            .map(|s| self.car_ref(s).rb.pos);
         let hit_world = hit.map(|h| (h, pos, rot));
         let mut ev = Vec::new();
         if car == 0 {
-            self.extras.bodywork.apply_damage_effect(d, hit_world, &mut [], &mut ev);
+            self.extras
+                .bodywork
+                .apply_damage_effect(d, hit_world, &mut [], &mut ev);
             self.extras.damage_events += ev.len() as u32;
         } else if let Some(b) = self.abil.bodyworks[car].as_mut() {
             b.apply_damage_effect(d, hit_world, &mut [], &mut ev);
+            if source == Some(0) && (d >= 35.0 || !ev.is_empty()) {
+                self.award_style("OPPONENT TRASHED!", 750, [1.0, 0.34, 0.20]);
+            }
         }
-        self.log.push(format!("t={:.1} kart {car} takes {d:.1} damage from {source:?}", self.rs.clock_s));
+        self.log.push(format!(
+            "t={:.1} kart {car} takes {d:.1} damage from {source:?}",
+            self.rs.clock_s
+        ));
     }
 
     /// `CSmackable::Explode` world effect + the damage of area abilities: velocity change law of `smackables::explosion_velocity` on every
     /// kart (except those immune to explosions) and every loose smackable; `damage` to karts inside `radius`.
-    fn explosion(&mut self, center: Vec3, radius: f32, force: f32, damage: f32, source: Option<usize>) {
+    fn explosion(
+        &mut self,
+        center: Vec3,
+        radius: f32,
+        force: f32,
+        damage: f32,
+        source: Option<usize>,
+    ) {
         self.abil.explosions += 1;
-        self.abil.blasts.push(Blast { pos: center, radius: radius.max(3.0).min(30.0), age: 0.0 });
+        self.abil.blasts.push(Blast {
+            pos: center,
+            radius: radius.max(3.0).min(30.0),
+            age: 0.0,
+        });
         self.items.explode(center, force);
         let n = self.rs.cars.len();
         for id in 0..n {
@@ -606,7 +728,8 @@ impl EventRun {
                     car.rb.vel += v;
                 }
             }
-            if damage > 0.0 && radius > 0.0 && Some(id) != source && (p - center).length() <= radius {
+            if damage > 0.0 && radius > 0.0 && Some(id) != source && (p - center).length() <= radius
+            {
                 self.damage_car(id, damage, source);
             }
         }
@@ -617,14 +740,33 @@ impl EventRun {
         use glam::Mat4;
         for r in reqs {
             match r {
-                WorldRequest::SpawnSmackable { handle, type_id, pos, forward, up, vel, ang_vel, scale, owner, gravity, ignore_owner_explode, explode_power, sleep } => {
+                WorldRequest::SpawnSmackable {
+                    handle,
+                    type_id,
+                    pos,
+                    forward,
+                    up,
+                    vel,
+                    ang_vel,
+                    scale,
+                    owner,
+                    gravity,
+                    ignore_owner_explode,
+                    explode_power,
+                    sleep,
+                } => {
                     let fwd = forward.normalize_or_zero();
                     let fwd = if fwd == Vec3::ZERO { Vec3::Z } else { fwd };
                     let up = up.normalize_or_zero();
                     let up = if up == Vec3::ZERO { Vec3::Y } else { up };
                     let right = up.cross(fwd).normalize_or_zero();
                     let up = fwd.cross(right).normalize_or_zero();
-                    let world = Mat4::from_cols(right.extend(0.0), up.extend(0.0), fwd.extend(0.0), pos.extend(1.0));
+                    let world = Mat4::from_cols(
+                        right.extend(0.0),
+                        up.extend(0.0),
+                        fwd.extend(0.0),
+                        pos.extend(1.0),
+                    );
                     if type_id as usize >= crate::items::smackdefs::SMACKABLES.len() {
                         continue;
                     }
@@ -640,11 +782,30 @@ impl EventRun {
                         s.explosion_override = Some(explode_power);
                     }
                     let _ = ignore_owner_explode;
-                    self.abil.objects.insert(handle, ObjRef { index: i, owner, age: 0.0, last_vy: vel.y });
+                    self.abil.objects.insert(
+                        handle,
+                        ObjRef {
+                            index: i,
+                            owner,
+                            age: 0.0,
+                            last_vy: vel.y,
+                        },
+                    );
                     self.abil.spawned += 1;
                 }
-                WorldRequest::UpdateSmackable { handle, pos, vel, ang_vel, forward_up, scale, gravity, sleep } => {
-                    let Some(o) = self.abil.objects.get(&handle).copied() else { continue };
+                WorldRequest::UpdateSmackable {
+                    handle,
+                    pos,
+                    vel,
+                    ang_vel,
+                    forward_up,
+                    scale,
+                    gravity,
+                    sleep,
+                } => {
+                    let Some(o) = self.abil.objects.get(&handle).copied() else {
+                        continue;
+                    };
                     let s = &mut self.items.smackables[o.index];
                     if s.state == SmackState::Smashed {
                         continue;
@@ -665,7 +826,8 @@ impl EventRun {
                             let right = u.cross(f).normalize_or_zero();
                             let u = f.cross(right);
                             let p = s.world.w_axis;
-                            s.world = Mat4::from_cols(right.extend(0.0), u.extend(0.0), f.extend(0.0), p);
+                            s.world =
+                                Mat4::from_cols(right.extend(0.0), u.extend(0.0), f.extend(0.0), p);
                         }
                     }
                     if let Some(sc) = scale {
@@ -690,14 +852,46 @@ impl EventRun {
                         }
                     }
                 }
-                WorldRequest::SetShield { handle, owner, pos, radius, enabled, model } => {
-                    self.abil.shields.insert(handle, ShieldVis { owner, pos, radius, enabled, model });
+                WorldRequest::SetShield {
+                    handle,
+                    owner,
+                    pos,
+                    radius,
+                    enabled,
+                    model,
+                } => {
+                    self.abil.shields.insert(
+                        handle,
+                        ShieldVis {
+                            owner,
+                            pos,
+                            radius,
+                            enabled,
+                            model,
+                        },
+                    );
                 }
                 WorldRequest::RemoveShield { handle } => {
                     self.abil.shields.remove(&handle);
                 }
-                WorldRequest::SetVisual { handle, model, pos, forward, up, scale } => {
-                    self.abil.visuals.insert(handle, VisualVis { model, pos, forward, up, scale });
+                WorldRequest::SetVisual {
+                    handle,
+                    model,
+                    pos,
+                    forward,
+                    up,
+                    scale,
+                } => {
+                    self.abil.visuals.insert(
+                        handle,
+                        VisualVis {
+                            model,
+                            pos,
+                            forward,
+                            up,
+                            scale,
+                        },
+                    );
                 }
                 WorldRequest::RemoveVisual { handle } => {
                     self.abil.visuals.remove(&handle);
@@ -720,11 +914,43 @@ impl EventRun {
         }
         for r in reqs {
             match r {
-                WorldRequest::SetShield { handle, owner, pos, radius, enabled, model } => {
-                    self.abil.shields.insert(handle, ShieldVis { owner, pos, radius, enabled, model });
+                WorldRequest::SetShield {
+                    handle,
+                    owner,
+                    pos,
+                    radius,
+                    enabled,
+                    model,
+                } => {
+                    self.abil.shields.insert(
+                        handle,
+                        ShieldVis {
+                            owner,
+                            pos,
+                            radius,
+                            enabled,
+                            model,
+                        },
+                    );
                 }
-                WorldRequest::SetVisual { handle, model, pos, forward, up, scale } => {
-                    self.abil.visuals.insert(handle, VisualVis { model, pos, forward, up, scale });
+                WorldRequest::SetVisual {
+                    handle,
+                    model,
+                    pos,
+                    forward,
+                    up,
+                    scale,
+                } => {
+                    self.abil.visuals.insert(
+                        handle,
+                        VisualVis {
+                            model,
+                            pos,
+                            forward,
+                            up,
+                            scale,
+                        },
+                    );
                 }
                 WorldRequest::RemoveShield { handle } => {
                     self.abil.shields.remove(&handle);
@@ -740,7 +966,9 @@ impl EventRun {
     /// Deliver a world callback to the abilities of kart `owner` and apply what comes back.
     fn deliver_event(&mut self, owner: usize, ev: WorldEvent) {
         let kart = self.kart_state(owner);
-        let Some(mut slot) = self.take_slot(owner) else { return };
+        let Some(mut slot) = self.take_slot(owner) else {
+            return;
+        };
         let mut out = Vec::new();
         slot.deliver(&ev, &kart, &mut out);
         let reqs = slot.drain_requests();
@@ -758,7 +986,9 @@ impl EventRun {
         let n = self.rs.cars.len();
         let handles: Vec<u32> = self.abil.objects.keys().copied().collect();
         for h in handles {
-            let Some(mut o) = self.abil.objects.get(&h).copied() else { continue };
+            let Some(mut o) = self.abil.objects.get(&h).copied() else {
+                continue;
+            };
             o.age += dt;
             let idx = o.index;
             if self.items.smackables[idx].state == SmackState::Smashed {
@@ -775,7 +1005,15 @@ impl EventRun {
                     let pos = s.world.w_axis.truncate();
                     let speed = -o.last_vy;
                     self.abil.objects.insert(h, ObjRef { last_vy: vy, ..o });
-                    self.deliver_event(o.owner, WorldEvent::SmackableGround { handle: h, pos, normal: Vec3::Y, speed });
+                    self.deliver_event(
+                        o.owner,
+                        WorldEvent::SmackableGround {
+                            handle: h,
+                            pos,
+                            normal: Vec3::Y,
+                            speed,
+                        },
+                    );
                     o = match self.abil.objects.get(&h).copied() {
                         Some(x) => x,
                         None => continue,
@@ -794,33 +1032,61 @@ impl EventRun {
                 let (kpos, kvel, mass, fwd, up, rot) = {
                     let c = self.car_ref(car);
                     let (_, up, _) = c.rb.axes();
-                    (c.rb.pos, c.rb.vel, c.spec.m_fMass, c.forward(), up, c.rb.rot)
+                    (
+                        c.rb.pos,
+                        c.rb.vel,
+                        c.spec.m_fMass,
+                        c.forward(),
+                        up,
+                        c.rb.rot,
+                    )
                 };
                 if self.abil.invuln[car] > 0.0 {
                     continue;
                 }
-                let Some(c) = smackables::kart_contact(&self.items.smackables[idx], kpos, kvel, 1.2) else { continue };
+                let Some(c) =
+                    smackables::kart_contact(&self.items.smackables[idx], kpos, kvel, 1.2)
+                else {
+                    continue;
+                };
                 let def = *self.items.smackables[idx].def();
                 let fixed = self.items.smackables[idx].fixed;
                 let mag = smackables::impact_magnitude(&def, c.closing_speed.max(0.0));
                 let dv = smackables::kart_response(&def, fixed, &c, mass);
                 self.car_mut(car).rb.vel += dv;
                 if !fixed && c.closing_speed > 0.0 {
-                    let push = -c.normal * (c.closing_speed * (1.0 + def.restitution) * mass / (mass + def.mass));
+                    let push = -c.normal
+                        * (c.closing_speed * (1.0 + def.restitution) * mass / (mass + def.mass));
                     self.items.smackables[idx].vel += push;
                 }
                 self.items.smackables[idx].accum += mag;
                 self.abil.hits += 1;
-                let (svel, spos) = (self.items.smackables[idx].vel, self.items.smackables[idx].center());
+                let (svel, spos) = (
+                    self.items.smackables[idx].vel,
+                    self.items.smackables[idx].center(),
+                );
                 if car == 0 {
                     let tid = self.items.smackables[idx].type_id;
-                    let ejected = self.extras.on_smackable_hit(dv, tid, kpos, fwd, up, rot, mass);
+                    let ejected = self
+                        .extras
+                        .on_smackable_hit(dv, tid, kpos, fwd, up, rot, mass);
                     if ejected {
                         self.log.push("pilot ejected by an ability object".into());
                     }
                 }
-                self.deliver_event(o.owner, WorldEvent::SmackableHit { handle: h, car: Some(car), pos: spos, vel: svel, impulse: mag });
-                if self.items.smackables[idx].state != SmackState::Smashed && self.items.smackables[idx].should_smash() {
+                self.deliver_event(
+                    o.owner,
+                    WorldEvent::SmackableHit {
+                        handle: h,
+                        car: Some(car),
+                        pos: spos,
+                        vel: svel,
+                        impulse: mag,
+                    },
+                );
+                if self.items.smackables[idx].state != SmackState::Smashed
+                    && self.items.smackables[idx].should_smash()
+                {
                     let ev = self.items.smash_index(idx, dt);
                     self.route_item_events(ev);
                 }
@@ -842,7 +1108,9 @@ impl EventRun {
 
     /// Spin-out torque (`CCar::IntegrateSteering` Spin360 term): yaw angular velocity `f^2 * 3 * spins * 2pi / T` about the car's up axis, f = time left / T.
     pub(super) fn apply_spin(&mut self, id: usize) {
-        let Some(s) = self.abil.spins.get(id).copied().flatten() else { return };
+        let Some(s) = self.abil.spins.get(id).copied().flatten() else {
+            return;
+        };
         let f = (s.left / s.total).clamp(0.0, 1.0);
         let w = f * f * 3.0 * s.spins * std::f32::consts::TAU / s.total;
         let car = self.car_mut(id);
@@ -851,34 +1119,66 @@ impl EventRun {
         car.rb.ang_vel += up * (w - along);
     }
 
-    /// Everything the abilities draw: explosion shells, shield bubbles, loose visual models.
+    /// Everything the abilities draw: translucent Fresnel explosion shockwaves & glowing energy shield bubbles.
     pub(super) fn ability_draws(&self, out: &mut Vec<crate::render3d::Draw3d>) {
         use glam::Mat4;
-        let Some(sphere) = self.abil.sphere else { return };
+        if let Some(sphere) = self.abil.sphere {
         for b in &self.abil.blasts {
             let t = (b.age / 0.6).clamp(0.0, 1.0);
-            let r = b.radius * (0.25 + 0.75 * (1.0 - (1.0 - t) * (1.0 - t)));
-            let fade = 1.0 - t;
-            out.push(crate::render3d::Draw3d { mesh: sphere, model: Mat4::from_translation(b.pos) * Mat4::from_scale(Vec3::splat(r)), tint: [1.0, 0.45 + 0.4 * fade, 0.1, 1.0] });
+            let r = b.radius * (0.25 + 0.80 * (1.0 - (1.0 - t) * (1.0 - t)));
+            let fade = (1.0 - t) * (1.0 - t);
+            // Outer fiery shockwave shell
+            out.push(crate::render3d::Draw3d {
+                mesh: sphere,
+                model: Mat4::from_translation(b.pos) * Mat4::from_scale(Vec3::splat(r)),
+                tint: [1.0, 0.52 + 0.38 * fade, 0.12, 0.72 * fade],
+            });
+            // Bright white-gold core flash early in blast
+            if t < 0.35 {
+                let core = 1.0 - t / 0.35;
+                out.push(crate::render3d::Draw3d {
+                    mesh: sphere,
+                    model: Mat4::from_translation(b.pos) * Mat4::from_scale(Vec3::splat(r * 0.55)),
+                    tint: [1.0, 0.95, 0.7, 0.85 * core],
+                });
+            }
         }
+        }
+        let sphere = self.abil.sphere;
         for s in self.abil.shields.values() {
             if !s.enabled || s.radius <= 0.0 {
                 continue;
             }
-            // three thin rings read as a bubble without blending
-            for axis in 0..3 {
-                let rot = match axis {
-                    0 => glam::Quat::IDENTITY,
-                    1 => glam::Quat::from_rotation_x(std::f32::consts::FRAC_PI_2),
-                    _ => glam::Quat::from_rotation_z(std::f32::consts::FRAC_PI_2),
-                };
+            let world = Mat4::from_translation(s.pos) * Mat4::from_scale(Vec3::splat(s.radius));
+            if let Some(Some(model)) = self.fx_models.get(&s.model) {
+                model.draws(out, world, [1.0, 1.0, 1.0, 1.0]);
+                continue;
+            }
+            let tint = if s.model.to_ascii_lowercase().contains("stella") {
+                [1.0, 0.48, 0.86, 0.68]
+            } else {
+                [0.58, 0.88, 1.0, 0.68]
+            };
+            if let Some(sphere) = sphere {
                 out.push(crate::render3d::Draw3d {
                     mesh: sphere,
-                    model: Mat4::from_translation(s.pos) * Mat4::from_quat(rot) * Mat4::from_scale(Vec3::new(s.radius, s.radius, 0.04)),
-                    tint: [0.5, 0.85, 1.0, 1.0],
+                    model: world,
+                    tint,
                 });
             }
         }
+        for v in self.abil.visuals.values() {
+            let Some(Some(model)) = self.fx_models.get(&v.model) else {
+                continue;
+            };
+            let right = v.up.cross(v.forward).normalize_or_zero();
+            let world = Mat4::from_cols(
+                (right * v.scale).extend(0.0),
+                (v.up * v.scale).extend(0.0),
+                (v.forward * v.scale).extend(0.0),
+                v.pos.extend(1.0),
+            );
+            model.draws(out, world, [1.0, 1.0, 1.0, 1.0]);
+        }
     }
 }
-

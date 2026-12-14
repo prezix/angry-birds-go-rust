@@ -64,38 +64,103 @@ impl Default for KartState {
 #[derive(Clone, Debug, PartialEq)]
 pub enum CarEffect {
     /// `CXGSRigidBody::ApplyBodyForce(force_local, at_local)` impulse (already multiplied by dt where the original does).
-    BodyForce { car: CarId, force_local: Vec3, at_local: Vec3 },
+    BodyForce {
+        car: CarId,
+        force_local: Vec3,
+        at_local: Vec3,
+    },
     /// `CXGSRigidBody::ApplyWorldForce`.
-    WorldForce { car: CarId, force: Vec3, at: Vec3 },
+    WorldForce {
+        car: CarId,
+        force: Vec3,
+        at: Vec3,
+    },
     /// Per-car physics time dilation: `rb+0xc` (time scale float) and `rb+0x114` (integrate-scalar int). Yellow bird "SpeedBoost".
-    SetTimeScale { car: CarId, scale: f32, integrate_scalar: i32 },
+    SetTimeScale {
+        car: CarId,
+        scale: f32,
+        integrate_scalar: i32,
+    },
     /// Steering authority multiplier (ability `SteeringMultiplier`). 1.0 = normal.
-    SetSteeringMultiplier { car: CarId, mul: f32 },
+    SetSteeringMultiplier {
+        car: CarId,
+        mul: f32,
+    },
     /// Gravity / downforce multipliers (pink bird `GravityMultiplier`, `DownforceMultiplier`). 1.0 = normal.
-    SetGravityMultiplier { car: CarId, mul: f32 },
-    SetDownforceMultiplier { car: CarId, mul: f32 },
+    SetGravityMultiplier {
+        car: CarId,
+        mul: f32,
+    },
+    SetDownforceMultiplier {
+        car: CarId,
+        mul: f32,
+    },
     /// Car becomes invulnerable to smackable / car damage for `seconds`.
-    SetInvulnerable { car: CarId, seconds: f32 },
+    SetInvulnerable {
+        car: CarId,
+        seconds: f32,
+    },
     /// Spin the car out (`spins` full rotations over `time` seconds).
-    SpinOut { car: CarId, time: f32, spins: f32 },
+    SpinOut {
+        car: CarId,
+        time: f32,
+        spins: f32,
+    },
     /// Hit points of damage to a car (ability `Damage`, boss weapon damage) -> `damage.rs`.
-    Damage { car: CarId, amount: f32, source: Option<CarId> },
+    Damage {
+        car: CarId,
+        amount: f32,
+        source: Option<CarId>,
+    },
     /// Radial explosion (bomb, matilda egg, terence rage ...): impulse `force` falling off to `radius`, `damage` to cars inside.
-    Explosion { center: Vec3, radius: f32, force: f32, damage: f32, source: Option<CarId> },
+    Explosion {
+        center: Vec3,
+        radius: f32,
+        force: f32,
+        damage: f32,
+        source: Option<CarId>,
+    },
     /// Spawn a world object (projectile / dropped smackable / minion shield ...). `kind` is the smackable/xgm name.
-    SpawnObject { kind: String, pos: Vec3, velocity: Vec3, owner: Option<CarId> },
+    SpawnObject {
+        kind: String,
+        pos: Vec3,
+        velocity: Vec3,
+        owner: Option<CarId>,
+    },
     /// Camera: extra "cam behind" distance and how long (`CamBehindMod`, `CamBehindTime`).
-    CameraBehind { car: CarId, modifier: f32, time: f32 },
+    CameraBehind {
+        car: CarId,
+        modifier: f32,
+        time: f32,
+    },
     /// Global slow motion (`CGame::EnterSlowMo`).
-    SlowMo { scale: f32, seconds: f32 },
+    SlowMo {
+        scale: f32,
+        seconds: f32,
+    },
     /// Particle effect by the original name (`CXGSParticleEffectManager::FindEffect(name)`), attached to a car or at a point.
-    Particle { name: String, car: Option<CarId>, pos: Vec3 },
+    Particle {
+        name: String,
+        car: Option<CarId>,
+        pos: Vec3,
+    },
     /// Sound by the original event name (`ABKSound::Core::CController::Play(name)`).
-    Sound { name: String, car: Option<CarId> },
+    Sound {
+        name: String,
+        car: Option<CarId>,
+    },
     /// Repair `fraction` (0..1) of the car's lost bodywork / reset damage counters.
-    Repair { car: CarId, fraction: f32 },
+    Repair {
+        car: CarId,
+        fraction: f32,
+    },
     /// Escape hatch for something not covered above: tag = original function/field name, vals = its numbers.
-    Other { tag: &'static str, car: Option<CarId>, vals: [f32; 4], pos: Vec3 },
+    Other {
+        tag: &'static str,
+        car: Option<CarId>,
+        vals: [f32; 4],
+        pos: Vec3,
+    },
 }
 
 /// A decoded `<MinLevel>/<MaxLevel>` parameter (`CBaseAbility::GetAbilityFloatForLevel`).
@@ -136,25 +201,53 @@ pub enum ModeInput {
     /// A smackable was destroyed by a kart (`points` = its score value if known).
     Smashed { car: CarId, object: String },
     /// Car hit car.
-    CarHitCar { attacker: CarId, victim: CarId, speed: f32 },
+    CarHitCar {
+        attacker: CarId,
+        victim: CarId,
+        speed: f32,
+    },
     /// A kart's boss-projectile / ability hit another kart.
-    ProjectileHit { owner: CarId, victim: CarId, kind: String },
+    ProjectileHit {
+        owner: CarId,
+        victim: CarId,
+        kind: String,
+    },
     /// Player requested a restart/quit etc.
-    Other { tag: &'static str, car: Option<CarId>, value: f32 },
+    Other {
+        tag: &'static str,
+        car: Option<CarId>,
+        value: f32,
+    },
 }
 
 /// Things a mode tells the HUD / flow (the lead maps them to UI + `racerules.rs`).
 #[derive(Clone, Debug, PartialEq)]
 pub enum ModeEvent {
     /// Race clock / countdown the HUD should show (seconds).
-    Timer { remaining: f32 },
-    ScoreChanged { car: CarId, score: i64 },
+    Timer {
+        remaining: f32,
+    },
+    ScoreChanged {
+        car: CarId,
+        score: i64,
+    },
     /// Mode finished; `won` for the local player.
-    Finished { won: bool, score: i64, stars: u8 },
+    Finished {
+        won: bool,
+        score: i64,
+        stars: u8,
+    },
     /// Boss phase / health changed (0..1).
-    BossHealth { fraction: f32 },
-    Message { tag: String },
-    Other { tag: &'static str, value: f32 },
+    BossHealth {
+        fraction: f32,
+    },
+    Message {
+        tag: String,
+    },
+    Other {
+        tag: &'static str,
+        value: f32,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -170,7 +263,13 @@ pub enum ModeState {
 pub trait GameModeRules {
     fn kind(&self) -> GameModeKind;
     /// Per-frame update. `karts` = all karts incl. AI/bosses. Effects are requests to the host.
-    fn update(&mut self, dt: f32, karts: &[KartState], effects: &mut Vec<CarEffect>, events: &mut Vec<ModeEvent>);
+    fn update(
+        &mut self,
+        dt: f32,
+        karts: &[KartState],
+        effects: &mut Vec<CarEffect>,
+        events: &mut Vec<ModeEvent>,
+    );
     fn on_input(&mut self, input: &ModeInput, events: &mut Vec<ModeEvent>);
     fn state(&self) -> ModeState;
     /// Score used for star thresholds / leaderboard (mode specific; time modes return milliseconds).

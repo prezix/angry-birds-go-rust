@@ -13,14 +13,18 @@ const LB_FT_TO_NM: f32 = 1.3558;
 fn attributes(xml: &str, tag: &str) -> HashMap<String, String> {
     let mut map = HashMap::new();
     let open = format!("<{tag} ");
-    let Some(start) = xml.find(&open) else { return map };
+    let Some(start) = xml.find(&open) else {
+        return map;
+    };
     let rest = &xml[start + open.len()..];
     let end = rest.find('>').unwrap_or(rest.len());
     let mut body = &rest[..end];
     while let Some(eq) = body.find("=\"") {
         let name = body[..eq].trim().trim_end_matches('/').to_string();
         let value_start = eq + 2;
-        let Some(quote) = body[value_start..].find('"') else { break };
+        let Some(quote) = body[value_start..].find('"') else {
+            break;
+        };
         map.insert(name, body[value_start..value_start + quote].to_string());
         body = &body[value_start + quote + 1..];
     }
@@ -62,10 +66,23 @@ impl KartSpec {
             return Err(format!("{name}: no <CarSpec> element"));
         }
         let num = |key: &str| -> Result<f32, String> {
-            car.get(key).and_then(|v| v.parse().ok()).ok_or_else(|| format!("{name}: missing or invalid {key}"))
+            car.get(key)
+                .and_then(|v| v.parse().ok())
+                .ok_or_else(|| format!("{name}: missing or invalid {key}"))
         };
-        let gear_count = num("m_iNumGears")? as usize;
-        let gear_ratios = (1..=gear_count).map(|g| num(&format!("m_fGearRatio_Gear{g}"))).collect::<Result<Vec<_>, _>>()?;
+        // 1.0.1 specs carry m_iNumGears; 2.9.x CarSpec files only list m_fGearRatio_Gear1..N, so count those instead.
+        let gear_count = match num("m_iNumGears") {
+            Ok(n) => n as usize,
+            Err(_) => (1..=12)
+                .take_while(|g| car.contains_key(&format!("m_fGearRatio_Gear{g}")))
+                .count(),
+        };
+        if gear_count == 0 {
+            return Err(format!("{name}: no gear ratios"));
+        }
+        let gear_ratios = (1..=gear_count)
+            .map(|g| num(&format!("m_fGearRatio_Gear{g}")))
+            .collect::<Result<Vec<_>, _>>()?;
         let mut torque_curve = Vec::new();
         for k in 0..=40 {
             let rpm = k as f32 * 500.0;
@@ -75,7 +92,9 @@ impl KartSpec {
         }
         let wheel = |tag: &str| attributes(xml, tag);
         let (fl, rl) = (wheel("EWheel_FL"), wheel("EWheel_RL"));
-        let wnum = |w: &HashMap<String, String>, key: &str, default: f32| w.get(key).and_then(|v| v.parse().ok()).unwrap_or(default);
+        let wnum = |w: &HashMap<String, String>, key: &str, default: f32| {
+            w.get(key).and_then(|v| v.parse().ok()).unwrap_or(default)
+        };
         Ok(KartSpec {
             name: name.to_string(),
             mass: num("m_fMass")?,
@@ -93,7 +112,8 @@ impl KartSpec {
             wheel_radius_front: wnum(&fl, "fWheelRadius", 0.25),
             wheel_radius_rear: wnum(&rl, "fWheelRadius", 0.30),
             grip: wnum(&fl, "fPeakGrip", 0.73),
-            brake_torque: wnum(&fl, "fBrakeTorque", 2500.0) * 2.0 + wnum(&rl, "fBrakeTorque", 2400.0) * 2.0,
+            brake_torque: wnum(&fl, "fBrakeTorque", 2500.0) * 2.0
+                + wnum(&rl, "fBrakeTorque", 2400.0) * 2.0,
             max_steer_lock: wnum(&fl, "fMaxSteeringLock", 1.05),
             soft_steer_scale: num("m_fSoftSteeringScale").unwrap_or(0.35),
             max_speed_steer_scale: num("m_fMaxSpeedSteerScale").unwrap_or(50.0),
@@ -161,7 +181,11 @@ pub struct Ground {
 
 impl Default for Ground {
     fn default() -> Self {
-        Ground { on_road: true, slope: 0.0, tangent: Vec3::Z }
+        Ground {
+            on_road: true,
+            slope: 0.0,
+            tangent: Vec3::Z,
+        }
     }
 }
 
@@ -242,7 +266,8 @@ impl Kart {
         let speed = self.vel.length();
 
         // ---- steering: the front wheel angle follows the input, and the lock shrinks with speed
-        let lock = spec.max_steer_lock / (1.0 + (speed / (spec.max_speed_steer_scale * 0.32)).powi(2));
+        let lock =
+            spec.max_steer_lock / (1.0 + (speed / (spec.max_speed_steer_scale * 0.32)).powi(2));
         let target_angle = -input.steer.clamp(-1.0, 1.0) * lock; // input right (+) = wheel turns right = negative angle
         let rate = 5.0;
         self.steer_angle += (target_angle - self.steer_angle).clamp(-rate * dt, rate * dt) * 1.0;
@@ -252,7 +277,8 @@ impl Kart {
         let wheel_r = spec.wheel_radius();
         let ratio = spec.gear_ratios[self.gear] * spec.final_drive;
         let wheel_omega = vf.abs() / wheel_r;
-        let engine_rpm = (wheel_omega * ratio * 60.0 / std::f32::consts::TAU).clamp(1200.0, spec.rev_limit_high);
+        let engine_rpm =
+            (wheel_omega * ratio * 60.0 / std::f32::consts::TAU).clamp(1200.0, spec.rev_limit_high);
         self.rpm += (engine_rpm - self.rpm) * (1.0 - (-18.0 * dt).exp());
         if self.shift_cooldown <= 0.0 {
             if self.gear + 1 < spec.gear_ratios.len() && engine_rpm > spec.shift_up_rpm {
@@ -264,12 +290,17 @@ impl Kart {
             }
         }
         let limiter = if self.rpm >= spec.rev_limit_low {
-            ((spec.rev_limit_high - self.rpm) / (spec.rev_limit_high - spec.rev_limit_low)).clamp(0.0, 1.0)
+            ((spec.rev_limit_high - self.rpm) / (spec.rev_limit_high - spec.rev_limit_low))
+                .clamp(0.0, 1.0)
         } else {
             1.0
         };
         let boosting = self.boost_time > 0.0;
-        let torque = spec.torque_at(self.rpm.max(1500.0)) * spec.torque_scalar * tuning::POWER_SCALE * input.throttle * limiter;
+        let torque = spec.torque_at(self.rpm.max(1500.0))
+            * spec.torque_scalar
+            * tuning::POWER_SCALE
+            * input.throttle
+            * limiter;
         let mut drive = torque * ratio * 0.9 / wheel_r;
         if boosting {
             drive += tuning::BOOST_FORCE;
@@ -288,27 +319,45 @@ impl Kart {
                 f_long -= input.brake * 2200.0 * (1.0 - (-vf / 9.0).clamp(0.0, 1.0));
             }
         }
-        let surface_drag = if ground.on_road { 1.0 } else { 1.0 + tuning::GRASS_DRAG * 4.0 };
+        let surface_drag = if ground.on_road {
+            1.0
+        } else {
+            1.0 + tuning::GRASS_DRAG * 4.0
+        };
         f_long -= spec.drag * tuning::DRAG_SCALE * 1.4 * surface_drag * vf * vf.abs();
         let rolling = if ground.on_road { 0.012 } else { 0.09 };
         f_long -= rolling * mass * G * vf.clamp(-1.0, 1.0);
         if boosting {
             // a boost lifts the top speed instead of fighting the drag curve
-            f_long += spec.drag * 1.4 * (1.0 - 1.0 / tuning::BOOST_SPEED_BONUS.powi(2)) * vf * vf.abs();
+            f_long +=
+                spec.drag * 1.4 * (1.0 - 1.0 / tuning::BOOST_SPEED_BONUS.powi(2)) * vf * vf.abs();
         }
 
         // ---- lateral tyre forces
         let down = spec.down_force * 0.5 * vf * vf * 0.4;
         let load = mass * G + down;
         let (n_front, n_rear) = (load * b / wheelbase, load * a / wheelbase);
-        let grip = spec.grip * tuning::GRIP_SCALE * if ground.on_road { 1.0 } else { tuning::GRASS_GRIP };
-        let rear_grip = grip * if input.handbrake { tuning::HANDBRAKE_REAR_GRIP } else { 1.0 };
+        let grip = spec.grip
+            * tuning::GRIP_SCALE
+            * if ground.on_road {
+                1.0
+            } else {
+                tuning::GRASS_GRIP
+            };
+        let rear_grip = grip
+            * if input.handbrake {
+                tuning::HANDBRAKE_REAR_GRIP
+            } else {
+                1.0
+            };
         let v_long = vf.abs().max(1.5);
         let dir = if vf >= 0.0 { 1.0 } else { -1.0 };
         let alpha_f = ((vl + a * self.yaw_rate) / v_long).atan() - delta * dir;
         let alpha_r = ((vl - b * self.yaw_rate) / v_long).atan();
-        let fy_front = (-tuning::CORNERING_STIFFNESS * n_front * alpha_f).clamp(-grip * n_front, grip * n_front);
-        let fy_rear = (-tuning::CORNERING_STIFFNESS * n_rear * alpha_r).clamp(-rear_grip * n_rear, rear_grip * n_rear);
+        let fy_front = (-tuning::CORNERING_STIFFNESS * n_front * alpha_f)
+            .clamp(-grip * n_front, grip * n_front);
+        let fy_rear = (-tuning::CORNERING_STIFFNESS * n_rear * alpha_r)
+            .clamp(-rear_grip * n_rear, rear_grip * n_rear);
         self.drifting = (alpha_r.abs() > 0.22 || input.handbrake && speed > 6.0) && speed > 5.0;
 
         // ---- assemble in body axes, integrate in the world frame
@@ -353,7 +402,10 @@ mod tests {
     fn straight_line_performance_is_plausible() {
         let s = spec();
         let mut k = Kart::new(Vec3::ZERO, 0.0);
-        let input = Input { throttle: 1.0, ..Default::default() };
+        let input = Input {
+            throttle: 1.0,
+            ..Default::default()
+        };
         let ground = Ground::default();
         let (mut t, mut t100, mut t60) = (0.0f32, None, None);
         while t < 40.0 {
@@ -366,8 +418,18 @@ mod tests {
                 t100 = Some(t);
             }
         }
-        println!("0-60 km/h: {:?} s, 0-100 km/h: {:?} s, top speed after 40 s: {:.0} km/h in gear {}", t60, t100, k.speed() * 3.6, k.gear + 1);
-        assert!(k.speed() * 3.6 > 70.0 && k.speed() * 3.6 < 220.0, "top speed {:.0} km/h", k.speed() * 3.6);
+        println!(
+            "0-60 km/h: {:?} s, 0-100 km/h: {:?} s, top speed after 40 s: {:.0} km/h in gear {}",
+            t60,
+            t100,
+            k.speed() * 3.6,
+            k.gear + 1
+        );
+        assert!(
+            k.speed() * 3.6 > 70.0 && k.speed() * 3.6 < 220.0,
+            "top speed {:.0} km/h",
+            k.speed() * 3.6
+        );
         assert!(t60.is_some());
     }
 
@@ -376,7 +438,11 @@ mod tests {
         let s = spec();
         let mut k = Kart::new(Vec3::ZERO, 0.0);
         k.vel = Vec3::new(0.0, 0.0, 15.0);
-        let input = Input { throttle: 0.4, steer: 1.0, ..Default::default() };
+        let input = Input {
+            throttle: 0.4,
+            steer: 1.0,
+            ..Default::default()
+        };
         for _ in 0..120 {
             k.step(&s, &input, &Ground::default(), 1.0 / 60.0);
         }

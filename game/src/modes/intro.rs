@@ -144,9 +144,13 @@ impl IntroEventDef {
         }
         Ok(IntroEventDef {
             game_mode_name: gm.to_string(),
-            environment: tag_attr(xml, "Environment", "pathname").unwrap_or("").to_string(),
+            environment: tag_attr(xml, "Environment", "pathname")
+                .unwrap_or("")
+                .to_string(),
             character: tag_attr(xml, "Character", "name").unwrap_or("").to_string(),
-            difficulty_level: tag_attr(xml, "Difficulty", "level").and_then(|v| v.parse().ok()).unwrap_or(0.5),
+            difficulty_level: tag_attr(xml, "Difficulty", "level")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(0.5),
             stars,
         })
     }
@@ -203,13 +207,18 @@ impl IntroMode {
 
     pub fn from_eventdef(xml: &str) -> Result<IntroMode, String> {
         let d = IntroEventDef::from_xml(xml)?;
-        Ok(IntroMode::new(IntroVariant::from_mode_name(&d.game_mode_name).unwrap(), d.stars))
+        Ok(IntroMode::new(
+            IntroVariant::from_mode_name(&d.game_mode_name).unwrap(),
+            d.stars,
+        ))
     }
 
     /// `InitialiseGrid`: the race jumps straight into gameplay (`CGame::RequestStateChange_JumpIntoGameplay @ 00114c18`:
     /// `CGame+0xcc = 8`; `UpdateStateDependentThings` state 8 is "racing").
     pub fn initialise_grid(&self, events: &mut Vec<ModeEvent>) {
-        events.push(ModeEvent::Message { tag: "jump_into_gameplay".to_string() });
+        events.push(ModeEvent::Message {
+            tag: "jump_into_gameplay".to_string(),
+        });
     }
 
     /// `GetEventCompleted`: finished first.
@@ -221,7 +230,11 @@ impl IntroMode {
         if self.data_state != data_state::RUNNING {
             return;
         }
-        self.data_state = if self.event_completed() { data_state::COMPLETED } else { data_state::FAILED };
+        self.data_state = if self.event_completed() {
+            data_state::COMPLETED
+        } else {
+            data_state::FAILED
+        };
         events.push(ModeEvent::Finished {
             won: self.data_state == data_state::COMPLETED,
             score: self.score_total,
@@ -235,20 +248,36 @@ impl GameModeRules for IntroMode {
         GameModeKind::Intro
     }
 
-    fn update(&mut self, dt: f32, karts: &[KartState], effects: &mut Vec<CarEffect>, _events: &mut Vec<ModeEvent>) {
+    fn update(
+        &mut self,
+        dt: f32,
+        karts: &[KartState],
+        effects: &mut Vec<CarEffect>,
+        _events: &mut Vec<ModeEvent>,
+    ) {
         self.clock += dt;
-        let Some(k) = karts.iter().find(|k| k.is_player) else { return };
+        let Some(k) = karts.iter().find(|k| k.is_player) else {
+            return;
+        };
         match self.variant {
             IntroVariant::Intro | IntroVariant::Intro2 => {
                 // CCar::FullRepair + CheckVisualDamage
-                effects.push(CarEffect::Repair { car: k.id, fraction: 1.0 });
+                effects.push(CarEffect::Repair {
+                    car: k.id,
+                    fraction: 1.0,
+                });
             }
             IntroVariant::Intro3 => {}
         }
         if self.variant == IntroVariant::Intro && self.player_in_slingshot {
             // clears two globals, SetInSlingshot(-1), chassis axes (rb+0x10..0x18 and +0xd4..0xdc) = (0,0,1), SetSleep(0),
             // camera type (0,1,0,1)
-            effects.push(CarEffect::Other { tag: "IntroCancelSlingshot", car: Some(k.id), vals: [0.0, 0.0, 1.0, 0.0], pos: Vec3::ZERO });
+            effects.push(CarEffect::Other {
+                tag: "IntroCancelSlingshot",
+                car: Some(k.id),
+                vals: [0.0, 0.0, 1.0, 0.0],
+                pos: Vec3::ZERO,
+            });
         }
         // CGameModeData::Update
         self.data_position = k.race_position as i32;
@@ -263,9 +292,20 @@ impl GameModeRules for IntroMode {
     fn on_input(&mut self, input: &ModeInput, events: &mut Vec<ModeEvent>) {
         match input {
             ModeInput::KartFinished { .. } => self.finish(events),
-            ModeInput::Other { tag: "initialise_grid", .. } => self.initialise_grid(events),
-            ModeInput::Other { tag: "player_in_slingshot", value, .. } => self.player_in_slingshot = *value != 0.0,
-            ModeInput::Other { tag: "score_total", value, .. } => self.score_total = *value as i64,
+            ModeInput::Other {
+                tag: "initialise_grid",
+                ..
+            } => self.initialise_grid(events),
+            ModeInput::Other {
+                tag: "player_in_slingshot",
+                value,
+                ..
+            } => self.player_in_slingshot = *value != 0.0,
+            ModeInput::Other {
+                tag: "score_total",
+                value,
+                ..
+            } => self.score_total = *value as i64,
             _ => {}
         }
     }
@@ -347,13 +387,22 @@ pub fn ingame_ftue_for_mode(mode_id: u32) -> Option<InGameFtue> {
         0xd => (0x42, 0, "MODE_SLALOM", "MODE_SLALOM_DESC"),
         _ => return None,
     };
-    Some(InGameFtue { notification_type: nt, style, style_texture: FTUE_STYLE_TEXTURES[style as usize], title_key: title, body_key: body })
+    Some(InGameFtue {
+        notification_type: nt,
+        style,
+        style_texture: FTUE_STYLE_TEXTURES[style as usize],
+        title_key: title,
+        body_key: body,
+    })
 }
 
 /// `GameUI::CPopupManager::PopupInGameFTUE @ 003dab20`: the title / body loc keys and the `CStateWindow_Image` state of a
 /// style. Style 2 (fruit rush) turns into the ice-cream variant (`MODE_ICE_SPLAT`, `GAMEMODE_DESC_ICE_SPLAT`, image state 7,
 /// the last state) when `CGame+0x2fc` (the selected episode) is 4. Unknown styles fall back to the slalom text (`default:`).
-pub fn ingame_ftue_popup_text(style: u32, selected_episode: i32) -> (&'static str, &'static str, u32) {
+pub fn ingame_ftue_popup_text(
+    style: u32,
+    selected_episode: i32,
+) -> (&'static str, &'static str, u32) {
     match style {
         0 => ("MODE_SLALOM", "MODE_SLALOM_DESC", 0),
         1 => ("MODE_RACE", "GAMEMODE_DESC_RACE", 1),
@@ -380,7 +429,13 @@ pub struct FtueState {
 pub fn parse_ftue_prerequisites(xml: &str) -> Result<Vec<FtueState>, String> {
     let doc = roxmltree::Document::parse(xml).map_err(|e| e.to_string())?;
     let split = |s: Option<&str>| -> Vec<String> {
-        s.map(|s| s.split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect()).unwrap_or_default()
+        s.map(|s| {
+            s.split(',')
+                .map(|x| x.trim().to_string())
+                .filter(|x| !x.is_empty())
+                .collect()
+        })
+        .unwrap_or_default()
     };
     Ok(doc
         .descendants()
@@ -396,11 +451,23 @@ pub fn parse_ftue_prerequisites(xml: &str) -> Result<Vec<FtueState>, String> {
 /// States whose `previousStates` are all completed and whose `prerequisites` are all satisfied (and that are not done).
 /// This is the declarative reading of the file; the exact activation logic is `CFTUEManager::GetStateActive`
 /// (UNRESOLVED: not ported, it is bit-mask based and belongs to the meta/UI layer).
-pub fn available_states<'a>(all: &'a [FtueState], completed: &[&str], satisfied: &[&str]) -> Vec<&'a str> {
+pub fn available_states<'a>(
+    all: &'a [FtueState],
+    completed: &[&str],
+    satisfied: &[&str],
+) -> Vec<&'a str> {
     all.iter()
         .filter(|s| !completed.contains(&s.name.as_str()))
-        .filter(|s| s.previous_states.iter().all(|p| completed.contains(&p.as_str())))
-        .filter(|s| s.prerequisites.iter().all(|p| satisfied.contains(&p.as_str())))
+        .filter(|s| {
+            s.previous_states
+                .iter()
+                .all(|p| completed.contains(&p.as_str()))
+        })
+        .filter(|s| {
+            s.prerequisites
+                .iter()
+                .all(|p| satisfied.contains(&p.as_str()))
+        })
         .map(|s| s.name.as_str())
         .collect()
 }
@@ -425,7 +492,9 @@ mod tests {
 
     #[test]
     fn parse_real_intro_eventdef() {
-        let Some(x) = load("xml/gameplay/eventdef_other/eventdef_intro.xml") else { return };
+        let Some(x) = load("xml/gameplay/eventdef_other/eventdef_intro.xml") else {
+            return;
+        };
         let d = IntroEventDef::from_xml(&x).unwrap();
         assert_eq!(d.game_mode_name, "INTRO");
         assert_eq!(d.character, "red");
@@ -436,14 +505,23 @@ mod tests {
         assert_eq!(m.variant, IntroVariant::Intro);
         assert_eq!(m.kind(), GameModeKind::Intro);
         // the other two "intro" files are normal modes
-        for f in ["eventdef_intro_race2_time.xml", "eventdef_intro_race3_race.xml"] {
+        for f in [
+            "eventdef_intro_race2_time.xml",
+            "eventdef_intro_race3_race.xml",
+        ] {
             let x = load(&format!("xml/gameplay/eventdef_other/{f}")).unwrap();
             assert!(IntroEventDef::from_xml(&x).is_err());
         }
     }
 
     fn kart(pos: u32, in_race: bool) -> KartState {
-        KartState { id: 0, is_player: true, race_position: pos, race_time: if in_race { 1.0 } else { 0.0 }, ..Default::default() }
+        KartState {
+            id: 0,
+            is_player: true,
+            race_position: pos,
+            race_time: if in_race { 1.0 } else { 0.0 },
+            ..Default::default()
+        }
     }
 
     #[test]
@@ -451,11 +529,30 @@ mod tests {
         let mut m = IntroMode::new(IntroVariant::Intro, [0; 3]);
         let (mut fx, mut ev) = (Vec::new(), Vec::new());
         m.update(0.1, &[kart(1, true)], &mut fx, &mut ev);
-        assert_eq!(fx, vec![CarEffect::Repair { car: 0, fraction: 1.0 }]);
+        assert_eq!(
+            fx,
+            vec![CarEffect::Repair {
+                car: 0,
+                fraction: 1.0
+            }]
+        );
         fx.clear();
-        m.on_input(&ModeInput::Other { tag: "player_in_slingshot", car: None, value: 1.0 }, &mut ev);
+        m.on_input(
+            &ModeInput::Other {
+                tag: "player_in_slingshot",
+                car: None,
+                value: 1.0,
+            },
+            &mut ev,
+        );
         m.update(0.1, &[kart(1, true)], &mut fx, &mut ev);
-        assert!(fx.iter().any(|e| matches!(e, CarEffect::Other { tag: "IntroCancelSlingshot", .. })));
+        assert!(fx.iter().any(|e| matches!(
+            e,
+            CarEffect::Other {
+                tag: "IntroCancelSlingshot",
+                ..
+            }
+        )));
         // Intro3 is a plain race: no repair
         let mut m3 = IntroMode::new(IntroVariant::Intro3, [0; 3]);
         fx.clear();
@@ -475,7 +572,10 @@ mod tests {
             let mut m = IntroMode::new(IntroVariant::Intro, [0; 3]);
             m.update(0.1, &[kart(pos, true)], &mut Vec::new(), &mut ev);
             m.on_input(&ModeInput::KartFinished { car: 0, time: 30.0 }, &mut ev);
-            assert_eq!(m.state(), if won { ModeState::Won } else { ModeState::Lost });
+            assert_eq!(
+                m.state(),
+                if won { ModeState::Won } else { ModeState::Lost }
+            );
         }
     }
 
@@ -484,17 +584,27 @@ mod tests {
         let m = IntroMode::new(IntroVariant::Intro2, [0; 3]);
         let mut ev = Vec::new();
         m.initialise_grid(&mut ev);
-        assert_eq!(ev, vec![ModeEvent::Message { tag: "jump_into_gameplay".into() }]);
+        assert_eq!(
+            ev,
+            vec![ModeEvent::Message {
+                tag: "jump_into_gameplay".into()
+            }]
+        );
     }
 
     #[test]
     fn ingame_ftue_table_matches_xml() {
-        let Some(x) = load("xml/xml/ui/uipopupingameftue.xml") else { return };
+        let Some(x) = load("xml/xml/ui/uipopupingameftue.xml") else {
+            return;
+        };
         for (i, t) in FTUE_STYLE_TEXTURES.iter().enumerate() {
             assert!(x.contains(&format!("texture{i}=\"{t}\"")), "style {i}");
         }
         let s = ingame_ftue_for_mode(0xd).unwrap();
-        assert_eq!((s.notification_type, s.style, s.style_texture), (0x42, 0, "UIResults/ABK_slalom.png"));
+        assert_eq!(
+            (s.notification_type, s.style, s.style_texture),
+            (0x42, 0, "UIResults/ABK_slalom.png")
+        );
         assert_eq!(ingame_ftue_for_mode(4).unwrap().notification_type, 0x9f);
         assert_eq!(ingame_ftue_for_mode(6).unwrap().notification_type, 0xa0);
         assert_eq!(ingame_ftue_for_mode(7).unwrap().notification_type, 0xa1);
@@ -505,7 +615,9 @@ mod tests {
 
     #[test]
     fn ftue_prerequisite_chain() {
-        let Some(x) = load("xml/xml/global/gameftueprerequisites.xml") else { return };
+        let Some(x) = load("xml/xml/global/gameftueprerequisites.xml") else {
+            return;
+        };
         let states = parse_ftue_prerequisites(&x).unwrap();
         assert_eq!(states.len(), 16);
         assert_eq!(states[0].name, "TutorialRace");
@@ -516,15 +628,24 @@ mod tests {
         let n = states.iter().find(|s| s.name == "Notifications").unwrap();
         assert_eq!(n.prerequisites, vec!["IsIOS", "CompletedLeaderboardFTUE"]);
         assert_eq!(available_states(&states, &[], &[]), vec!["TutorialRace"]);
-        assert_eq!(available_states(&states, &["TutorialRace"], &["SaveMigrationHandled"]), vec!["Campaign1"]);
+        assert_eq!(
+            available_states(&states, &["TutorialRace"], &["SaveMigrationHandled"]),
+            vec!["Campaign1"]
+        );
         assert!(available_states(&states, &["TutorialRace"], &[]).is_empty());
     }
 
     #[test]
     fn popup_text_per_style() {
-        assert_eq!(ingame_ftue_popup_text(0, 0), ("MODE_SLALOM", "MODE_SLALOM_DESC", 0));
+        assert_eq!(
+            ingame_ftue_popup_text(0, 0),
+            ("MODE_SLALOM", "MODE_SLALOM_DESC", 0)
+        );
         assert_eq!(ingame_ftue_popup_text(2, 1).0, "MODE_FRUIT_RUSH");
-        assert_eq!(ingame_ftue_popup_text(2, 4), ("MODE_ICE_SPLAT", "GAMEMODE_DESC_ICE_SPLAT", 7));
+        assert_eq!(
+            ingame_ftue_popup_text(2, 4),
+            ("MODE_ICE_SPLAT", "GAMEMODE_DESC_ICE_SPLAT", 7)
+        );
         assert_eq!(ingame_ftue_popup_text(4, 0).1, "BEAT_THE_BOSS");
         for m in [4u32, 6, 7, 0xb, 0xd] {
             let f = ingame_ftue_for_mode(m).unwrap();

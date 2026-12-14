@@ -77,12 +77,20 @@ pub fn place(r: &ItemRecord, splines: &[CSpline], ground: &ItemGround) -> Option
     let mut pos = sp.position(t);
     let pi = sp.clamp_index(t);
     let pt = sp.points[pi];
-    let width = if r.lateral > 0.0 { sp.right_width(t) } else { sp.left_width(t) };
+    let width = if r.lateral > 0.0 {
+        sp.right_width(t)
+    } else {
+        sp.left_width(t)
+    };
     let lat = r.lateral * width;
     pos += pt.right * lat;
     match r.pattern {
         Pattern::Bar => {
-            let off = if r.lateral > 0.0 { r.index as f32 * r.spacing } else { -(r.index as f32 * r.spacing) };
+            let off = if r.lateral > 0.0 {
+                r.index as f32 * r.spacing
+            } else {
+                -(r.index as f32 * r.spacing)
+            };
             pos += pt.right * off;
         }
         Pattern::Tower => pos += Vec3::Y * (r.index as f32 * r.spacing),
@@ -142,7 +150,12 @@ pub fn place(r: &ItemRecord, splines: &[CSpline], ground: &ItemGround) -> Option
         (y, z)
     };
     Some(Placed {
-        world: Mat4::from_cols(x.extend(0.0), y.extend(0.0), z.extend(0.0), world_pos.extend(1.0)),
+        world: Mat4::from_cols(
+            x.extend(0.0),
+            y.extend(0.0),
+            z.extend(0.0),
+            world_pos.extend(1.0),
+        ),
         spline_pos,
         snap,
         t,

@@ -95,7 +95,11 @@ pub struct SteerContext {
 }
 impl Default for SteerContext {
     fn default() -> Self {
-        SteerContext { input_enabled: true, ftue_blocks_steering: false, min_brake_flag: false }
+        SteerContext {
+            input_enabled: true,
+            ftue_blocks_steering: false,
+            min_brake_flag: false,
+        }
     }
 }
 
@@ -138,7 +142,12 @@ pub struct SteerKeys {
 
 impl PlayerSteering {
     pub fn new(tw: SteerTweakables) -> PlayerSteering {
-        PlayerSteering { tw, pad_steer: 0.0, steer: 0.0, screen_w_px: 1280.0 }
+        PlayerSteering {
+            tw,
+            pad_steer: 0.0,
+            steer: 0.0,
+            screen_w_px: 1280.0,
+        }
     }
 
     /// `CPlayer::OnRestart @ 001469ac` / ctor: `+0x224 = 0`.
@@ -167,7 +176,10 @@ impl PlayerSteering {
     /// what the keys drive. A drag therefore only exists when `touch_dx_px` is supplied (mouse/touch).
     pub fn update(&mut self, dt: f32, touch_dx_px: Option<f32>, keys: SteerKeys) -> (f32, f32) {
         let w = self.screen_w_px;
-        let t = [SteerTouch { x: w * 0.5 + touch_dx_px.unwrap_or(0.0), over_ui: false }];
+        let t = [SteerTouch {
+            x: w * 0.5 + touch_dx_px.unwrap_or(0.0),
+            over_ui: false,
+        }];
         let drag = touch_dx_px.is_some();
         let saved = self.tw.push_button_controls;
         if drag {
@@ -276,10 +288,18 @@ impl PlayerSteering {
             s = -s;
         }
         // 0x14773c: signed power with Steer_Exponent
-        s = if s < 0.0 { -((-s).powf(self.tw.steer_exponent)) } else { s.powf(self.tw.steer_exponent) };
+        s = if s < 0.0 {
+            -((-s).powf(self.tw.steer_exponent))
+        } else {
+            s.powf(self.tw.steer_exponent)
+        };
 
         // 0x1473c0..0x147420: SetSteering(clamp(s, -1, 1)), or SetSteering(0) while the FTUE blocks it.
-        self.steer = if f.ctx.ftue_blocks_steering { 0.0 } else { s.clamp(-1.0, 1.0) };
+        self.steer = if f.ctx.ftue_blocks_steering {
+            0.0
+        } else {
+            s.clamp(-1.0, 1.0)
+        };
         // UNRESOLVED: tilt steering (0x14742c..0x1474f8) needs the accelerometer; not ported.
 
         // 0x147500: SetBrake(r5); 0x147508: min brake while CPlayer+0x1f0 is set.
@@ -379,7 +399,13 @@ pub struct CamFrame {
 /// `offset = b * w + c * r + a * f` with `f = normalize(target - pos)`, `r = up x f`, `w = f x r`,
 /// `a = -L cos(theta)`, `c = L sin(theta)`, `L = ratio * 8.4`, `b = -ratio * (1 + k * t)`, `t = clamp((dy - 0.2)/0.3, 0, 1) * PI`.
 /// `x_frac = touch_x / screen_w`, `dy = (touch_y - anchor_y) / screen_h`, `ratio` = [`linear_ratio`].
-pub fn slingshot_offset(ratio: f32, dy: f32, x_frac: f32, cam: &CamFrame, game_mode_10: bool) -> Vec3 {
+pub fn slingshot_offset(
+    ratio: f32,
+    dy: f32,
+    x_frac: f32,
+    cam: &CamFrame,
+    game_mode_10: bool,
+) -> Vec3 {
     // sin/cos of theta in double precision (vcvt.f64.f32 + libm sin/cos), constants outside [0,1]
     let (sin_t, cos_t) = if x_frac < 0.0 {
         (-SIN_22_5, COS_22_5)
@@ -403,15 +429,27 @@ pub fn slingshot_offset(ratio: f32, dy: f32, x_frac: f32, cam: &CamFrame, game_m
             std::f32::consts::PI
         }
     };
-    let k = if game_mode_10 { PITCH_WEIGHT_MODE10 } else { PITCH_WEIGHT };
+    let k = if game_mode_10 {
+        PITCH_WEIGHT_MODE10
+    } else {
+        PITCH_WEIGHT
+    };
     let b = -(ratio * (1.0 + k * tp));
 
     let d = cam.target - cam.pos;
     let len = d.length();
     let f = d * (1.0 / len);
     let u = cam.up;
-    let r = Vec3::new(u.y * f.z - u.z * f.y, u.z * f.x - u.x * f.z, u.x * f.y - u.y * f.x); // up x f
-    let w = Vec3::new(r.z * f.y - r.y * f.z, r.x * f.z - r.z * f.x, r.y * f.x - r.x * f.y); // f x r
+    let r = Vec3::new(
+        u.y * f.z - u.z * f.y,
+        u.z * f.x - u.x * f.z,
+        u.x * f.y - u.y * f.x,
+    ); // up x f
+    let w = Vec3::new(
+        r.z * f.y - r.y * f.z,
+        r.x * f.z - r.z * f.x,
+        r.y * f.x - r.x * f.y,
+    ); // f x r
     w * b + r * c + f * a
 }
 
@@ -509,7 +547,13 @@ impl SlingshotInput {
     }
 
     fn idle_out(&self) -> SlingshotOutput {
-        SlingshotOutput { pull_ratio: self.curve, linear_ratio: self.ratio, pull_offset_dir: None, touching: self.touching, launch: false }
+        SlingshotOutput {
+            pull_ratio: self.curve,
+            linear_ratio: self.ratio,
+            pull_offset_dir: None,
+            touching: self.touching,
+            launch: false,
+        }
     }
 
     /// The release branch (0x1480c4..0x1481bc).
@@ -550,7 +594,13 @@ impl SlingshotInput {
         let x_frac = x / self.screen_w_px;
         let off = slingshot_offset(self.ratio, dy, x_frac, cam, game_mode_10);
         self.last_offset = Some(off);
-        SlingshotOutput { pull_ratio: self.curve, linear_ratio: self.ratio, pull_offset_dir: Some(off), touching: true, launch: false }
+        SlingshotOutput {
+            pull_ratio: self.curve,
+            linear_ratio: self.ratio,
+            pull_offset_dir: Some(off),
+            touching: true,
+            launch: false,
+        }
     }
 
     /// Touch path (`CPlayer+0x220 == 1`).
@@ -636,7 +686,9 @@ impl SlingshotInput {
             return self.idle_out();
         }
         // 0x148b8c: cursor from the stick
-        let x = (half_w + ax * half_w).max(self.screen_w_px * 0.25 * 0.5).min(self.screen_w_px * 3.0 * 0.25);
+        let x = (half_w + ax * half_w)
+            .max(self.screen_w_px * 0.25 * 0.5)
+            .min(self.screen_w_px * 3.0 * 0.25);
         let y = (half_h - ay * half_h).max(half_h).min(self.screen_h_px);
         self.cursor = (x, y);
         self.pull(x, y, cam, game_mode_10)
@@ -645,13 +697,31 @@ impl SlingshotInput {
     /// Convenience API: a drag of `drag_dy_px` pixels (down = positive) from the pick point at the horizontal screen centre.
     /// `released` = finger lifted. The kart is assumed picked when the drag starts. Pull ratio output feeds
     /// `carsim::LaunchParams.player_pull_ratio` (`Some(out.pull_ratio)`) on the frame `out.launch` is true.
-    pub fn update(&mut self, dt: f32, drag_dy_px: f32, screen_h_px: f32, released: bool, cam: &CamFrame) -> SlingshotOutput {
+    pub fn update(
+        &mut self,
+        dt: f32,
+        drag_dy_px: f32,
+        screen_h_px: f32,
+        released: bool,
+        cam: &CamFrame,
+    ) -> SlingshotOutput {
         self.screen_h_px = screen_h_px;
         if released {
             return self.update_touch(dt, None, false, cam, false, false);
         }
-        let y0 = if self.touching { self.anchor_y } else { screen_h_px * 0.5 };
-        self.update_touch(dt, Some((self.screen_w_px * 0.5, y0 + drag_dy_px)), true, cam, false, false)
+        let y0 = if self.touching {
+            self.anchor_y
+        } else {
+            screen_h_px * 0.5
+        };
+        self.update_touch(
+            dt,
+            Some((self.screen_w_px * 0.5, y0 + drag_dy_px)),
+            true,
+            cam,
+            false,
+            false,
+        )
     }
 }
 
@@ -710,7 +780,11 @@ mod tests {
         assert!(close(linear_ratio(-0.1), 0.0));
         assert!(close(linear_ratio(0.1), 0.5));
         assert!(close(linear_ratio(0.3), 1.0));
-        let cam = CamFrame { pos: Vec3::ZERO, target: Vec3::Z, up: Vec3::Y };
+        let cam = CamFrame {
+            pos: Vec3::ZERO,
+            target: Vec3::Z,
+            up: Vec3::Y,
+        };
         // 1080 px high: dy = 0.05 -> ratio 0.25 (<= 0.27, no launch); dy = 0.06 -> 0.30 (launch)
         let mut s = SlingshotInput::new(1920.0, 1080.0);
         s.update(0.016, 0.0, 1080.0, false, &cam);
@@ -729,7 +803,11 @@ mod tests {
 
     #[test]
     fn offset_in_camera_frame() {
-        let cam = CamFrame { pos: Vec3::ZERO, target: Vec3::Z, up: Vec3::Y };
+        let cam = CamFrame {
+            pos: Vec3::ZERO,
+            target: Vec3::Z,
+            up: Vec3::Y,
+        };
         // full pull straight down the middle: dy = 0.2 -> ratio 1, pitch term 0 => (0, -1, -8.4)
         let o = slingshot_offset(1.0, 0.2, 0.5, &cam, false);
         assert!((o - Vec3::new(0.0, -1.0, -8.4)).length() < 1e-4, "{:?}", o);
@@ -755,14 +833,28 @@ mod tests {
     fn steering_push_button_ramp() {
         let mut p = PlayerSteering::new(SteerTweakables::default());
         let dt = 1.0 / 60.0;
-        let (s, b) = p.update(dt, None, SteerKeys { right: true, ..Default::default() });
+        let (s, b) = p.update(
+            dt,
+            None,
+            SteerKeys {
+                right: true,
+                ..Default::default()
+            },
+        );
         // v = 0 + 1 * dt * 12 = 0.2, then ^1.1
         assert!(close(p.pad_steer(), 0.2));
         assert!(close(s, 0.2f32.powf(1.1)));
         assert_eq!(b, 0.0);
         // reaches 1.0 and stays
         for _ in 0..120 {
-            p.update(dt, None, SteerKeys { right: true, ..Default::default() });
+            p.update(
+                dt,
+                None,
+                SteerKeys {
+                    right: true,
+                    ..Default::default()
+                },
+            );
         }
         assert!(p.pad_steer() <= 1.0 && p.pad_steer() > 0.999);
         // release: decays with the centre rate 16
@@ -771,10 +863,25 @@ mod tests {
         assert!(close(p.pad_steer(), v0 + (0.0 - v0) * dt * 16.0));
         // left and right together cancel
         let mut q = PlayerSteering::new(SteerTweakables::default());
-        q.update(dt, None, SteerKeys { left: true, right: true, brake: false });
+        q.update(
+            dt,
+            None,
+            SteerKeys {
+                left: true,
+                right: true,
+                brake: false,
+            },
+        );
         assert!(close(q.pad_steer(), 0.0));
         // left: negative with the signed power
-        let (s, _) = q.update(dt, None, SteerKeys { left: true, ..Default::default() });
+        let (s, _) = q.update(
+            dt,
+            None,
+            SteerKeys {
+                left: true,
+                ..Default::default()
+            },
+        );
         assert!(s < 0.0 && close(s, -(0.2f32.powf(1.1))));
     }
 
@@ -792,12 +899,35 @@ mod tests {
         let (s, _) = p.update(0.016, Some(-2000.0), SteerKeys::default());
         assert!(close(s, 1.0));
         // two touches brake (frame API)
-        let mut p = PlayerSteering::new(SteerTweakables { push_button_controls: false, ..Default::default() });
-        let t = [SteerTouch { x: 600.0, over_ui: false }, SteerTouch { x: 700.0, over_ui: false }];
-        let f = SteerFrame { dt: 0.016, screen_w_px: 1280.0, touches: &t, key_left: false, key_right: false, axis_x: 0.0, ctx: SteerContext::default() };
+        let mut p = PlayerSteering::new(SteerTweakables {
+            push_button_controls: false,
+            ..Default::default()
+        });
+        let t = [
+            SteerTouch {
+                x: 600.0,
+                over_ui: false,
+            },
+            SteerTouch {
+                x: 700.0,
+                over_ui: false,
+            },
+        ];
+        let f = SteerFrame {
+            dt: 0.016,
+            screen_w_px: 1280.0,
+            touches: &t,
+            key_left: false,
+            key_right: false,
+            axis_x: 0.0,
+            ctx: SteerContext::default(),
+        };
         let (s, b) = p.update_frame(&f);
         assert_eq!(b, 1.0);
-        assert!(close(s, -((((650.0f32 - 640.0) / denom).abs()).powf(1.1)) * (650.0f32 - 640.0).signum()));
+        assert!(close(
+            s,
+            -((((650.0f32 - 640.0) / denom).abs()).powf(1.1)) * (650.0f32 - 640.0).signum()
+        ));
     }
 
     #[test]
@@ -810,11 +940,20 @@ mod tests {
             key_left: false,
             key_right: true,
             axis_x: 0.0,
-            ctx: SteerContext { input_enabled: false, ..Default::default() },
+            ctx: SteerContext {
+                input_enabled: false,
+                ..Default::default()
+            },
         };
         assert_eq!(p.update_frame(&f), (0.0, 1.0));
         assert_eq!(PlayerSteering::process_override(), (0.0, 1.0));
-        let f = SteerFrame { ctx: SteerContext { min_brake_flag: true, ..Default::default() }, ..f };
+        let f = SteerFrame {
+            ctx: SteerContext {
+                min_brake_flag: true,
+                ..Default::default()
+            },
+            ..f
+        };
         let (_, b) = p.update_frame(&f);
         assert!(close(b, 0.025));
     }

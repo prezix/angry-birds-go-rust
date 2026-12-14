@@ -25,7 +25,13 @@ pub struct ItemGround {
 
 impl ItemGround {
     pub fn build(stm: &Stm) -> ItemGround {
-        let mut g = ItemGround { tris: Vec::new(), normals: Vec::new(), material: Vec::new(), cells: HashMap::new(), min_y: f32::MAX };
+        let mut g = ItemGround {
+            tris: Vec::new(),
+            normals: Vec::new(),
+            material: Vec::new(),
+            cells: HashMap::new(),
+            min_y: f32::MAX,
+        };
         for tree in &stm.kd_trees {
             for t in &tree.triangles {
                 if IGNORED_SURFACES.contains(&t.material) {
@@ -70,7 +76,9 @@ impl ItemGround {
         let mut seen: Vec<u32> = Vec::new();
         for cx in (min.x / CELL).floor() as i32..=(max.x / CELL).floor() as i32 {
             for cz in (min.z / CELL).floor() as i32..=(max.z / CELL).floor() as i32 {
-                let Some(list) = self.cells.get(&(cx, cz)) else { continue };
+                let Some(list) = self.cells.get(&(cx, cz)) else {
+                    continue;
+                };
                 for &i in list {
                     if seen.contains(&i) {
                         continue;
@@ -95,12 +103,19 @@ impl ItemGround {
                         continue;
                     }
                     let t = e2.dot(q) * inv;
-                    if (0.0..=1.0).contains(&t) && self.normals[i as usize].dot(vec) < 0.0 && best.map_or(true, |(bt, _)| t < bt) {
+                    if (0.0..=1.0).contains(&t)
+                        && self.normals[i as usize].dot(vec) < 0.0
+                        && best.map_or(true, |(bt, _)| t < bt)
+                    {
                         best = Some((t, i as usize));
                     }
                 }
             }
         }
-        best.map(|(t, i)| GroundHit { point: origin + vec * t, normal: self.normals[i], material: self.material[i] })
+        best.map(|(t, i)| GroundHit {
+            point: origin + vec * t,
+            normal: self.normals[i],
+            material: self.material[i],
+        })
     }
 }

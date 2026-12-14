@@ -22,19 +22,57 @@ const HALF_PI: f32 = 1.5707964; // DAT_000fc59c = 0x3fc90fdb
 
 fn blocks_of(name: &str) -> Option<&'static [Block]> {
     use Size::*;
-    const TEST: [Block; 5] = [(B4x4, 0.0, 0.0, 0.0), (B2x6, 3.0, 4.0, 0.0), (B2x6, -3.0, 4.0, 0.0), (B2x2, 5.0, 6.0, 0.0), (B2x2, -5.0, 6.0, 0.0)];
+    const TEST: [Block; 5] = [
+        (B4x4, 0.0, 0.0, 0.0),
+        (B2x6, 3.0, 4.0, 0.0),
+        (B2x6, -3.0, 4.0, 0.0),
+        (B2x2, 5.0, 6.0, 0.0),
+        (B2x2, -5.0, 6.0, 0.0),
+    ];
     const LONGBLOCK: [Block; 1] = [(B2x6, 0.0, 0.0, 0.0)];
     const BIGBLOCK: [Block; 1] = [(B4x4, 0.0, 0.0, 0.0)];
     const SMALLBLOCK: [Block; 1] = [(B2x2, 0.0, 0.0, 0.0)];
     const UPRIGHT: [Block; 1] = [(B2x6, -1.0, 3.0, HALF_PI)];
-    const SMALLSQUARE4: [Block; 4] = [(B2x2, 1.0, 0.0, 0.0), (B2x2, -1.0, 0.0, 0.0), (B2x2, 1.0, 2.0, 0.0), (B2x2, -1.0, 2.0, 0.0)];
+    const SMALLSQUARE4: [Block; 4] = [
+        (B2x2, 1.0, 0.0, 0.0),
+        (B2x2, -1.0, 0.0, 0.0),
+        (B2x2, 1.0, 2.0, 0.0),
+        (B2x2, -1.0, 2.0, 0.0),
+    ];
     const SMALLTOWER1: [Block; 2] = [(B2x2, 0.0, 0.0, 0.0), (B2x2, 0.5, 2.0, 0.0)];
-    const SMALLTOWER2: [Block; 3] = [(B2x2, 0.0, 0.0, 0.0), (B2x2, 0.5, 2.0, 0.0), (B2x2, 0.0, 4.0, 0.0)];
-    const SMALLTRIANGLE: [Block; 3] = [(B2x2, -1.0, 0.0, 0.0), (B2x2, 1.0, 0.0, 0.0), (B2x2, 0.0, 2.0, 0.0)];
-    const TOWER: [Block; 3] = [(B2x2, 0.0, 0.0, 0.0), (B2x2, 0.5, 2.0, 0.0), (B2x6, 0.5, 4.0, 0.0)];
-    const LONGTOWER: [Block; 3] = [(B2x6, 0.0, 0.0, 0.0), (B2x6, 0.5, 2.0, 0.0), (B2x6, 0.0, 4.0, 0.0)];
-    const TRIANGLE: [Block; 4] = [(B2x6, 0.0, 0.0, 0.0), (B2x2, -1.0, 2.0, 0.0), (B2x2, 1.0, 2.0, 0.0), (B2x2, 0.0, 4.0, 0.0)];
-    const ARCH1: [Block; 5] = [(B2x2, 2.0, 0.0, 0.0), (B2x2, -2.0, 0.0, 0.0), (B2x2, 1.5, 2.0, 0.0), (B2x2, -1.5, 2.0, 0.0), (B2x6, 0.0, 4.0, 0.0)];
+    const SMALLTOWER2: [Block; 3] = [
+        (B2x2, 0.0, 0.0, 0.0),
+        (B2x2, 0.5, 2.0, 0.0),
+        (B2x2, 0.0, 4.0, 0.0),
+    ];
+    const SMALLTRIANGLE: [Block; 3] = [
+        (B2x2, -1.0, 0.0, 0.0),
+        (B2x2, 1.0, 0.0, 0.0),
+        (B2x2, 0.0, 2.0, 0.0),
+    ];
+    const TOWER: [Block; 3] = [
+        (B2x2, 0.0, 0.0, 0.0),
+        (B2x2, 0.5, 2.0, 0.0),
+        (B2x6, 0.5, 4.0, 0.0),
+    ];
+    const LONGTOWER: [Block; 3] = [
+        (B2x6, 0.0, 0.0, 0.0),
+        (B2x6, 0.5, 2.0, 0.0),
+        (B2x6, 0.0, 4.0, 0.0),
+    ];
+    const TRIANGLE: [Block; 4] = [
+        (B2x6, 0.0, 0.0, 0.0),
+        (B2x2, -1.0, 2.0, 0.0),
+        (B2x2, 1.0, 2.0, 0.0),
+        (B2x2, 0.0, 4.0, 0.0),
+    ];
+    const ARCH1: [Block; 5] = [
+        (B2x2, 2.0, 0.0, 0.0),
+        (B2x2, -2.0, 0.0, 0.0),
+        (B2x2, 1.5, 2.0, 0.0),
+        (B2x2, -1.5, 2.0, 0.0),
+        (B2x6, 0.0, 4.0, 0.0),
+    ];
     const ARCH2: [Block; 8] = [
         (B2x2, -5.0, 0.0, 0.0),
         (B2x2, 0.0, 0.0, 0.0),
@@ -126,10 +164,22 @@ fn block_name(mat: &str, size: Size) -> String {
 
 /// `LayoutStructure(type, firstRecord, material)`: rewrites the helper names / local offsets of the `count` records of one structure.
 /// `level` is the event's `<Difficulty level>` (only used for random materials), `seed` distinguishes the random draws.
-pub fn layout_structure(records: &mut [ItemRecord], name: &str, material: Option<&str>, level: f32, seed: u32) {
-    let Some(blocks) = blocks_of(name) else { return };
+pub fn layout_structure(
+    records: &mut [ItemRecord],
+    name: &str,
+    material: Option<&str>,
+    level: f32,
+    seed: u32,
+) {
+    let Some(blocks) = blocks_of(name) else {
+        return;
+    };
     for (i, (r, b)) in records.iter_mut().zip(blocks.iter()).enumerate() {
-        let mat = material_name(material, level, seed.wrapping_mul(31).wrapping_add(i as u32));
+        let mat = material_name(
+            material,
+            level,
+            seed.wrapping_mul(31).wrapping_add(i as u32),
+        );
         r.helper = block_name(mat, b.0);
         r.local_y += b.2;
         r.local_x += b.1;

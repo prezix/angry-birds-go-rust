@@ -62,8 +62,14 @@ impl KingPigAbility {
     /// `CCar::SetGliding(1)` immediately followed by `SetGliding(0)` (`FinishAbility`, `OnCarCollision`): the car ends up
     /// with its normal gravity vector (`CCar+0x1bfc`) and its bodywork downforce (`spec+0x430`) again.
     fn restore_gravity(&self, kart: &KartState, out: &mut Vec<CarEffect>) {
-        out.push(CarEffect::SetGravityMultiplier { car: kart.id, mul: 1.0 });
-        out.push(CarEffect::SetDownforceMultiplier { car: kart.id, mul: 1.0 });
+        out.push(CarEffect::SetGravityMultiplier {
+            car: kart.id,
+            mul: 1.0,
+        });
+        out.push(CarEffect::SetDownforceMultiplier {
+            car: kart.id,
+            mul: 1.0,
+        });
     }
 }
 
@@ -124,8 +130,14 @@ impl Ability for KingPigAbility {
     /// global is not recoverable from the decompile - UNRESOLVED, taken as the zero vector: no gravity / no downforce
     /// while gliding), `+0x9c = CCar+0x1ab4 (speed) * SpeedMultiplier`, then `CBaseAbility::TriggerAbility`.
     fn trigger(&mut self, kart: &KartState, out: &mut Vec<CarEffect>) {
-        out.push(CarEffect::SetGravityMultiplier { car: kart.id, mul: 0.0 });
-        out.push(CarEffect::SetDownforceMultiplier { car: kart.id, mul: 0.0 });
+        out.push(CarEffect::SetGravityMultiplier {
+            car: kart.id,
+            mul: 0.0,
+        });
+        out.push(CarEffect::SetDownforceMultiplier {
+            car: kart.id,
+            mul: 0.0,
+        });
         self.speed_target = kart.speed * self.speed_multiplier;
         base_trigger(self, kart, out);
     }
@@ -143,7 +155,12 @@ impl Ability for KingPigAbility {
     /// `CKingPigAbility::OnCarCollision @001c4498`: when the collision partner pointer is null (the world) the ability
     /// ends at once: `FinishAbility` (virtual slot 0x98, the same body), `StopEffects` (slot 0x2c), `effect_timer = 0`.
     /// Always returns 1.0. The "partner == null means world" reading of the stack argument is UNRESOLVED.
-    fn on_collision_ex(&mut self, hit_world: bool, kart: &KartState, out: &mut Vec<CarEffect>) -> f32 {
+    fn on_collision_ex(
+        &mut self,
+        hit_world: bool,
+        kart: &KartState,
+        out: &mut Vec<CarEffect>,
+    ) -> f32 {
         if hit_world {
             self.finish(kart, out);
             self.stop_effects(kart, out);
@@ -180,12 +197,21 @@ impl Ability for KingPigAbility {
             if let Some((spline_pos, spline_up)) = self.base.env.spline_ahead {
                 let target = spline_pos + spline_up * self.target_height;
                 let k = self.base.env.physics_dt * self.steering_force;
-                out.push(CarEffect::WorldForce { car: kart.id, force: (target - kart.pos) * k, at: kart.pos });
+                out.push(CarEffect::WorldForce {
+                    car: kart.id,
+                    force: (target - kart.pos) * k,
+                    at: kart.pos,
+                });
             }
             let len = kart.velocity.length();
             if len > 0.0 {
                 let v = kart.velocity * (self.speed_target / len);
-                out.push(CarEffect::Other { tag: "CXGSRigidBody::SetVelocity(KingPig)", car: Some(kart.id), vals: [v.x, v.y, v.z, self.speed_target], pos: kart.pos });
+                out.push(CarEffect::Other {
+                    tag: "CXGSRigidBody::SetVelocity(KingPig)",
+                    car: Some(kart.id),
+                    vals: [v.x, v.y, v.z, self.speed_target],
+                    pos: kart.pos,
+                });
             }
         }
         base_on_integrate(self, kart, out);
@@ -203,7 +229,9 @@ mod tests {
     use super::*;
 
     fn params() -> Option<AbilityParams> {
-        let xml = std::fs::read_to_string(format!("{}/xml/characters/charxml/char_006.xml", ASSETS292)).ok()?;
+        let xml =
+            std::fs::read_to_string(format!("{}/xml/characters/charxml/char_006.xml", ASSETS292))
+                .ok()?;
         AbilityParams::from_character_xml(&xml)
     }
 
@@ -254,15 +282,35 @@ mod tests {
         assert_eq!(a.spline_lookahead_request(), Some(20.0));
         out.clear();
         a.on_integrate(&k, &mut out);
-        let f = out.iter().find_map(|e| if let CarEffect::WorldForce { force, .. } = e { Some(*force) } else { None }).unwrap();
+        let f = out
+            .iter()
+            .find_map(|e| {
+                if let CarEffect::WorldForce { force, .. } = e {
+                    Some(*force)
+                } else {
+                    None
+                }
+            })
+            .unwrap();
         // dt * 2000 * ((0,10,30) - (0,1,0))
         assert!((f - Vec3::new(0.0, 9.0, 30.0) * (2000.0 / 60.0)).length() < 1e-2);
         let v = out
             .iter()
-            .find_map(|e| if let CarEffect::Other { tag: "CXGSRigidBody::SetVelocity(KingPig)", vals, .. } = e { Some(*vals) } else { None })
+            .find_map(|e| {
+                if let CarEffect::Other {
+                    tag: "CXGSRigidBody::SetVelocity(KingPig)",
+                    vals,
+                    ..
+                } = e
+                {
+                    Some(*vals)
+                } else {
+                    None
+                }
+            })
             .unwrap();
         assert!((v[2] - 23.0).abs() < 1e-4 && (v[3] - 23.0).abs() < 1e-4); // 20 * 1.15
-        // camera-behind ramp: 4.0 remaining, T = 3: (1 - 1/3) * 4
+                                                                           // camera-behind ramp: 4.0 remaining, T = 3: (1 - 1/3) * 4
         a.base_mut().time_remaining = 4.0;
         assert!((a.on_cam_behind_mod(0.0) - 8.0 / 3.0).abs() < 1e-5);
         a.base_mut().time_remaining = 1.0;
@@ -301,7 +349,9 @@ pub struct KingPigBossAbility {
 
 impl KingPigBossAbility {
     pub fn new(level: f32) -> KingPigBossAbility {
-        KingPigBossAbility { base: AbilityBase::new(level) }
+        KingPigBossAbility {
+            base: AbilityBase::new(level),
+        }
     }
 }
 

@@ -41,7 +41,10 @@ fn u64_at(data: &[u8], at: usize) -> Result<u64, String> {
 
 fn cstr_at(data: &[u8], at: usize) -> Result<String, String> {
     let bytes = data.get(at..).ok_or("kpx: name offset out of range")?;
-    let len = bytes.iter().position(|&b| b == 0).ok_or("kpx: unterminated name")?;
+    let len = bytes
+        .iter()
+        .position(|&b| b == 0)
+        .ok_or("kpx: unterminated name")?;
     Ok(String::from_utf8_lossy(&bytes[..len]).into_owned())
 }
 
@@ -70,7 +73,9 @@ fn parse_v64(data: &[u8]) -> Result<Vec<Entry>, String> {
         k += 1;
     }
     if first != count {
-        return Err(format!("kpx: directories cover {first} files, header says {count}"));
+        return Err(format!(
+            "kpx: directories cover {first} files, header says {count}"
+        ));
     }
     let file_table = 0x40 + 32 * k + 16;
     let names_start = file_table + 32 * count;
@@ -110,9 +115,13 @@ fn parse_v2(data: &[u8]) -> Result<Vec<Entry>, String> {
         }
     }
     let data_start = data_start.ok_or("kpx: no entry data")?;
-    let names_start = data_start.checked_sub((names_size + 3) & !3).ok_or("kpx: name table larger than the data offset")?;
+    let names_start = data_start
+        .checked_sub((names_size + 3) & !3)
+        .ok_or("kpx: name table larger than the data offset")?;
     if names_start < RECORDS || (names_start - RECORDS) % 32 != 0 {
-        return Err(format!("kpx: record table does not end on a record boundary (names at 0x{names_start:X})"));
+        return Err(format!(
+            "kpx: record table does not end on a record boundary (names at 0x{names_start:X})"
+        ));
     }
     let records = (names_start - RECORDS) / 32;
 
@@ -128,23 +137,49 @@ fn parse_v2(data: &[u8]) -> Result<Vec<Entry>, String> {
     for k in 0..records {
         let r = RECORDS + 32 * k;
         let name = cstr_at(data, names_start + u32_at(data, r)? as usize)?;
-        let (size, offset) = (u32_at(data, r + 8)? as usize, u32_at(data, r + 12)? as usize);
+        let (size, offset) = (
+            u32_at(data, r + 8)? as usize,
+            u32_at(data, r + 12)? as usize,
+        );
         if offset == 0 {
             dirs.push((name, u32_at(data, r + 24)? as usize));
         } else {
-            files.push(Rec { name, size, offset, compressed: u32_at(data, r + 16)? == 1, compressed_size: u32_at(data, r + 24)? as usize });
+            files.push(Rec {
+                name,
+                size,
+                offset,
+                compressed: u32_at(data, r + 16)? == 1,
+                compressed_size: u32_at(data, r + 24)? as usize,
+            });
         }
     }
     let in_dirs: usize = dirs.iter().map(|d| d.1).sum();
-    let root = files.len().checked_sub(in_dirs).ok_or("kpx: directories hold more files than exist")?;
+    let root = files
+        .len()
+        .checked_sub(in_dirs)
+        .ok_or("kpx: directories hold more files than exist")?;
     let mut out = Vec::with_capacity(files.len());
     let mut files = files.into_iter();
     for rec in files.by_ref().take(root) {
-        out.push(Entry { name: rec.name, size: rec.size, offset: rec.offset, compressed: rec.compressed, compressed_size: rec.compressed_size, lz4: false });
+        out.push(Entry {
+            name: rec.name,
+            size: rec.size,
+            offset: rec.offset,
+            compressed: rec.compressed,
+            compressed_size: rec.compressed_size,
+            lz4: false,
+        });
     }
     for (dir, count) in dirs {
         for rec in files.by_ref().take(count) {
-            out.push(Entry { name: format!("{dir}/{}", rec.name), size: rec.size, offset: rec.offset, compressed: rec.compressed, compressed_size: rec.compressed_size, lz4: false });
+            out.push(Entry {
+                name: format!("{dir}/{}", rec.name),
+                size: rec.size,
+                offset: rec.offset,
+                compressed: rec.compressed,
+                compressed_size: rec.compressed_size,
+                lz4: false,
+            });
         }
     }
     Ok(out)
@@ -183,7 +218,10 @@ fn parse_any(data: &[u8]) -> Result<Vec<Entry>, String> {
         let name_bytes = data
             .get(name_begin..)
             .ok_or("kpx: name offset out of range")?;
-        let name_len = name_bytes.iter().position(|&b| b == 0).ok_or("kpx: unterminated name")?;
+        let name_len = name_bytes
+            .iter()
+            .position(|&b| b == 0)
+            .ok_or("kpx: unterminated name")?;
         entries.push(Entry {
             name: String::from_utf8_lossy(&name_bytes[..name_len]).into_owned(),
             size: u32_at(data, record + 8)? as usize,
@@ -197,16 +235,30 @@ fn parse_any(data: &[u8]) -> Result<Vec<Entry>, String> {
 }
 
 pub fn read_entry(data: &[u8], entry: &Entry) -> Result<Vec<u8>, String> {
-    let stored = if entry.compressed { entry.compressed_size } else { entry.size };
+    let stored = if entry.compressed {
+        entry.compressed_size
+    } else {
+        entry.size
+    };
     let raw = data
         .get(entry.offset..entry.offset + stored)
         .ok_or_else(|| format!("kpx: data for {} out of range", entry.name))?;
     if !entry.compressed {
         return Ok(raw.to_vec());
     }
-    let out = if entry.lz4 { crate::lz4::decompress(raw, entry.size) } else { zlib_decompress(raw, entry.size) }.map_err(|e| format!("{}: {e}", entry.name))?;
+    let out = if entry.lz4 {
+        crate::lz4::decompress(raw, entry.size)
+    } else {
+        zlib_decompress(raw, entry.size)
+    }
+    .map_err(|e| format!("{}: {e}", entry.name))?;
     if out.len() != entry.size {
-        return Err(format!("{}: expected {} bytes, got {}", entry.name, entry.size, out.len()));
+        return Err(format!(
+            "{}: expected {} bytes, got {}",
+            entry.name,
+            entry.size,
+            out.len()
+        ));
     }
     Ok(out)
 }

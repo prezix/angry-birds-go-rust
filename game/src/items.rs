@@ -13,7 +13,6 @@ pub mod spline;
 pub mod structures;
 pub mod world;
 
-pub use slalom::{Gate, GateResult};
-pub use world::{DrawInstance, Item, ItemEvent, ItemKind, ItemWorld, KartState, ModelNeed};
+pub use world::{ItemEvent, ItemWorld, KartState};
 #[cfg(test)]
 mod tests;

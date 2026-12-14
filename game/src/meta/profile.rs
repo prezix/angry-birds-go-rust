@@ -77,11 +77,24 @@ pub struct Settings {
     pub notifications: bool,
     pub motion_controls: bool,
 }
+
+/// Durable result of a completed purchase. The transaction id is the map key in `Profile` so a retried
+/// receipt/request can return the same result without granting it again.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TransactionRecord {
+    pub sku: String,
+    pub rewards: Vec<Reward>,
+}
 impl Default for Settings {
     fn default() -> Settings {
         // economy.xml DefaultControlSystem MotionControlEnabled=false
         // UNRESOLVED: original default volumes (CSettings) were not located; 1.0 used.
-        Settings { music_volume: 1.0, sfx_volume: 1.0, notifications: true, motion_controls: false }
+        Settings {
+            music_volume: 1.0,
+            sfx_volume: 1.0,
+            notifications: true,
+            motion_controls: false,
+        }
     }
 }
 
@@ -127,9 +140,11 @@ pub struct Profile {
     pub gacha_ftue_given: bool,
     pub events_won: i32,
     pub total_races: i32,
+    /// Unique request/receipt id -> the result already committed to disk.
+    pub completed_transactions: BTreeMap<String, TransactionRecord>,
 }
 
-pub const PROFILE_VERSION: u32 = 1;
+pub const PROFILE_VERSION: u32 = 2;
 
 impl Profile {
     /// First-run state, as `CPlayerInfo::SetDefaults / ResetAllData / SetupKartStates / ResetCampaignProgress` build it:
@@ -149,12 +164,28 @@ impl Profile {
             xp_upgrade: 0,
             energy: EnergyState::default(),
             tokens: BTreeMap::new(),
-            karts: data.karts.iter().map(|k| (k.base_id.clone(), KartState::default())).collect(),
-            selected_kart: if eco.ftue_kart.is_empty() { "SSKM".into() } else { eco.ftue_kart.clone() },
+            karts: data
+                .karts
+                .iter()
+                .map(|k| (k.base_id.clone(), KartState::default()))
+                .collect(),
+            selected_kart: if eco.ftue_kart.is_empty() {
+                "SSKM".into()
+            } else {
+                eco.ftue_kart.clone()
+            },
             last_kart_used: vec![String::new(); 5],
             characters: BTreeMap::new(),
             selected_character: String::new(),
-            campaign: data.events.campaign.iter().map(|c| CampaignState { tag: c.tag.clone(), ..Default::default() }).collect(),
+            campaign: data
+                .events
+                .campaign
+                .iter()
+                .map(|c| CampaignState {
+                    tag: c.tag.clone(),
+                    ..Default::default()
+                })
+                .collect(),
             unlocked_episodes: vec![eco.unlock_all_episodes; 5],
             tracked: BTreeMap::new(),
             achievements_done: vec![],
@@ -171,6 +202,7 @@ impl Profile {
             gacha_ftue_given: false,
             events_won: 0,
             total_races: 0,
+            completed_transactions: BTreeMap::new(),
         };
         // FTUE kart owned (SetupKartStates @0015075c sets +0xc = 1 for the kart whose tag == FTUE kart)
         let fk = p.selected_kart.clone();
@@ -178,8 +210,19 @@ impl Profile {
             ks.owned = 1;
         }
         // FTUE character
-        let ch = if eco.ftue_character.is_empty() { "red".to_string() } else { eco.ftue_character.to_ascii_lowercase() };
-        p.characters.insert(ch.clone(), CharState { unlocked: true, xp: 0, level: 1 });
+        let ch = if eco.ftue_character.is_empty() {
+            "red".to_string()
+        } else {
+            eco.ftue_character.to_ascii_lowercase()
+        };
+        p.characters.insert(
+            ch.clone(),
+            CharState {
+                unlocked: true,
+                xp: 0,
+                level: 1,
+            },
+        );
         p.selected_character = ch;
         // energy: full at rank 0. The base maximum is `StartingAmount`, the rank table gives the real maximum.
         if let (Some(e), Some(r0)) = (&data.energy, data.ranks.first()) {
@@ -199,6 +242,108 @@ impl Profile {
     }
     pub fn xp_total(&self) -> i32 {
         self.xp_campaign + self.xp_upgrade
+    }
+
+    /// Reject values that could turn malformed saves or arithmetic bugs into currency/reward exploits.
+    pub fn validate(&self) -> Result<(), String> {
+        if self.version != PROFILE_VERSION {
+            return Err(format!("unsupported profile version {}", self.version));
+        }
+        let wallet = [
+            ("coins", self.coins),
+            ("gems", self.gems),
+            ("lifetime_coins", self.lifetime_coins),
+            ("lifetime_gems", self.lifetime_gems),
+        ];
+        for (name, value) in wallet {
+            if !(0..=WALLET_MAX).contains(&value) {
+                return Err(format!("{name} out of range: {value}"));
+            }
+        }
+        for (name, value) in [
+            ("xp_campaign", self.xp_campaign),
+            ("xp_upgrade", self.xp_upgrade),
+            ("energy.excess", self.energy.excess),
+            ("energy.last", self.energy.last_energy),
+            ("energy.recharges", self.energy.recharges_today),
+            ("extra_ability_uses", self.extra_ability_uses),
+            ("events_won", self.events_won),
+            ("total_races", self.total_races),
+        ] {
+            if value < 0 {
+                return Err(format!("{name} must not be negative"));
+            }
+        }
+        for (id, value) in &self.tokens {
+            if !(0..=WALLET_MAX).contains(value) {
+                return Err(format!("token {id} out of range: {value}"));
+            }
+        }
+        for (rarity, value) in &self.parts_shop_bought {
+            if *value < 0 {
+                return Err(format!(
+                    "parts purchase count {rarity} must not be negative"
+                ));
+            }
+        }
+        for (id, value) in &self.powerups {
+            if *value < 0 {
+                return Err(format!("powerup {id} must not be negative"));
+            }
+        }
+        for (id, kart) in &self.karts {
+            if !(0..=2).contains(&kart.owned)
+                || kart.tier < 0
+                || kart
+                    .levels
+                    .iter()
+                    .chain(kart.tier_levels.iter())
+                    .any(|v| *v < 0)
+            {
+                return Err(format!("kart {id} contains invalid progression"));
+            }
+        }
+        if self
+            .campaign
+            .iter()
+            .any(|c| c.best_score < 0 || !(0..=3).contains(&c.best_stars))
+        {
+            return Err("campaign contains invalid score/stars".into());
+        }
+        for (name, ch) in &self.characters {
+            if ch.xp < 0 || ch.level < 1 {
+                return Err(format!("character {name} contains invalid progression"));
+            }
+        }
+        if !self.settings.music_volume.is_finite()
+            || !self.settings.sfx_volume.is_finite()
+            || !(0.0..=1.0).contains(&self.settings.music_volume)
+            || !(0.0..=1.0).contains(&self.settings.sfx_volume)
+        {
+            return Err("settings volume out of range".into());
+        }
+        for (id, tx) in &self.completed_transactions {
+            if id.is_empty()
+                || id.len() > 256
+                || tx.sku.is_empty()
+                || tx.sku.len() > 128
+                || tx.rewards.iter().any(|r| r.quantity <= 0)
+            {
+                return Err("invalid completed transaction record".into());
+            }
+        }
+        Ok(())
+    }
+
+    /// Version-1 profiles did not have a transaction journal. Migration is intentionally additive.
+    fn migrate(&mut self) -> Result<(), String> {
+        if self.version == 1 {
+            self.version = PROFILE_VERSION;
+        }
+        if self.version != PROFILE_VERSION {
+            return Err(format!("unsupported profile version {}", self.version));
+        }
+        Ok(())
     }
 
     // ----------------------------------------------------------------------------------------------------------
@@ -223,24 +368,66 @@ impl Profile {
         w("xp_campaign", self.xp_campaign.to_string());
         w("xp_upgrade", self.xp_upgrade.to_string());
         let e = &self.energy;
-        w("energy", format!("{},{},{},{},{},{}", e.full_timestamp, e.max_increase, e.excess, e.last_energy, e.recharges_today, e.recharge_cost_reset));
+        w(
+            "energy",
+            format!(
+                "{},{},{},{},{},{}",
+                e.full_timestamp,
+                e.max_increase,
+                e.excess,
+                e.last_energy,
+                e.recharges_today,
+                e.recharge_cost_reset
+            ),
+        );
         for (k, v) in &self.tokens {
             w(&format!("tok.{k}"), v.to_string());
         }
         for (id, k) in &self.karts {
-            let j = |a: &[i32; 5]| a.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(",");
-            w(&format!("kart.{id}"), format!("{},{},{},{},{}", k.owned, k.unlock_popup as i32, k.tier, j(&k.levels), j(&k.tier_levels)));
+            let j = |a: &[i32; 5]| {
+                a.iter()
+                    .map(|x| x.to_string())
+                    .collect::<Vec<_>>()
+                    .join(",")
+            };
+            w(
+                &format!("kart.{id}"),
+                format!(
+                    "{},{},{},{},{}",
+                    k.owned,
+                    k.unlock_popup as i32,
+                    k.tier,
+                    j(&k.levels),
+                    j(&k.tier_levels)
+                ),
+            );
         }
         w("selected_kart", self.selected_kart.clone());
         w("last_kart_used", self.last_kart_used.join(","));
         for (n, c) in &self.characters {
-            w(&format!("char.{n}"), format!("{},{},{}", c.unlocked as i32, c.xp, c.level));
+            w(
+                &format!("char.{n}"),
+                format!("{},{},{}", c.unlocked as i32, c.xp, c.level),
+            );
         }
         w("selected_character", self.selected_character.clone());
         for (i, c) in self.campaign.iter().enumerate() {
-            w(&format!("camp.{i}"), format!("{},{},{},{},{}", c.tag, c.played as i32, c.completed as i32, c.best_score, c.best_stars));
+            w(
+                &format!("camp.{i}"),
+                format!(
+                    "{},{},{},{},{}",
+                    c.tag, c.played as i32, c.completed as i32, c.best_score, c.best_stars
+                ),
+            );
         }
-        w("episodes", self.unlocked_episodes.iter().map(|b| (*b as i32).to_string()).collect::<Vec<_>>().join(","));
+        w(
+            "episodes",
+            self.unlocked_episodes
+                .iter()
+                .map(|b| (*b as i32).to_string())
+                .collect::<Vec<_>>()
+                .join(","),
+        );
         for (k, v) in &self.tracked {
             w(&format!("track.{k}"), v.to_string());
         }
@@ -252,8 +439,17 @@ impl Profile {
             w(&format!("feature.{k}"), (*v as i32).to_string());
         }
         let st = &self.settings;
-        w("settings", format!("{},{},{},{}", st.music_volume, st.sfx_volume, st.notifications as i32, st.motion_controls as i32));
-        w("pending_rank_popup", (self.pending_rank_popup as i32).to_string());
+        w(
+            "settings",
+            format!(
+                "{},{},{},{}",
+                st.music_volume, st.sfx_volume, st.notifications as i32, st.motion_controls as i32
+            ),
+        );
+        w(
+            "pending_rank_popup",
+            (self.pending_rank_popup as i32).to_string(),
+        );
         w("ftue_done", self.ftue_done.join(","));
         for (k, v) in &self.parts_shop_bought {
             w(&format!("partsbought.{k}"), v.to_string());
@@ -264,9 +460,24 @@ impl Profile {
         }
         w("extra_ability_uses", self.extra_ability_uses.to_string());
         w("coin_doubler", (self.coin_doubler as i32).to_string());
-        w("gacha_ftue_given", (self.gacha_ftue_given as i32).to_string());
+        w(
+            "gacha_ftue_given",
+            (self.gacha_ftue_given as i32).to_string(),
+        );
         w("events_won", self.events_won.to_string());
         w("total_races", self.total_races.to_string());
+        for (id, tx) in &self.completed_transactions {
+            let rewards = tx
+                .rewards
+                .iter()
+                .map(|r| format!("{},{},{},{}", hex(&r.kind), hex(&r.sub), r.quantity, r.star))
+                .collect::<Vec<_>>()
+                .join(";");
+            w(
+                &format!("tx.{}", hex(id)),
+                format!("{}|{rewards}", hex(&tx.sku)),
+            );
+        }
         s
     }
 
@@ -274,40 +485,64 @@ impl Profile {
     pub fn from_text(text: &str, base: Profile) -> Result<Profile, String> {
         let mut p = base;
         let mut seen_header = false;
-        let ints = |s: &str| -> Vec<i64> { s.split(',').filter(|x| !x.is_empty()).map(|x| x.trim().parse::<i64>().unwrap_or(0)).collect() };
+        let ints = |s: &str| -> Result<Vec<i64>, String> {
+            s.split(',')
+                .filter(|x| !x.is_empty())
+                .map(|x| {
+                    x.trim()
+                        .parse::<i64>()
+                        .map_err(|_| format!("invalid integer: {x}"))
+                })
+                .collect()
+        };
         for line in text.lines() {
-            let Some((k, v)) = line.split_once('=') else { continue };
+            let Some((k, v)) = line.split_once('=') else {
+                continue;
+            };
             match k {
                 "ABGPROFILE" => {
                     seen_header = true;
-                    p.version = v.parse().unwrap_or(PROFILE_VERSION);
+                    p.version = v.parse().map_err(|_| "invalid profile version")?;
                 }
                 "created" => p.created = v.parse().unwrap_or(p.created),
                 "last_saved" => p.last_saved = v.parse().unwrap_or(p.last_saved),
-                "coins" => p.coins = v.parse().unwrap_or(p.coins),
-                "gems" => p.gems = v.parse().unwrap_or(p.gems),
-                "lifetime_coins" => p.lifetime_coins = v.parse().unwrap_or(p.lifetime_coins),
-                "lifetime_gems" => p.lifetime_gems = v.parse().unwrap_or(p.lifetime_gems),
-                "xp_campaign" => p.xp_campaign = v.parse().unwrap_or(0),
-                "xp_upgrade" => p.xp_upgrade = v.parse().unwrap_or(0),
+                "coins" => p.coins = v.parse().map_err(|_| "invalid coins")?,
+                "gems" => p.gems = v.parse().map_err(|_| "invalid gems")?,
+                "lifetime_coins" => {
+                    p.lifetime_coins = v.parse().map_err(|_| "invalid lifetime_coins")?
+                }
+                "lifetime_gems" => {
+                    p.lifetime_gems = v.parse().map_err(|_| "invalid lifetime_gems")?
+                }
+                "xp_campaign" => p.xp_campaign = v.parse().map_err(|_| "invalid xp_campaign")?,
+                "xp_upgrade" => p.xp_upgrade = v.parse().map_err(|_| "invalid xp_upgrade")?,
                 "energy" => {
-                    let a = ints(v);
-                    if a.len() >= 6 {
-                        p.energy = EnergyState {
-                            full_timestamp: a[0] as u64,
-                            max_increase: a[1] as i32,
-                            excess: a[2] as i32,
-                            last_energy: a[3] as i32,
-                            recharges_today: a[4] as i32,
-                            recharge_cost_reset: a[5] as u64,
-                        };
+                    let a = ints(v)?;
+                    if a.len() < 6 || a[0] < 0 || a[5] < 0 {
+                        return Err("invalid energy state".into());
                     }
+                    p.energy = EnergyState {
+                        full_timestamp: a[0] as u64,
+                        max_increase: a[1] as i32,
+                        excess: a[2] as i32,
+                        last_energy: a[3] as i32,
+                        recharges_today: a[4] as i32,
+                        recharge_cost_reset: a[5] as u64,
+                    };
                 }
                 "selected_kart" => p.selected_kart = v.to_string(),
-                "last_kart_used" => p.last_kart_used = v.split(',').map(|s| s.to_string()).collect(),
+                "last_kart_used" => {
+                    p.last_kart_used = v.split(',').map(|s| s.to_string()).collect()
+                }
                 "selected_character" => p.selected_character = v.to_string(),
-                "episodes" => p.unlocked_episodes = ints(v).iter().map(|x| *x != 0).collect(),
-                "achievements_done" => p.achievements_done = v.split(',').filter(|s| !s.is_empty()).map(|s| s.to_string()).collect(),
+                "episodes" => p.unlocked_episodes = ints(v)?.iter().map(|x| *x != 0).collect(),
+                "achievements_done" => {
+                    p.achievements_done = v
+                        .split(',')
+                        .filter(|s| !s.is_empty())
+                        .map(|s| s.to_string())
+                        .collect()
+                }
                 "settings" => {
                     let f: Vec<&str> = v.split(',').collect();
                     if f.len() >= 4 {
@@ -320,7 +555,13 @@ impl Profile {
                     }
                 }
                 "pending_rank_popup" => p.pending_rank_popup = v == "1",
-                "ftue_done" => p.ftue_done = v.split(',').filter(|s| !s.is_empty()).map(|s| s.to_string()).collect(),
+                "ftue_done" => {
+                    p.ftue_done = v
+                        .split(',')
+                        .filter(|s| !s.is_empty())
+                        .map(|s| s.to_string())
+                        .collect()
+                }
                 "last_ad_spin" => p.last_ad_spin = v.parse().unwrap_or(0),
                 "extra_ability_uses" => p.extra_ability_uses = v.parse().unwrap_or(0),
                 "coin_doubler" => p.coin_doubler = v == "1",
@@ -329,16 +570,29 @@ impl Profile {
                 "total_races" => p.total_races = v.parse().unwrap_or(0),
                 _ => {
                     if let Some(id) = k.strip_prefix("tok.") {
-                        p.tokens.insert(id.to_string(), v.parse().unwrap_or(0));
+                        p.tokens
+                            .insert(id.to_string(), v.parse().map_err(|_| "invalid token count")?);
                     } else if let Some(id) = k.strip_prefix("kart.") {
-                        let a = ints(v);
+                        let a = ints(v)?;
                         if a.len() >= 13 {
                             let ks = KartState {
                                 owned: a[0] as i32,
                                 unlock_popup: a[1] != 0,
                                 tier: a[2] as i32,
-                                levels: [a[3] as i32, a[4] as i32, a[5] as i32, a[6] as i32, a[7] as i32],
-                                tier_levels: [a[8] as i32, a[9] as i32, a[10] as i32, a[11] as i32, a[12] as i32],
+                                levels: [
+                                    a[3] as i32,
+                                    a[4] as i32,
+                                    a[5] as i32,
+                                    a[6] as i32,
+                                    a[7] as i32,
+                                ],
+                                tier_levels: [
+                                    a[8] as i32,
+                                    a[9] as i32,
+                                    a[10] as i32,
+                                    a[11] as i32,
+                                    a[12] as i32,
+                                ],
                             };
                             if let Some(slot) = p.kart_state_mut(id) {
                                 *slot = ks;
@@ -347,9 +601,16 @@ impl Profile {
                             }
                         }
                     } else if let Some(n) = k.strip_prefix("char.") {
-                        let a = ints(v);
+                        let a = ints(v)?;
                         if a.len() >= 3 {
-                            p.characters.insert(n.to_string(), CharState { unlocked: a[0] != 0, xp: a[1] as i32, level: a[2] as i32 });
+                            p.characters.insert(
+                                n.to_string(),
+                                CharState {
+                                    unlocked: a[0] != 0,
+                                    xp: a[1] as i32,
+                                    level: a[2] as i32,
+                                },
+                            );
                         }
                     } else if let Some(i) = k.strip_prefix("camp.") {
                         let f: Vec<&str> = v.split(',').collect();
@@ -370,13 +631,47 @@ impl Profile {
                     } else if let Some(n) = k.strip_prefix("track.") {
                         p.tracked.insert(n.to_string(), v.parse().unwrap_or(0.0));
                     } else if let Some(n) = k.strip_prefix("powerup.") {
-                        p.powerups.insert(n.to_string(), v.parse().unwrap_or(0));
+                        p.powerups
+                            .insert(n.to_string(), v.parse().map_err(|_| "invalid powerup count")?);
                     } else if let Some(n) = k.strip_prefix("feature.") {
                         p.features.insert(n.to_string(), v == "1");
                     } else if let Some(n) = k.strip_prefix("partsbought.") {
-                        p.parts_shop_bought.insert(n.to_string(), v.parse().unwrap_or(0));
+                        p.parts_shop_bought.insert(
+                            n.to_string(),
+                            v.parse().map_err(|_| "invalid parts bought count")?,
+                        );
                     } else if let Some(n) = k.strip_prefix("dailyclaim.") {
-                        p.daily_race_claimed.insert(n.to_string(), v.parse().unwrap_or(0));
+                        p.daily_race_claimed.insert(
+                            n.to_string(),
+                            v.parse().map_err(|_| "invalid daily claim count")?,
+                        );
+                    } else if let Some(encoded_id) = k.strip_prefix("tx.") {
+                        let id = unhex(encoded_id)?;
+                        let (encoded_sku, encoded_rewards) = v
+                            .split_once('|')
+                            .ok_or_else(|| "invalid transaction record".to_string())?;
+                        let sku = unhex(encoded_sku)?;
+                        let mut rewards = Vec::new();
+                        if !encoded_rewards.is_empty() {
+                            for encoded in encoded_rewards.split(';') {
+                                let f: Vec<&str> = encoded.split(',').collect();
+                                if f.len() != 4 {
+                                    return Err("invalid transaction reward".into());
+                                }
+                                rewards.push(Reward {
+                                    kind: unhex(f[0])?,
+                                    sub: unhex(f[1])?,
+                                    quantity: f[2]
+                                        .parse()
+                                        .map_err(|_| "invalid transaction reward quantity")?,
+                                    star: f[3]
+                                        .parse()
+                                        .map_err(|_| "invalid transaction reward star")?,
+                                });
+                            }
+                        }
+                        p.completed_transactions
+                            .insert(id, TransactionRecord { sku, rewards });
                     }
                 }
             }
@@ -384,6 +679,27 @@ impl Profile {
         if !seen_header {
             return Err("not an ABG profile (missing ABGPROFILE header)".into());
         }
+        p.migrate()?;
+        p.validate()?;
         Ok(p)
     }
+}
+
+fn hex(value: &str) -> String {
+    value
+        .as_bytes()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+fn unhex(value: &str) -> Result<String, String> {
+    if value.len() % 2 != 0 {
+        return Err("invalid hex string".into());
+    }
+    let mut bytes = Vec::with_capacity(value.len() / 2);
+    for i in (0..value.len()).step_by(2) {
+        bytes.push(u8::from_str_radix(&value[i..i + 2], 16).map_err(|_| "invalid hex string")?);
+    }
+    String::from_utf8(bytes).map_err(|_| "invalid utf-8 string".into())
 }

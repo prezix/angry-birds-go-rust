@@ -1,13 +1,13 @@
 //! Scene state machine: launch sequence -> event select -> track select -> race.
-use crate::trackworld::TrackWorld;
-use crate::flow::{FlowEvent, UiFlow};
 use crate::drive::{Drive, DriveAssets};
 use crate::eventrun::{EventRun, Stage};
+use crate::flow::{FlowEvent, UiFlow};
 use crate::gfx::Draw;
 use crate::launch::{self, LaunchScreen, LANDING_START};
 use crate::menu::{self, Event, EventSelect, TrackAction, TrackSelect};
 use crate::race::{self, Keys, Phase, Race, RaceAssets};
 use crate::render3d::{Scene3d, World};
+use crate::trackworld::TrackWorld;
 use crate::ui::{ease, solid, Textures, STAGE_H, STAGE_W};
 use std::path::PathBuf;
 
@@ -101,6 +101,11 @@ pub struct Game {
 const NOTICE_SECONDS: f32 = 3.5;
 
 impl Game {
+    /// The settings screen's sound switch (on until the player turns it off).
+    pub fn sound_on(&self) -> bool {
+        self.flow.as_ref().map(|f| f.sound_on).unwrap_or(true)
+    }
+
     /// `skip` fast-forwards the launch timeline (e.g. `LANDING_START` jumps straight to the landing screen).
     pub fn new(tx: Textures, assets_dir: PathBuf, skip: f32, dev_race: bool) -> Game {
         Game {
@@ -146,6 +151,29 @@ impl Game {
                 Err(e) => eprintln!("kart preview unavailable: {e}"),
             }
         }
+        self.sync_showroom(scene3d);
+    }
+
+    /// Synchronises the 3D garage showroom kart model with whichever kart is selected in `UiFlow`.
+    pub fn sync_showroom(&mut self, scene3d: &mut Scene3d) {
+        let Some(visual) = self.flow.as_ref().and_then(|f| {
+            let m = f.meta.as_ref()?;
+            let id = if f.garage_kart.is_empty() {
+                m.profile.selected_kart.as_str()
+            } else {
+                f.garage_kart.as_str()
+            };
+            Some(m.kart_view(id)?.visual_model)
+        }) else {
+            return;
+        };
+        if let Some(assets) = self.drive_assets.as_mut() {
+            for folder in crate::eventrun::kart_folder_candidates(&visual) {
+                if assets.select_folder(scene3d, &self.assets_dir, &folder) {
+                    break;
+                }
+            }
+        }
     }
 
     /// Index of the first 2D draw that belongs over the 3D world (everything before it is the screen's backdrop).
@@ -162,10 +190,28 @@ impl Game {
 
     /// Called once per frame with the clock: the launch sequence hands over to the real landing screen.
     pub fn tick(&mut self, now: f32) {
+        if let Some(f) = self.flow.as_mut() {
+            f.set_time(now);
+        }
         if self.scene == Scene::Launch && self.launch_time(now) >= LANDING_START {
             if let Some(f) = self.flow.as_mut() {
                 f.open_landing();
                 self.scene = Scene::Ui;
+            }
+        }
+        // the screens' transition sounds (PopupTransitions: ABY_ui_slide_in / ABY_ui_slide_out)
+        if let Some(f) = self.flow.as_mut() {
+            for s in f.take_sounds() {
+                self.sounds.push(leak(&s));
+            }
+        }
+    }
+
+    /// Toggle a pre-race power-up while on the slingshot/grid (`1`/`2`/`3` hotkeys).
+    pub fn toggle_powerup(&mut self, p: crate::powerups::EPowerup) {
+        if self.scene == Scene::Event {
+            if let Some(run) = self.event.as_mut() {
+                run.toggle_powerup(p);
             }
         }
     }
@@ -182,8 +228,17 @@ impl Game {
             (Scene::Race, Some(r)) => format!("Angry Birds Go! - {}", r.track.def.name),
             (Scene::Race, None) => "Angry Birds Go!".to_string(),
             (Scene::Drive, _) => "Angry Birds Go! - Baseplate".to_string(),
-            (Scene::Event, _) => format!("Angry Birds Go! - {}", self.event.as_ref().map(|e| e.event_name.as_str()).unwrap_or("Event")),
-            (Scene::Ui, _) => format!("Angry Birds Go! - {}", self.flow.as_ref().map(|f| f.screen()).unwrap_or("")),
+            (Scene::Event, _) => format!(
+                "Angry Birds Go! - {}",
+                self.event
+                    .as_ref()
+                    .map(|e| e.event_name.as_str())
+                    .unwrap_or("Event")
+            ),
+            (Scene::Ui, _) => format!(
+                "Angry Birds Go! - {}",
+                self.flow.as_ref().map(|f| f.screen()).unwrap_or("")
+            ),
         }
     }
 
@@ -203,7 +258,8 @@ impl Game {
             Scene::Launch => None,
             Scene::Events | Scene::Tracks => Some(MUSIC_MENU),
             Scene::Race => self.race.as_ref().and_then(|r| r.music()),
-            Scene::Drive | Scene::Event => None,
+            Scene::Event => self.event.as_ref().map(|e| e.music_track()),
+            Scene::Drive => None,
             Scene::Ui => Some(MUSIC_MENU),
         }
     }
@@ -213,7 +269,11 @@ impl Game {
         match (self.scene, &self.race) {
             (Scene::Race, Some(r)) if r.phase != Phase::Results => Some(r.engine_sound()),
             (Scene::Drive, _) => self.drive.as_ref().map(|d| d.engine_sound()),
-            (Scene::Event, _) => self.event.as_ref().filter(|e| e.stage != Stage::Results).map(|e| e.player.engine_sound()),
+            (Scene::Event, _) => self
+                .event
+                .as_ref()
+                .filter(|e| e.stage != Stage::Results)
+                .map(|e| e.player.engine_sound()),
             _ => None,
         }
     }
@@ -248,7 +308,12 @@ impl Game {
     }
 
     /// Loads (once) the kart, prop and track meshes and sets up a fresh race on track `index`.
-    pub fn start_race(&mut self, scene3d: &mut Scene3d, index: usize, now: f32) -> Result<(), String> {
+    pub fn start_race(
+        &mut self,
+        scene3d: &mut Scene3d,
+        index: usize,
+        now: f32,
+    ) -> Result<(), String> {
         if self.race_assets.is_none() {
             self.race_assets = Some(RaceAssets::load(scene3d, &self.assets_dir)?);
         }
@@ -268,7 +333,10 @@ impl Game {
             self.drive_assets = Some(DriveAssets::load(scene3d, &self.assets_dir)?);
         }
         self.track = None;
-        self.drive = self.drive_assets.as_ref().map(|a| Drive::new(a, None, None));
+        self.drive = self
+            .drive_assets
+            .as_ref()
+            .map(|a| Drive::new(a, None, None));
         self.keys = Keys::default();
         self.scene = Scene::Drive;
         self.scene_start = now;
@@ -298,9 +366,18 @@ impl Game {
                 if drive.phase == crate::drive::Phase::Driving {
                     if let Some(t) = self.track.as_ref().filter(|t| t.race_line.len() > 3) {
                         let autopilot = self.autopilot;
-                        let follower = self.follower.get_or_insert_with(|| crate::trackworld::LineFollower::new(&t.race_line));
+                        let follower = self.follower.get_or_insert_with(|| {
+                            crate::trackworld::LineFollower::new(&t.race_line)
+                        });
                         follower.verbose = autopilot;
-                        let (steer, brake, dir) = follower.update(&t.race_line, &t.ground, dt, drive.pos(), drive.forward_flat(), drive.speed());
+                        let (steer, brake, dir) = follower.update(
+                            &t.race_line,
+                            &t.ground,
+                            dt,
+                            drive.pos(),
+                            drive.forward_flat(),
+                            drive.speed(),
+                        );
                         drive.auto_steer = autopilot.then_some(steer);
                         drive.auto_brake = autopilot.then_some(brake);
                         drive.track_dir = Some(dir);
@@ -320,7 +397,9 @@ impl Game {
         if self.scene != Scene::Race {
             return;
         }
-        let Some(race) = self.race.as_mut() else { return };
+        let Some(race) = self.race.as_mut() else {
+            return;
+        };
         race.update(dt, &self.keys);
         for event in race.events.drain(..) {
             match event {
@@ -352,8 +431,15 @@ impl Game {
             GameKey::Right => self.keys.right = pressed,
             GameKey::Handbrake => self.keys.handbrake = pressed,
             GameKey::Reset if pressed && self.scene == Scene::Drive => {
-                if let (Some(drive), Some(assets)) = (self.drive.as_mut(), self.drive_assets.as_ref()) {
-                    drive.reset(assets, self.track.as_ref().map(|t| &t.ground as &dyn crate::carsim::Ground));
+                if let (Some(drive), Some(assets)) =
+                    (self.drive.as_mut(), self.drive_assets.as_ref())
+                {
+                    drive.reset(
+                        assets,
+                        self.track
+                            .as_ref()
+                            .map(|t| &t.ground as &dyn crate::carsim::Ground),
+                    );
                 }
             }
             GameKey::Ability if pressed && self.scene == Scene::Event => {
@@ -363,7 +449,7 @@ impl Game {
             }
             GameKey::Reset if pressed && self.scene == Scene::Event => {
                 if let (Some(run), Some(track)) = (self.event.as_mut(), self.track.as_ref()) {
-                    if run.stage == Stage::Results {
+                    if run.stage == Stage::Results || run.paused {
                         if let Some(index) = run.campaign_index {
                             if let Err(e) = self.start_event(scene3d, index, now) {
                                 eprintln!("restart failed: {e}");
@@ -375,7 +461,11 @@ impl Game {
                 }
             }
             GameKey::Enter if pressed && self.scene == Scene::Event => {
-                if self.event.as_ref().is_some_and(|e| e.stage == Stage::Results) {
+                if self
+                    .event
+                    .as_ref()
+                    .is_some_and(|e| e.stage == Stage::Results)
+                {
                     self.sounds.push(SOUND_FORWARD);
                     self.leave_event();
                 }
@@ -394,7 +484,11 @@ impl Game {
                 }
             }
             GameKey::Enter if pressed && self.scene == Scene::Race => {
-                if self.race.as_ref().is_some_and(|r| r.phase == Phase::Results) {
+                if self
+                    .race
+                    .as_ref()
+                    .is_some_and(|r| r.phase == Phase::Results)
+                {
                     self.sounds.push(SOUND_FORWARD);
                     self.leave_race(now);
                 }
@@ -411,22 +505,99 @@ impl Game {
         self.events.reset_input();
     }
 
+    /// Pose driver birds: the player's kart is `DriveAssets::full`, AI karts carry their own model.
+    /// Also uploads any mesh particles that appeared since the last frame (`ModelName`).
+    pub fn pose_pilots(&mut self, scene: &mut Scene3d, queue: &wgpu::Queue, now: f32) {
+        let (steer, sling, gesture) = if let Some(ev) = self.event.as_ref() {
+            (
+                ev.player.car.steer_angle(),
+                ev.player.phase == crate::drive::Phase::Slingshot,
+                ev.pilot_gesture(0),
+            )
+        } else if let Some(d) = self.drive.as_ref() {
+            (
+                d.car.steer_angle(),
+                d.phase == crate::drive::Phase::Slingshot,
+                crate::pilotanim::PilotGesture::Drive,
+            )
+        } else if self.flow.as_ref().is_some_and(|f| {
+            matches!(f.screen(), "uikartgaragescreen" | "uikartselectscreen")
+        }) {
+            (0.0, false, crate::pilotanim::PilotGesture::Garage)
+        } else {
+            (0.0, false, crate::pilotanim::PilotGesture::Drive)
+        };
+        if let Some(k) = self.drive_assets.as_mut().and_then(|a| a.full.as_mut()) {
+            k.pose_pilot_gesture(scene, queue, now, steer, sling, gesture);
+        }
+        let pending = self
+            .event
+            .as_ref()
+            .map(|e| e.pending_fx_meshes())
+            .unwrap_or_default();
+        if !pending.is_empty() {
+            let loaded = if let Some(assets) = self.drive_assets.as_mut() {
+                pending
+                    .into_iter()
+                    .map(|path| {
+                        let model = assets.load_xmodel(scene, &self.assets_dir, &format!("pak/{path}"));
+                        (path, model)
+                    })
+                    .collect::<Vec<_>>()
+            } else {
+                Vec::new()
+            };
+            if let Some(ev) = self.event.as_mut() {
+                for (path, model) in loaded {
+                    ev.store_fx_mesh(path, model);
+                }
+            }
+        }
+        if let Some(ev) = self.event.as_mut() {
+            ev.pose_ai_pilots(scene, queue, now);
+        }
+    }
+
     pub fn draws(&self, now: f32) -> Vec<Draw> {
         let mut out = match self.scene {
             Scene::Launch => self.launch.draws(self.launch_time(now), &self.tx),
             Scene::Events => self.events.draws(now - self.scene_start, &self.tx),
             Scene::Tracks => self.tracks.draws(now - self.scene_start, &self.tx),
-            Scene::Race => self.race.as_ref().map(|r| r.hud(&self.tx)).unwrap_or_default(),
-            Scene::Drive => self.drive.as_ref().map(|d| d.hud(&self.tx)).unwrap_or_default(),
-            Scene::Event => self.event.as_ref().map(|e| e.hud(&self.tx)).unwrap_or_default(),
+            Scene::Race => self
+                .race
+                .as_ref()
+                .map(|r| r.hud(&self.tx))
+                .unwrap_or_default(),
+            Scene::Drive => self
+                .drive
+                .as_ref()
+                .map(|d| d.hud(&self.tx))
+                .unwrap_or_default(),
+            Scene::Event => self
+                .event
+                .as_ref()
+                .map(|e| e.hud(&self.tx))
+                .unwrap_or_default(),
             Scene::Ui => self.flow.as_ref().map(|f| f.draws()).unwrap_or_default(),
         };
         if let Some((text, since)) = &self.notice {
             let age = now - since;
             if (0.0..NOTICE_SECONDS).contains(&age) {
                 let alpha = ease(age / 0.2) * ease((NOTICE_SECONDS - age) / 0.4);
-                out.push(solid(self.tx.white, [0.0, STAGE_H - 170.0, STAGE_W, 110.0], [0.0, 0.0, 0.0], 0.7 * alpha));
-                self.tx.body_font.draw_centered(text, STAGE_W / 2.0, STAGE_H - 115.0, 1.3, [1.0, 1.0, 1.0, alpha], &mut out);
+                out.push(solid(
+                    self.tx.white,
+                    [0.0, STAGE_H - 170.0, STAGE_W, 110.0],
+                    [0.0, 0.0, 0.0],
+                    0.7 * alpha,
+                ));
+                self.tx.body_font.draw_centered(
+                    text,
+                    STAGE_W / 2.0,
+                    STAGE_H - 115.0,
+                    1.3,
+                    [1.0, 1.0, 1.0, alpha],
+                    &mut out,
+                );
             }
         }
         out
@@ -435,15 +606,31 @@ impl Game {
     /// The 3D world to draw under the 2D layer, if the current scene has one.
     pub fn world(&self, aspect: f32) -> Option<World> {
         match self.scene {
-            Scene::Race => Some(self.race.as_ref()?.world(self.race_assets.as_ref()?, aspect)),
-            Scene::Drive => Some(self.drive.as_ref()?.world(self.drive_assets.as_ref()?, self.track.as_ref(), aspect)),
-            Scene::Event => Some(self.event.as_ref()?.world(self.drive_assets.as_ref()?, self.track.as_ref()?, aspect)),
+            Scene::Race => Some(
+                self.race
+                    .as_ref()?
+                    .world(self.race_assets.as_ref()?, aspect),
+            ),
+            Scene::Drive => Some(self.drive.as_ref()?.world(
+                self.drive_assets.as_ref()?,
+                self.track.as_ref(),
+                aspect,
+            )),
+            Scene::Event => Some(self.event.as_ref()?.world(
+                self.drive_assets.as_ref()?,
+                self.track.as_ref()?,
+                aspect,
+            )),
             Scene::Ui => {
                 let flow = self.flow.as_ref()?;
                 if flow.split() == usize::MAX {
                     return None;
                 }
-                Some(crate::drive::kart_showroom(self.drive_assets.as_ref()?, self.showroom_time, aspect))
+                Some(crate::drive::kart_showroom(
+                    self.drive_assets.as_ref()?,
+                    self.showroom_time,
+                    aspect,
+                ))
             }
             _ => None,
         }
@@ -465,9 +652,12 @@ impl Game {
                 false
             }
             Scene::Event => {
-                if let Some(d) = self.event.as_mut().map(|e| &mut e.player) {
-                    if d.touch.is_some() {
-                        d.touch = Some((x, y));
+                if let Some(e) = self.event.as_mut() {
+                    if e.ui_hit(x, y).is_some() {
+                        return true;
+                    }
+                    if !e.paused && e.player.touch.is_some() {
+                        e.player.touch = Some((x, y));
                     }
                 }
                 false
@@ -540,7 +730,9 @@ impl Game {
                 None => Outcome::None,
             },
             Scene::Ui => {
-                let Some(f) = self.flow.as_mut() else { return Outcome::None };
+                let Some(f) = self.flow.as_mut() else {
+                    return Outcome::None;
+                };
                 let (sound, event) = f.release(x, y);
                 if let Some(s) = sound {
                     self.sounds.push(leak(&s));
@@ -563,6 +755,32 @@ impl Game {
             Scene::Event => {
                 if let Some(e) = self.event.as_mut() {
                     e.player.touch = None;
+                    if let Some(hit) = e.ui_hit(x, y) {
+                        match hit {
+                            "retry" | "restart" => {
+                                self.sounds.push(SOUND_FORWARD);
+                                if let Some(idx) = e.campaign_index {
+                                    return Outcome::StartEvent(idx);
+                                }
+                            }
+                            "continue" | "exit" => {
+                                self.sounds.push(SOUND_FORWARD);
+                                self.leave_event();
+                            }
+                            "pause" => {
+                                self.sounds.push(SOUND_FORWARD);
+                                e.paused = true;
+                            }
+                            "resume" => {
+                                self.sounds.push(SOUND_FORWARD);
+                                e.paused = false;
+                            }
+                            "ability" => {
+                                e.trigger_ability();
+                            }
+                            _ => {}
+                        }
+                    }
                 }
                 Outcome::None
             }
@@ -593,8 +811,17 @@ impl Game {
                 back
             }
             Scene::Event => {
-                self.sounds.push(SOUND_BACK);
-                self.leave_event();
+                if let Some(e) = self.event.as_mut() {
+                    if e.stage == Stage::Results {
+                        self.sounds.push(SOUND_BACK);
+                        self.leave_event();
+                    } else {
+                        self.sounds.push(SOUND_BACK);
+                        e.paused = !e.paused;
+                    }
+                } else {
+                    self.leave_event();
+                }
                 true
             }
             Scene::Race => {
@@ -668,22 +895,49 @@ impl Game {
 impl Game {
     /// Starts campaign event `index` (the campaign list position) on its real track: loads the track, builds the race
     /// (`EventRun`: rules, grid, AI karts, items, mode) and pays the energy cost.
-    pub fn start_event(&mut self, scene3d: &mut Scene3d, index: usize, now: f32) -> Result<(), String> {
-        eprintln!("[start_event] index {index} scene {:?} skip_gate {}", self.scene, self.skip_gate);
+    pub fn start_event(
+        &mut self,
+        scene3d: &mut Scene3d,
+        index: usize,
+        now: f32,
+    ) -> Result<(), String> {
+        eprintln!(
+            "[start_event] index {index} scene {:?} skip_gate {}",
+            self.scene, self.skip_gate
+        );
         if self.drive_assets.is_none() {
             self.drive_assets = Some(DriveAssets::load(scene3d, &self.assets_dir)?);
         }
-        let root = self.assets_dir.parent().ok_or("no parent folder")?.join("assets292");
+        let root = self
+            .assets_dir
+            .parent()
+            .ok_or("no parent folder")?
+            .join("assets292");
         let now_s = crate::meta::now_secs();
         // one profile for everything: the flow's, or (headless captures) a private one that is never saved
         let flow_has_meta = self.flow.as_ref().is_some_and(|f| f.meta.is_some());
         if !flow_has_meta && self.local_meta.is_none() {
             self.local_meta = crate::meta::Meta::open(&root, None, now_s).ok();
         }
-        let meta: Option<&mut crate::meta::Meta> = if flow_has_meta { self.flow.as_mut().and_then(|f| f.meta.as_mut()) } else { self.local_meta.as_mut() };
+        let meta: Option<&mut crate::meta::Meta> = if flow_has_meta {
+            self.flow.as_mut().and_then(|f| f.meta.as_mut())
+        } else {
+            self.local_meta.as_mut()
+        };
         // which file: campaign[index].eventIndex -> <Event index> row; the old (episode = index / 11) guess only without a profile
-        let file = match meta.as_deref().and_then(|m| crate::eventrun::eventdef_file_for_campaign(m, &root, index)) {
-            _ if self.event_file_override.is_some() => root.join("xml_gameplay").join(self.event_file_override.as_deref().unwrap_or("")),
+        let file = match meta
+            .as_deref()
+            .and_then(|m| crate::eventrun::eventdef_file_for_campaign(m, &root, index))
+        {
+            _ if self.event_file_override.is_some() => {
+                let rel = self.event_file_override.as_deref().unwrap_or("");
+                let a = root.join("xml_gameplay").join(rel);
+                if a.is_file() {
+                    a
+                } else {
+                    root.join("xml/gameplay").join(rel)
+                }
+            }
             Some(f) => f,
             None => {
                 let (episode, event) = (index / 11, index % 11);
@@ -691,7 +945,11 @@ impl Game {
             }
         };
         let xml = std::fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()))?;
-        let stem = file.file_stem().and_then(|s| s.to_str()).unwrap_or("").to_string();
+        let stem = file
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("")
+            .to_string();
         // pre-check (the energy is only spent once the event is built, so a failed load costs nothing)
         if !self.capture_mode && !self.skip_gate {
             if let Some(m) = meta.as_deref() {
@@ -708,23 +966,66 @@ impl Game {
                 }
             }
         }
-        let (theme, run) = crate::eventrun::track_of_eventdef(&xml)?;
-        let key = format!("{theme}/{run}");
+        let (theme, mut run_id) = crate::eventrun::track_of_eventdef(&xml)?;
+        // Legacy eventdefs (e.g. eventdef_intro.xml -> run001, jenga_2/3 -> run004/005) can reference
+        // track runs not shipped in 2.9.2; fall back cleanly to a shipped run in the same theme.
+        if !root
+            .join("tracks")
+            .join(&theme)
+            .join(&run_id)
+            .join("track.stm")
+            .is_file()
+        {
+            let fallback = if xml.contains("JENGA") && root.join("tracks").join(&theme).join("run002/track.stm").is_file() {
+                "run002"
+            } else if root.join("tracks").join(&theme).join("run000/track.stm").is_file() {
+                "run000"
+            } else {
+                "run001"
+            };
+            eprintln!(
+                "[start_event] track {theme}/{run_id} not shipped in assets292; using {theme}/{fallback}"
+            );
+            run_id = fallback.to_string();
+        }
+        let key = format!("{theme}/{run_id}");
         if self.track_cache_key != key || self.track.is_none() {
-            self.track = Some(TrackWorld::load(scene3d, &root, &theme, &run, 2)?);
+            self.track = Some(TrackWorld::load(scene3d, &root, &theme, &run_id, 2)?);
             self.track_cache_key = key;
         }
-        let meta: Option<&crate::meta::Meta> = if flow_has_meta { self.flow.as_ref().and_then(|f| f.meta.as_ref()) } else { self.local_meta.as_ref() };
+        let meta: Option<&crate::meta::Meta> = if flow_has_meta {
+            self.flow.as_ref().and_then(|f| f.meta.as_ref())
+        } else {
+            self.local_meta.as_ref()
+        };
         let track = self.track.as_ref().unwrap();
         let assets = self.drive_assets.as_mut().unwrap();
-        let mut run = EventRun::new(scene3d, assets, &self.assets_dir, track, &xml, &stem, if self.event_file_override.is_some() { None } else { Some(index) }, meta, self.autopilot)?;
+        let mut run = EventRun::new(
+            scene3d,
+            assets,
+            &self.assets_dir,
+            track,
+            &xml,
+            &stem,
+            if self.event_file_override.is_some() {
+                None
+            } else {
+                Some(index)
+            },
+            meta,
+            self.autopilot,
+        )?;
         for p in self.test_powerups.clone() {
             run.choose_powerup(p);
         }
         run.test_ability_at = self.test_ability_at;
         // energy (CPlayerInfo::PlayedCampaignStage + SpentEnergyOnRace); captures and test event files neither spend nor save
         if !self.capture_mode && self.event_file_override.is_none() {
-            let m = if flow_has_meta { self.flow.as_mut().and_then(|f| f.meta.as_mut()) } else { self.local_meta.as_mut() };
+            let m = if flow_has_meta {
+                self.flow.as_mut().and_then(|f| f.meta.as_mut())
+            } else {
+                self.local_meta.as_mut()
+            };
             if let Some(m) = m {
                 let skip = self.skip_gate;
                 if let Err(e) = m.start_campaign_event(index, now_s) {
@@ -771,24 +1072,35 @@ impl Game {
         while t < seconds {
             self.update(1.0 / 60.0);
             t += 1.0 / 60.0;
-            if self.event.as_ref().is_some_and(|e| e.stage == Stage::Results && e.summary.is_some()) && self.stop_at_results {
+            if self
+                .event
+                .as_ref()
+                .is_some_and(|e| e.stage == Stage::Results && e.summary.is_some())
+                && self.stop_at_results
+            {
                 break;
             }
         }
     }
 
     fn update_event(&mut self, dt: f32) {
-        let (Some(run), Some(track)) = (self.event.as_mut(), self.track.as_ref()) else { return };
+        let (Some(run), Some(track)) = (self.event.as_mut(), self.track.as_ref()) else {
+            return;
+        };
         run.update(dt, &self.keys, track);
         if run.stage == Stage::Results && run.summary.is_none() {
             let now_s = crate::meta::now_secs();
             let flow_has_meta = self.flow.as_ref().is_some_and(|f| f.meta.is_some());
-            let meta: Option<&mut crate::meta::Meta> = if flow_has_meta { self.flow.as_mut().and_then(|f| f.meta.as_mut()) } else { self.local_meta.as_mut() };
+            let meta: Option<&mut crate::meta::Meta> = if flow_has_meta {
+                self.flow.as_mut().and_then(|f| f.meta.as_mut())
+            } else {
+                self.local_meta.as_mut()
+            };
             run.apply_results(meta, now_s, !self.capture_mode);
             self.sounds.push(SOUND_FORWARD);
         }
         for s in run.sounds.drain(..) {
-            self.sounds.push(s);
+            self.sounds.push(leak(&s));
         }
     }
 }
@@ -797,7 +1109,11 @@ impl Game {
     /// One line about the profile in use (the flow's or the capture's private one), for the self tests.
     pub fn profile_summary(&self, index: usize) -> String {
         let flow_has_meta = self.flow.as_ref().is_some_and(|f| f.meta.is_some());
-        let meta = if flow_has_meta { self.flow.as_ref().and_then(|f| f.meta.as_ref()) } else { self.local_meta.as_ref() };
+        let meta = if flow_has_meta {
+            self.flow.as_ref().and_then(|f| f.meta.as_ref())
+        } else {
+            self.local_meta.as_ref()
+        };
         match meta {
             Some(m) => {
                 let now = crate::meta::now_secs();

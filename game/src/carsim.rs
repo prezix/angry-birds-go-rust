@@ -18,7 +18,12 @@
 //!
 //! # UNRESOLVED (see the markers in the code)
 //! See the report; every spot that could not be determined from the decompile/data carries `// UNRESOLVED:`.
-#![allow(non_snake_case, dead_code, clippy::too_many_arguments, clippy::needless_range_loop)]
+#![allow(
+    non_snake_case,
+    dead_code,
+    clippy::too_many_arguments,
+    clippy::needless_range_loop
+)]
 
 use glam::{Quat, Vec3};
 
@@ -76,7 +81,11 @@ pub trait Ground {
                 }
                 let p = origin + vec * hi;
                 let (h, n) = self.height_normal(p);
-                return Some(RayHit { point: Vec3::new(p.x, h, p.z), normal: n, material: self.material(p) });
+                return Some(RayHit {
+                    point: Vec3::new(p.x, h, p.z),
+                    normal: n,
+                    material: self.material(p),
+                });
             }
             prev = t;
         }
@@ -105,7 +114,10 @@ pub struct FlatGround {
 impl Default for FlatGround {
     /// Interface/helper: plane at y = 0, default material 1 (no original function).
     fn default() -> Self {
-        FlatGround { height: 0.0, material: 1 }
+        FlatGround {
+            height: 0.0,
+            material: 1,
+        }
     }
 }
 impl Ground for FlatGround {
@@ -132,7 +144,11 @@ impl Ground for FlatGround {
         }
         let t = s0 / (s0 - s1);
         let p = origin + vec * t;
-        Some(RayHit { point: Vec3::new(p.x, self.height, p.z), normal: Vec3::Y, material: self.material })
+        Some(RayHit {
+            point: Vec3::new(p.x, self.height, p.z),
+            normal: Vec3::Y,
+            material: self.material,
+        })
     }
     /// Interface: the plane stops the camera segment from either side.
     fn cam_ray(&self, origin: Vec3, vec: Vec3) -> Option<(Vec3, Vec3)> {
@@ -151,7 +167,10 @@ impl Ground for FlatGround {
         if d.abs() >= radius {
             return None;
         }
-        Some((Vec3::new(centre.x, self.height, centre.z), if d >= 0.0 { Vec3::Y } else { -Vec3::Y }))
+        Some((
+            Vec3::new(centre.x, self.height, centre.z),
+            if d >= 0.0 { Vec3::Y } else { -Vec3::Y },
+        ))
     }
 }
 
@@ -162,15 +181,15 @@ impl Ground for FlatGround {
 /// One `TXGSPhysMaterial` row as read by `PhysMaterial_Get*`: offsets 0x00..0x24 of the struct the table points to.
 #[derive(Clone, Copy, Debug)]
 pub struct PhysMaterial {
-    pub bump_freq: f32,          // +0x00 (PhysMaterial_GetBumpOffset)
-    pub bump_amp: f32,           // +0x04
-    pub peak_grip_scale: f32,    // +0x08 PhysMaterial_GetPeakGripScale @ 00145de0
+    pub bump_freq: f32,            // +0x00 (PhysMaterial_GetBumpOffset)
+    pub bump_amp: f32,             // +0x04
+    pub peak_grip_scale: f32,      // +0x08 PhysMaterial_GetPeakGripScale @ 00145de0
     pub peak_grip_slip_angle: f32, // +0x0c PhysMaterial_GetPeakGripSlipAngle @ 00145e00 (degrees; wheel code multiplies by 0.0175)
     pub peak_grip_slip_ratio: f32, // +0x10 PhysMaterial_GetPeakGripSlipRatio @ 00145e20
     pub rolling_resistance: f32, // +0x14 PhysMaterial_GetRollingResistance @ 00145e40 (not read by CWheel::Integrate)
     pub softness: f32,           // +0x18 PhysMaterial_GetSoftness @ 00145e80
     pub damping: f32,            // +0x1c PhysMaterial_GetDamping @ 00145e60
-    pub wear_rate: [f32; 2],     // +0x20 / +0x24 PhysMaterial_GetWearRate @ 00145ea0 (arg 0 = road tyre, 1 = off-road tyre)
+    pub wear_rate: [f32; 2], // +0x20 / +0x24 PhysMaterial_GetWearRate @ 00145ea0 (arg 0 = road tyre, 1 = off-road tyre)
 }
 
 /// Interface/helper: const constructor for the PHYS_MATERIALS rows (no original function).
@@ -235,7 +254,11 @@ pub static PHYS_MATERIALS: [PhysMaterial; 38] = [
 
 /// Material rows are 1-based (`(param_1 + -1) * 0x24`). Ids outside the table fall back to id 1.
 pub fn phys_material(id: i32) -> &'static PhysMaterial {
-    let i = if (1..=38).contains(&id) { (id - 1) as usize } else { 0 };
+    let i = if (1..=38).contains(&id) {
+        (id - 1) as usize
+    } else {
+        0
+    };
     &PHYS_MATERIALS[i]
 }
 
@@ -275,8 +298,10 @@ pub fn powf_fast(x: f32, e: f32) -> f32 {
 
 /// Both 20-entry slip-force curves (`DAT_001b916c + 0x1b8f94`, `DAT_001b9170 + 0x1b9008`, identical, read from the binary):
 /// `0, .25, .5, .75, 1, 1, ...`
-const SLIP_CURVE: [f32; 20] =
-    [0.0, 0.25, 0.5, 0.75, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0];
+const SLIP_CURVE: [f32; 20] = [
+    0.0, 0.25, 0.5, 0.75, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0,
+    1.0, 1.0,
+];
 
 /// The inline curve lookup in `CWheel::Integrate @ 001b86b4` (0x1b8f94..0x1b9024).
 fn slip_curve(x: f32) -> f32 {
@@ -312,26 +337,26 @@ pub fn precalc_tyre_load_sensitivity(exponent: f32) -> Vec<f32> {
 /// `CCarSpec::TWheelSpec` (stride 0x54 from spec+0x120). Field names are the XML attribute names read by `CCarSpec::Read`.
 #[derive(Clone, Debug)]
 pub struct WheelSpec {
-    pub bOnLeft: bool,              // +0x00
-    pub bOffRoadTyre: bool,         // +0x04
-    pub bRotating: bool,            // +0x08
-    pub bHasTread: bool,            // +0x0c
-    pub fRenderScale: f32,          // +0x10
-    pub fRenderOffset: f32,         // +0x14
-    pub fTreadSpeedScale: f32,      // +0x18
-    pub fPeakGrip: f32,             // +0x1c
-    pub fGripAngAdd: f32,           // +0x20
-    pub fWheelInertia: f32,         // +0x24
-    pub fBrakeTorque: f32,          // +0x28
-    pub fTorqueSplit: f32,          // +0x2c
-    pub fMaxSteeringLock: f32,      // +0x30
-    pub fSuspensionStiffness: f32,  // +0x34
-    pub fSuspensionDamping: f32,    // +0x38
-    pub fSuspensionExponent: f32,   // +0x3c
-    pub fSuspensionTravel: f32,     // +0x40
-    pub fWheelRadius: f32,          // +0x44
-    pub fOptimumLoad: f32,          // +0x48
-    pub fTyreExponent: f32,         // +0x4c
+    pub bOnLeft: bool,                // +0x00
+    pub bOffRoadTyre: bool,           // +0x04
+    pub bRotating: bool,              // +0x08
+    pub bHasTread: bool,              // +0x0c
+    pub fRenderScale: f32,            // +0x10
+    pub fRenderOffset: f32,           // +0x14
+    pub fTreadSpeedScale: f32,        // +0x18
+    pub fPeakGrip: f32,               // +0x1c
+    pub fGripAngAdd: f32,             // +0x20
+    pub fWheelInertia: f32,           // +0x24
+    pub fBrakeTorque: f32,            // +0x28
+    pub fTorqueSplit: f32,            // +0x2c
+    pub fMaxSteeringLock: f32,        // +0x30
+    pub fSuspensionStiffness: f32,    // +0x34
+    pub fSuspensionDamping: f32,      // +0x38
+    pub fSuspensionExponent: f32,     // +0x3c
+    pub fSuspensionTravel: f32,       // +0x40
+    pub fWheelRadius: f32,            // +0x44
+    pub fOptimumLoad: f32,            // +0x48
+    pub fTyreExponent: f32,           // +0x4c
     pub fWheelBearingResistance: f32, // +0x50
 }
 
@@ -359,46 +384,46 @@ pub struct CModSpec {
 /// `CCarSpec` (physics-relevant fields; names/units as `CCarSpec::Read`, offsets in the comments).
 #[derive(Clone, Debug)]
 pub struct CarSpec {
-    pub m_iNumWheels: usize,        // +0x11c
-    pub wheels: [WheelSpec; 6],     // +0x120 + 0x54*i  (order FL, FR, RR, RL, ...)
-    pub m_fToeIn: f32,              // +0x318
-    pub m_iNumAntiRollBars: usize,  // +0x31c
+    pub m_iNumWheels: usize,               // +0x11c
+    pub wheels: [WheelSpec; 6],            // +0x120 + 0x54*i  (order FL, FR, RR, RL, ...)
+    pub m_fToeIn: f32,                     // +0x318
+    pub m_iNumAntiRollBars: usize,         // +0x31c
     pub m_aAntiRollBars: [AntiRollBar; 4], // +0x320
-    pub m_vCOMOffset: Vec3,         // +0x350
-    pub m_fInertia: f32,            // +0x35c
+    pub m_vCOMOffset: Vec3,                // +0x350
+    pub m_fInertia: f32,                   // +0x35c
     /// +0x360..0x3fc, 40 entries every 500 rpm. Parsed, NEVER used by the 2.9.1 car code (see module doc).
     pub m_fTorqueLbFt: [f32; 40],
-    pub m_fLowerRevLimit: f32,      // +0x400 (unused by car code)
-    pub m_fUpperRevLimit: f32,      // +0x404
-    pub m_fShiftUpRPM: f32,         // +0x408
-    pub m_fShiftDownRPM: f32,       // +0x40c
-    pub m_fFirstShiftRPM: f32,      // +0x410
-    pub m_fClutchStiffness: f32,    // +0x414
-    pub m_fClutchLimit: f32,        // +0x418
-    pub m_fEngineFriction: f32,     // +0x41c
-    pub m_fEngineInertia: f32,      // +0x420
-    pub m_fEngineChassisTorque: f32, // +0x424
-    pub m_fTCS: f32,                // +0x428
-    pub m_fDrag: f32,               // +0x42c
-    pub m_fDownForce: f32,          // +0x430
-    pub m_fBelowMinSpeedThrust: f32, // +0x434
-    pub m_fMinDesiredSpeed: f32,    // +0x438
-    pub m_fTorqueScalar: f32,       // +0x43c (unused by car code)
-    pub m_vDownForcePos: Vec3,      // +0x440
-    pub m_fMass: f32,               // +0x44c
-    pub m_fSteeringSpeedScale: f32, // +0x450
-    pub m_fSoftSteeringScale: f32,  // +0x454
-    pub m_fMaxSpeedSteerScale: f32, // +0x458
+    pub m_fLowerRevLimit: f32,             // +0x400 (unused by car code)
+    pub m_fUpperRevLimit: f32,             // +0x404
+    pub m_fShiftUpRPM: f32,                // +0x408
+    pub m_fShiftDownRPM: f32,              // +0x40c
+    pub m_fFirstShiftRPM: f32,             // +0x410
+    pub m_fClutchStiffness: f32,           // +0x414
+    pub m_fClutchLimit: f32,               // +0x418
+    pub m_fEngineFriction: f32,            // +0x41c
+    pub m_fEngineInertia: f32,             // +0x420
+    pub m_fEngineChassisTorque: f32,       // +0x424
+    pub m_fTCS: f32,                       // +0x428
+    pub m_fDrag: f32,                      // +0x42c
+    pub m_fDownForce: f32,                 // +0x430
+    pub m_fBelowMinSpeedThrust: f32,       // +0x434
+    pub m_fMinDesiredSpeed: f32,           // +0x438
+    pub m_fTorqueScalar: f32,              // +0x43c (unused by car code)
+    pub m_vDownForcePos: Vec3,             // +0x440
+    pub m_fMass: f32,                      // +0x44c
+    pub m_fSteeringSpeedScale: f32,        // +0x450
+    pub m_fSoftSteeringScale: f32,         // +0x454
+    pub m_fMaxSpeedSteerScale: f32,        // +0x458
     pub m_fSlidingTargetAngularAccel: f32, // +0x45c
-    pub m_fSlidingTargetAngularVel: f32, // +0x460
-    pub m_fSteerAdjRate: f32,       // +0x464
-    pub m_fCentreSteerAdjRate: f32, // +0x468
-    pub m_fAirborneSteerScale: f32, // +0x46c
-    pub m_fAirborneRotation: f32,   // +0x470
-    pub m_fAirborneLateralGrip: f32, // +0x474
-    pub m_iClass: i32,              // +0x478
-    pub m_fFullRepairCost: f32,     // +0x47c
-    pub m_fFragility: f32,          // +0x480
+    pub m_fSlidingTargetAngularVel: f32,   // +0x460
+    pub m_fSteerAdjRate: f32,              // +0x464
+    pub m_fCentreSteerAdjRate: f32,        // +0x468
+    pub m_fAirborneSteerScale: f32,        // +0x46c
+    pub m_fAirborneRotation: f32,          // +0x470
+    pub m_fAirborneLateralGrip: f32,       // +0x474
+    pub m_iClass: i32,                     // +0x478
+    pub m_fFullRepairCost: f32,            // +0x47c
+    pub m_fFragility: f32,                 // +0x480
 }
 
 /// Per-wheel defaults of CCarSpec::SetDefault @ 001b51f0 / CCarSpec::CCarSpec() @ 001b4b00.
@@ -411,20 +436,20 @@ fn default_wheel(i: usize) -> WheelSpec {
         bHasTread: false,
         fRenderScale: 1.0,
         fRenderOffset: 0.0,
-        fTreadSpeedScale: 0.1,                  // 0x3dcccccd
-        fPeakGrip: 0.73,                        // 0x3f3ae148
+        fTreadSpeedScale: 0.1, // 0x3dcccccd
+        fPeakGrip: 0.73,       // 0x3f3ae148
         fGripAngAdd: 0.0,
-        fWheelInertia: 3.0,                     // 0x40400000
-        fBrakeTorque: 2500.0,                    // DAT_001b55f0 = 0x451c4000
-        fTorqueSplit: 0.25,                     // 0x3e800000
-        fMaxSteeringLock: 1.05,                 // 0x3f866666
-        fSuspensionStiffness: 12000.0,          // 0x463b8000
-        fSuspensionDamping: 1500.0,             // 0x44bb8000
+        fWheelInertia: 3.0,            // 0x40400000
+        fBrakeTorque: 2500.0,          // DAT_001b55f0 = 0x451c4000
+        fTorqueSplit: 0.25,            // 0x3e800000
+        fMaxSteeringLock: 1.05,        // 0x3f866666
+        fSuspensionStiffness: 12000.0, // 0x463b8000
+        fSuspensionDamping: 1500.0,    // 0x44bb8000
         fSuspensionExponent: 1.0,
-        fSuspensionTravel: 1.2,                 // 0x3f99999a
-        fWheelRadius: 0.4,                      // 0x3ecccccd
-        fOptimumLoad: 3400.0,                   // 0x45548000
-        fTyreExponent: 0.95,                    // 0x3f733333
+        fSuspensionTravel: 1.2, // 0x3f99999a
+        fWheelRadius: 0.4,      // 0x3ecccccd
+        fOptimumLoad: 3400.0,   // 0x45548000
+        fTyreExponent: 0.95,    // 0x3f733333
         fWheelBearingResistance: 0.0,
     }
 }
@@ -461,7 +486,7 @@ impl CarSpec {
             m_fDrag: 0.0,
             m_fDownForce: 0.0,
             m_fBelowMinSpeedThrust: 2000.0, // 0x44fa0000
-            m_fMinDesiredSpeed: 40.0,       // = CDebugManager::GetDebugFloat(0x27) = tweakable "Minimum_Speed" (debugtweakables.xml: 40.0)
+            m_fMinDesiredSpeed: 40.0, // = CDebugManager::GetDebugFloat(0x27) = tweakable "Minimum_Speed" (debugtweakables.xml: 40.0)
             m_fTorqueScalar: 0.0,
             m_vDownForcePos: Vec3::ZERO,
             m_fMass: 0.0,
@@ -505,10 +530,20 @@ impl CarSpec {
                 *dst = v as f32;
             }
         };
-        if let Some(v) = top.get("m_iNumWheels").and_then(|s| s.trim().parse::<i64>().ok()) {
+        if let Some(v) = top
+            .get("m_iNumWheels")
+            .and_then(|s| s.trim().parse::<i64>().ok())
+        {
             self.m_iNumWheels = (v.max(0) as usize).min(6);
         }
-        const NAMES: [&str; 6] = ["EWheel_FL", "EWheel_FR", "EWheel_RR", "EWheel_RL", "EWheel_5", "EWheel_6"];
+        const NAMES: [&str; 6] = [
+            "EWheel_FL",
+            "EWheel_FR",
+            "EWheel_RR",
+            "EWheel_RL",
+            "EWheel_5",
+            "EWheel_6",
+        ];
         for i in 0..self.m_iNumWheels.min(4) {
             let a = xml_tag_attrs(xml, NAMES[i]);
             let w = &mut self.wheels[i];
@@ -545,18 +580,30 @@ impl CarSpec {
             g("fWheelBearingResistance", &mut w.fWheelBearingResistance);
         }
         f("m_fToeIn", &mut self.m_fToeIn);
-        if let Some(v) = top.get("m_iNumAntiRollBars").and_then(|s| s.trim().parse::<i64>().ok()) {
+        if let Some(v) = top
+            .get("m_iNumAntiRollBars")
+            .and_then(|s| s.trim().parse::<i64>().ok())
+        {
             self.m_iNumAntiRollBars = (v.max(0) as usize).min(4);
         }
         for i in 0..self.m_iNumAntiRollBars {
             let a = xml_tag_attrs(xml, &format!("m_aAntiRollBars_{i}"));
-            if let Some(v) = a.get("iLeftWheel").and_then(|s| s.trim().parse::<i32>().ok()) {
+            if let Some(v) = a
+                .get("iLeftWheel")
+                .and_then(|s| s.trim().parse::<i32>().ok())
+            {
                 self.m_aAntiRollBars[i].iLeftWheel = v;
             }
-            if let Some(v) = a.get("iRightWheel").and_then(|s| s.trim().parse::<i32>().ok()) {
+            if let Some(v) = a
+                .get("iRightWheel")
+                .and_then(|s| s.trim().parse::<i32>().ok())
+            {
                 self.m_aAntiRollBars[i].iRightWheel = v;
             }
-            if let Some(v) = a.get("fStiffness").and_then(|s| s.trim().parse::<f64>().ok()) {
+            if let Some(v) = a
+                .get("fStiffness")
+                .and_then(|s| s.trim().parse::<f64>().ok())
+            {
                 self.m_aAntiRollBars[i].fStiffness = v as f32;
             }
         }
@@ -592,15 +639,24 @@ impl CarSpec {
         f("m_fSteeringSpeedScale", &mut self.m_fSteeringSpeedScale);
         f("m_fSoftSteeringScale", &mut self.m_fSoftSteeringScale);
         f("m_fMaxSpeedSteerScale", &mut self.m_fMaxSpeedSteerScale);
-        f("m_fSlidingTargetAngularAccel", &mut self.m_fSlidingTargetAngularAccel);
-        f("m_fSlidingTargetAngularVel", &mut self.m_fSlidingTargetAngularVel);
+        f(
+            "m_fSlidingTargetAngularAccel",
+            &mut self.m_fSlidingTargetAngularAccel,
+        );
+        f(
+            "m_fSlidingTargetAngularVel",
+            &mut self.m_fSlidingTargetAngularVel,
+        );
         f("m_fSteerAdjRate", &mut self.m_fSteerAdjRate);
         f("m_fCentreSteerAdjRate", &mut self.m_fCentreSteerAdjRate);
         f("m_fAirborneSteerScale", &mut self.m_fAirborneSteerScale);
         f("m_fAirborneRotation", &mut self.m_fAirborneRotation);
         f("m_fAirborneLateralGrip", &mut self.m_fAirborneLateralGrip);
         f("m_fBelowMinSpeedThrust", &mut self.m_fBelowMinSpeedThrust);
-        if let Some(v) = top.get("m_iClass").and_then(|s| s.trim().parse::<i32>().ok()) {
+        if let Some(v) = top
+            .get("m_iClass")
+            .and_then(|s| s.trim().parse::<i32>().ok())
+        {
             self.m_iClass = v;
         }
         f("m_fFullRepairCost", &mut self.m_fFullRepairCost);
@@ -610,16 +666,35 @@ impl CarSpec {
     /// `CCarSpec::CopyWithMods @ 001b5700` (and the identical `CCarSpec(const CCarSpec*, const CModSpec*) @ 001b5018`):
     /// copies `base`, then lerps fragility, thrust, drag, min desired speed, sliding angular velocity and every wheel's
     /// peak grip between the `min` and `max` specs by the `CModSpec` ratios.
-    pub fn copy_with_mods(base: &CarSpec, min: &CarSpec, max: &CarSpec, mods: &CModSpec) -> CarSpec {
+    pub fn copy_with_mods(
+        base: &CarSpec,
+        min: &CarSpec,
+        max: &CarSpec,
+        mods: &CModSpec,
+    ) -> CarSpec {
         let lerp = |a: f32, b: f32, t: f32| a + (b - a) * t;
         let mut s = base.clone();
         s.m_fFragility = lerp(min.m_fFragility, max.m_fFragility, mods.fragility); // 0x480, +0x14
-        s.m_fBelowMinSpeedThrust = lerp(min.m_fBelowMinSpeedThrust, max.m_fBelowMinSpeedThrust, mods.thrust); // 0x434, +0x18
+        s.m_fBelowMinSpeedThrust = lerp(
+            min.m_fBelowMinSpeedThrust,
+            max.m_fBelowMinSpeedThrust,
+            mods.thrust,
+        ); // 0x434, +0x18
         s.m_fDrag = lerp(min.m_fDrag, max.m_fDrag, mods.drag); // 0x42c, +0x1c
-        s.m_fMinDesiredSpeed = lerp(min.m_fMinDesiredSpeed, max.m_fMinDesiredSpeed, mods.min_speed); // 0x438, +0x24
-        s.m_fSlidingTargetAngularVel = lerp(min.m_fSlidingTargetAngularVel, max.m_fSlidingTargetAngularVel, mods.sliding_ang_vel); // 0x460, +0x20
+        s.m_fMinDesiredSpeed = lerp(
+            min.m_fMinDesiredSpeed,
+            max.m_fMinDesiredSpeed,
+            mods.min_speed,
+        ); // 0x438, +0x24
+        s.m_fSlidingTargetAngularVel = lerp(
+            min.m_fSlidingTargetAngularVel,
+            max.m_fSlidingTargetAngularVel,
+            mods.sliding_ang_vel,
+        ); // 0x460, +0x20
         for i in 0..s.m_iNumWheels {
-            s.wheels[i].fPeakGrip = lerp(min.wheels[i].fPeakGrip, max.wheels[i].fPeakGrip, mods.grip); // +0x10
+            s.wheels[i].fPeakGrip =
+                lerp(min.wheels[i].fPeakGrip, max.wheels[i].fPeakGrip, mods.grip);
+            // +0x10
         }
         s
     }
@@ -633,7 +708,10 @@ fn xml_tag_attrs(xml: &str, tag: &str) -> std::collections::HashMap<String, Stri
     while let Some(rel) = xml[from..].find(&open) {
         let start = from + rel + open.len();
         let next = xml[start..].chars().next();
-        if matches!(next, Some(' ') | Some('/') | Some('>') | Some('\t') | Some('\n') | Some('\r')) {
+        if matches!(
+            next,
+            Some(' ') | Some('/') | Some('>') | Some('\t') | Some('\n') | Some('\r')
+        ) {
             let rest = &xml[start..];
             let end = rest.find('>').unwrap_or(rest.len());
             let mut body = &rest[..end];
@@ -658,13 +736,13 @@ fn xml_tag_attrs(xml: &str, tag: &str) -> std::collections::HashMap<String, Stri
 /// Dynamic rigid body: `CXGSRigidBody` fields at the offsets noted (type 0 = dynamic branch of `Integrate @ 005b73e8`).
 #[derive(Clone, Debug)]
 pub struct RigidBody {
-    pub pos: Vec3,      // +0x38 (centre of mass)
-    pub vel: Vec3,      // +0x10
-    pub ang_vel: Vec3,  // +0x00 (world frame)
-    pub rot: Quat,      // +0x44 (x,y,z,w), body -> world
-    pub mass: f32,      // +0x8c
-    pub inertia: f32,   // +0x88 (scalar, multiplied by mass: 1/(m*I) = +0x2cc)
-    pub gravity: Vec3,  // +0x54
+    pub pos: Vec3,     // +0x38 (centre of mass)
+    pub vel: Vec3,     // +0x10
+    pub ang_vel: Vec3, // +0x00 (world frame)
+    pub rot: Quat,     // +0x44 (x,y,z,w), body -> world
+    pub mass: f32,     // +0x8c
+    pub inertia: f32,  // +0x88 (scalar, multiplied by mass: 1/(m*I) = +0x2cc)
+    pub gravity: Vec3, // +0x54
     /// Quadratic drag coefficients (+0x78 x(right), +0x7c y(up), +0x80 z(forward)); acts as `a = -drag*v|v|/mass`.
     pub drag: Vec3,
     pub down_k: f32,    // +0x90
@@ -790,7 +868,12 @@ pub struct GroundInfo {
 impl Default for GroundInfo {
     /// Interface/helper: empty ground info = nothing under the wheel (material -1, as UpdateGroundInfo @ 0019f2b8 initialises).
     fn default() -> Self {
-        GroundInfo { material: -1, origin: Vec3::ZERO, hit: Vec3::ZERO, normal: Vec3::Y }
+        GroundInfo {
+            material: -1,
+            origin: Vec3::ZERO,
+            hit: Vec3::ZERO,
+            normal: Vec3::Y,
+        }
     }
 }
 
@@ -798,32 +881,32 @@ impl Default for GroundInfo {
 #[derive(Clone, Debug)]
 pub struct Wheel {
     pub spec: WheelSpec,
-    pub pos: Vec3,            // +0x1c model-space attachment
-    pub attach: Vec3,         // +0x44 = pos + spec.m_vCOMOffset (ctor adds *(spec+0x350))
-    pub steer: f32,           // +0x2c steering angle (rad)
-    pub len: f32,             // +0x28 current suspension length
-    pub rest_len: f32,        // +0x70 = fSuspensionTravel
-    pub min_len: f32,         // +0x74
-    pub phase: f32,           // +0x30 rotation angle (rad)
-    pub tread: f32,           // +0x34 tread texture phase (render only)
-    pub spin: f32,            // +0x38 wheel surface speed (m/s)
-    pub brake_torque: f32,    // +0x3c (set by DoBrakes)
-    pub material: i32,        // +0xac
-    pub slip_over: f32,       // +0xb0 (mu - 1 when beyond peak, drives skid effects)
+    pub pos: Vec3,             // +0x1c model-space attachment
+    pub attach: Vec3,          // +0x44 = pos + spec.m_vCOMOffset (ctor adds *(spec+0x350))
+    pub steer: f32,            // +0x2c steering angle (rad)
+    pub len: f32,              // +0x28 current suspension length
+    pub rest_len: f32,         // +0x70 = fSuspensionTravel
+    pub min_len: f32,          // +0x74
+    pub phase: f32,            // +0x30 rotation angle (rad)
+    pub tread: f32,            // +0x34 tread texture phase (render only)
+    pub spin: f32,             // +0x38 wheel surface speed (m/s)
+    pub brake_torque: f32,     // +0x3c (set by DoBrakes)
+    pub material: i32,         // +0xac
+    pub slip_over: f32,        // +0xb0 (mu - 1 when beyond peak, drives skid effects)
     pub slip_over_smooth: f32, // +0xb4
-    pub load: f32,            // +0xb8 suspension force impulse accumulator
-    pub alpha: f32,           // +0xbc slip angle (rad)
-    pub slip_ratio: f32,      // +0xc0
-    pub force_lat: f32,       // +0xc4
-    pub force_long: f32,      // +0xc8
-    pub on_ground: bool,      // +0xe4
-    pub contact_vel: Vec3,    // +0x88
-    pub hit_point: Vec3,      // +0x7c
-    pub normal: Vec3,         // +0xa0
-    pub long_axis: Vec3,      // +0x94
-    pub peak_ratio: f32,      // +0xd8 peak slip ratio of the current surface (0 when no tyre force was computed)
-    pub slip_speed: f32,      // +0xdc
-    pub lat_speed: f32,       // +0xe0
+    pub load: f32,             // +0xb8 suspension force impulse accumulator
+    pub alpha: f32,            // +0xbc slip angle (rad)
+    pub slip_ratio: f32,       // +0xc0
+    pub force_lat: f32,        // +0xc4
+    pub force_long: f32,       // +0xc8
+    pub on_ground: bool,       // +0xe4
+    pub contact_vel: Vec3,     // +0x88
+    pub hit_point: Vec3,       // +0x7c
+    pub normal: Vec3,          // +0xa0
+    pub long_axis: Vec3,       // +0x94
+    pub peak_ratio: f32, // +0xd8 peak slip ratio of the current surface (0 when no tyre force was computed)
+    pub slip_speed: f32, // +0xdc
+    pub lat_speed: f32,  // +0xe0
     // precalc (CWheel::Precalc @ 001b8430)
     k_spring: f32,    // +0x50 stiffness*dt
     inv_inertia: f32, // +0x58
@@ -940,7 +1023,15 @@ impl Wheel {
     /// `CWheel::Integrate(CWheel_TGroundInfo*, float, float) @ 001b86b4`.
     /// `car_speed` = `CCar+0x1ab4`, `car_brake` = `CCar+0x4fc`; `p2`/`p3` are the two scale arguments the caller passes
     /// (`base * car+0x534` and `1/car+0x534`, both 1.0 for a stock car).
-    pub fn integrate(&mut self, gi: &GroundInfo, rb: &mut RigidBody, car_speed: f32, car_brake: f32, p2: f32, p3: f32) {
+    pub fn integrate(
+        &mut self,
+        gi: &GroundInfo,
+        rb: &mut RigidBody,
+        car_speed: f32,
+        car_brake: f32,
+        p2: f32,
+        p3: f32,
+    ) {
         let dt = rb.dt;
         self.on_ground = false;
         self.peak_ratio = 0.0; // +0xd8 (reset every step; set again when a tyre force is computed)
@@ -964,7 +1055,7 @@ impl Wheel {
             let r = p - rb.pos;
             self.contact_vel = rb.vel + rb.ang_vel.cross(r); // +0x88
             self.normal = gi.normal; // +0xa0
-            // suspension length measured along the car's up axis from the ray origin
+                                     // suspension length measured along the car's up axis from the ray origin
             let len = -(a_up.dot(p - gi.origin));
             if len < self.rest_len {
                 contact = true;
@@ -984,7 +1075,7 @@ impl Wheel {
                     damp *= 0.5;
                 }
                 let mut b8 = (comp - damp) + self.load; // + anti-roll accumulator already in +0xb8
-                // slope scaling of the spring impulse
+                                                        // slope scaling of the spring impulse
                 let cosang = a_up.dot(self.normal);
                 let mut sc = 0.6 + (cosang - 0.6) * 1.25;
                 if sc < 0.0 {
@@ -1178,7 +1269,12 @@ pub struct LaunchParams {
 impl Default for LaunchParams {
     /// Interface/helper: neutral launch parameters (no original function).
     fn default() -> Self {
-        LaunchParams { launch_force_scale: 1.0, game_mode_10: false, player_pull_ratio: None, power_up_scale: None }
+        LaunchParams {
+            launch_force_scale: 1.0,
+            game_mode_10: false,
+            player_pull_ratio: None,
+            power_up_scale: None,
+        }
     }
 }
 
@@ -1186,9 +1282,9 @@ impl Default for LaunchParams {
 /// when its `param_2` flag is set (used by the in-slingshot phase of `CCar::Integrate`).
 #[derive(Clone, Copy, Debug)]
 pub struct LaunchInfo {
-    pub velocity: Vec3,      // returned vector
-    pub speed: f32,          // +0x480/+0x484 : |v| before lift
-    pub lift: f32,           // +0x488/+0x48c : (1 - ratio) * 7
+    pub velocity: Vec3,       // returned vector
+    pub speed: f32,           // +0x480/+0x484 : |v| before lift
+    pub lift: f32,            // +0x488/+0x48c : (1 - ratio) * 7
     pub horizontal_dir: Vec3, // +0x490..0x498
 }
 
@@ -1202,12 +1298,20 @@ pub fn launch_speed_scale(pull_offset: Vec3, player_pull_ratio: Option<f32>) -> 
 
 /// `CCar::GetLaunchForce @ 0019999c` (AI/player pull force vector added to the camera "up" lift).
 /// `cam_up` = the camera matrix row `(+0x10,+0x14,+0x18)` of `game+8 + idx*0x40 + 0x4520`.
-pub fn slingshot_launch_force(pull_offset: Vec3, player_pull_ratio: Option<f32>, cam_up: Vec3) -> Vec3 {
+pub fn slingshot_launch_force(
+    pull_offset: Vec3,
+    player_pull_ratio: Option<f32>,
+    cam_up: Vec3,
+) -> Vec3 {
     let f = match player_pull_ratio {
         None => pull_offset * -3000.0, // DAT_00199b70
         Some(r) => {
             let l2 = pull_offset.length_squared();
-            let d = if l2 > 1.0e-6 { pull_offset / l2.sqrt() } else { Vec3::ZERO }; // zero vector fallback
+            let d = if l2 > 1.0e-6 {
+                pull_offset / l2.sqrt()
+            } else {
+                Vec3::ZERO
+            }; // zero vector fallback
             d * (r * -3000.0 * 8.4) // DAT_00199b74
         }
     };
@@ -1220,9 +1324,17 @@ pub fn slingshot_launch_force(pull_offset: Vec3, player_pull_ratio: Option<f32>,
 pub fn slingshot_launch(pull_offset: Vec3, p: &LaunchParams) -> LaunchInfo {
     let mag = pull_offset.length();
     // direction is the pull reversed; 0.001 threshold (DAT_00199f48), zero vector fallback (CXGSVector32::s_vZeroVector)
-    let dir = if mag > 0.001 { pull_offset * (-1.0 / mag) } else { Vec3::ZERO };
+    let dir = if mag > 0.001 {
+        pull_offset * (-1.0 / mag)
+    } else {
+        Vec3::ZERO
+    };
     let ratio = launch_speed_scale(pull_offset, p.player_pull_ratio);
-    let (lo, hi) = if p.game_mode_10 { (22.0, 52.0) } else { (30.0, 50.0) }; // DAT_00199f44/40
+    let (lo, hi) = if p.game_mode_10 {
+        (22.0, 52.0)
+    } else {
+        (30.0, 50.0)
+    }; // DAT_00199f44/40
     let speed = lo + (hi - lo) * ratio;
     let mut v = dir * (p.launch_force_scale * speed);
     if p.player_pull_ratio.is_some() {
@@ -1234,9 +1346,18 @@ pub fn slingshot_launch(pull_offset: Vec3, p: &LaunchParams) -> LaunchInfo {
     // DAT_00199f4c = 0.0: no constant vertical term in the lift; (1 - ratio) * 7.0
     let lift = ratio * 0.0 + (1.0 - ratio) * 7.0;
     let hl2 = v.x * v.x + v.z * v.z;
-    let horizontal_dir = if hl2 > 1.0e-6 { Vec3::new(v.x, 0.0, v.z) / hl2.sqrt() } else { Vec3::ZERO };
+    let horizontal_dir = if hl2 > 1.0e-6 {
+        Vec3::new(v.x, 0.0, v.z) / hl2.sqrt()
+    } else {
+        Vec3::ZERO
+    };
     let nv = if vmag > 1.0e-6 { v / vmag } else { Vec3::ZERO };
-    LaunchInfo { velocity: nv * (vmag + lift), speed: vmag, lift, horizontal_dir }
+    LaunchInfo {
+        velocity: nv * (vmag + lift),
+        speed: vmag,
+        lift,
+        horizontal_dir,
+    }
 }
 
 /// The original's tweakables that the car code reads (`CDebugManager::GetDebugFloat`); values from
@@ -1259,7 +1380,13 @@ pub struct Tweakables {
 impl Default for Tweakables {
     /// Interface/helper (no original function): the XML values listed above.
     fn default() -> Self {
-        Tweakables { gravity_scale: 2.0, steer_rate: 1.15, spin_out_arcade_steer_rate: 0.25, boost_push_factor: 4.0, thermal_strength: 1.0 }
+        Tweakables {
+            gravity_scale: 2.0,
+            steer_rate: 1.15,
+            spin_out_arcade_steer_rate: 0.25,
+            boost_push_factor: 4.0,
+            thermal_strength: 1.0,
+        }
     }
 }
 
@@ -1276,17 +1403,17 @@ pub struct CarSim {
     pub base_dt: f32,
     accum: f32,
     // CCar state (offsets in comments)
-    steer_angle: f32,   // +0x4f8
-    steer_input: f32,   // +0x4c4
-    brake: f32,         // +0x4fc
-    signed_speed: f32,  // +0x1aac forward speed
-    abs_signed: f32,    // +0x1ab0
-    speed: f32,         // +0x1ab4 |v|
-    air_time: f32,      // +0x4ec
-    ground_dist2: f32,  // +0x920 squared distance to the ground below (0 = >=3 wheels down)
+    steer_angle: f32,      // +0x4f8
+    steer_input: f32,      // +0x4c4
+    brake: f32,            // +0x4fc
+    signed_speed: f32,     // +0x1aac forward speed
+    abs_signed: f32,       // +0x1ab0
+    speed: f32,            // +0x1ab4 |v|
+    air_time: f32,         // +0x4ec
+    ground_dist2: f32,     // +0x920 squared distance to the ground below (0 = >=3 wheels down)
     on_ground_prev: usize, // wheel contact count at the start of the step (`local_f8` in CCar::Integrate)
-    drag_scale: f32,    // +0x538
-    steer_scale: f32,   // +0x534
+    drag_scale: f32,       // +0x538
+    steer_scale: f32,      // +0x534
     /// Last wheel-angle target before the 3.25 rad/s slew (IntegrateSteering, for inspection/tests).
     pub steer_target: f32,
     /// Last arcade yaw-rate target (rad/s) written by IntegrateSteering (for inspection/tests).
@@ -1295,6 +1422,8 @@ pub struct CarSim {
     steer_input_mode: bool,
     /// `true` = local human player (simple DoBrakes branch); `false` = AI/remote car (per-wheel ABS branch).
     pub local_player: bool,
+    /// Ability `SetDownforceMultiplier`. `CCar::Update` rewrites `rb.down_k` every frame, so the scale lives here.
+    pub downforce_mul: f32,
 }
 
 impl CarSim {
@@ -1309,8 +1438,17 @@ impl CarSim {
     }
 
     /// `CCar::CCar @ 001a8588` (rigid body setup, wheel creation).
-    pub fn new_with(spec: CarSpec, wheel_positions: &[Vec3], position: Vec3, yaw: f32, chassis_min_len: f32) -> CarSim {
-        assert!(spec.m_fMass > 0.0 && spec.m_fInertia > 0.0, "CarSpec has no mass/inertia: read the base car spec (see CarSpec::set_default)");
+    pub fn new_with(
+        spec: CarSpec,
+        wheel_positions: &[Vec3],
+        position: Vec3,
+        yaw: f32,
+        chassis_min_len: f32,
+    ) -> CarSim {
+        assert!(
+            spec.m_fMass > 0.0 && spec.m_fInertia > 0.0,
+            "CarSpec has no mass/inertia: read the base car spec (see CarSpec::set_default)"
+        );
         let base_dt = 1.0 / 60.0;
         let tweaks = Tweakables::default();
         let mut rb = RigidBody::new(spec.m_fMass, spec.m_fInertia, base_dt);
@@ -1325,7 +1463,15 @@ impl CarSim {
         rb.down_pos = spec.m_vDownForcePos;
         let n = spec.m_iNumWheels.min(wheel_positions.len());
         let wheels: Vec<Wheel> = (0..n)
-            .map(|i| Wheel::new(&spec.wheels[i], wheel_positions[i], spec.m_vCOMOffset, base_dt, chassis_min_len))
+            .map(|i| {
+                Wheel::new(
+                    &spec.wheels[i],
+                    wheel_positions[i],
+                    spec.m_vCOMOffset,
+                    base_dt,
+                    chassis_min_len,
+                )
+            })
             .collect();
         CarSim {
             ground_info: vec![GroundInfo::default(); n],
@@ -1351,12 +1497,20 @@ impl CarSim {
             yaw_target: 0.0,
             steer_input_mode: true,
             local_player: true,
+            downforce_mul: 1.0,
         }
     }
 
     /// Spawn on the ground at the suspension rest height: `y = ground_y + CCar::CalcRestingHeight @ 0019ea7c`
     /// (the original `CCar::SpawnOnGround @ 001a47d4` places the body the same way; its track-spline handling is not ported).
-    pub fn new_on_ground(spec: CarSpec, wheel_positions: &[Vec3], x: f32, z: f32, ground_y: f32, yaw: f32) -> CarSim {
+    pub fn new_on_ground(
+        spec: CarSpec,
+        wheel_positions: &[Vec3],
+        x: f32,
+        z: f32,
+        ground_y: f32,
+        yaw: f32,
+    ) -> CarSim {
         let h = calc_resting_height(wheel_positions, &spec);
         Self::new(spec, wheel_positions, Vec3::new(x, ground_y + h, z), yaw)
     }
@@ -1472,7 +1626,11 @@ impl CarSim {
         self.set_brake(input.brake);
         // CCar::Update @ 001a6cd8: IsPosInMaterialVolume(id 0x1d) -> wind velocity (0, Thermal_Strength * 50, 0) (CXGSRigidBody::SetWindVelocity).
         // UNRESOLVED: ids 0x25 / 0x26 (wind along a per-spline-sample vector of the race track) do not occur in the 2.9.2 tracks, not ported.
-        self.rb.wind = if ground.in_material_volume(self.rb.pos, 0x1d) { Vec3::new(0.0, self.tweaks.thermal_strength * 50.0, 0.0) } else { Vec3::ZERO };
+        self.rb.wind = if ground.in_material_volume(self.rb.pos, 0x1d) {
+            Vec3::new(0.0, self.tweaks.thermal_strength * 50.0, 0.0)
+        } else {
+            Vec3::ZERO
+        };
         self.update(dt, input);
         let dt = dt.min(0.1);
         self.accum += dt;
@@ -1499,7 +1657,8 @@ impl CarSim {
             if aligned && min_speed > self.signed_speed {
                 let f = (min_speed - self.signed_speed).clamp(0.01, 1.0); // DAT_001a71b8 = 0.01 .. 1.0
                 let imp = dt * self.spec.m_fBelowMinSpeedThrust * f;
-                self.rb.apply_body_force(Vec3::new(0.0, 0.0, imp), Vec3::ZERO);
+                self.rb
+                    .apply_body_force(Vec3::new(0.0, 0.0, imp), Vec3::ZERO);
             }
         }
         // drag / downforce (asm 001a8054..001a8114); slipstream factor = 1 - 0.5*car+0x438 with car+0x438 = 0 (no other cars)
@@ -1511,9 +1670,13 @@ impl CarSim {
             self.rb.drag = Vec3::new(k, k, k);
             self.rb.down_cap = f32::INFINITY;
         } else {
-            self.rb.down_k = self.spec.m_fDownForce;
+            self.rb.down_k = self.spec.m_fDownForce * self.downforce_mul;
             self.rb.down_pos = self.spec.m_vDownForcePos;
-            self.rb.drag = Vec3::new(d * self.drag_scale, self.drag_scale * 2.0, d * self.drag_scale);
+            self.rb.drag = Vec3::new(
+                d * self.drag_scale,
+                self.drag_scale * 2.0,
+                d * self.drag_scale,
+            );
             self.rb.down_cap = 30.0; // 0x41f00000
         }
     }
@@ -1585,7 +1748,11 @@ impl CarSim {
             input = -input;
         }
         // body slip angle: atan( (v . right) / max(|fwd speed|, 0.1) )
-        let denom = if self.abs_signed < 0.1 { 0.1 } else { self.abs_signed };
+        let denom = if self.abs_signed < 0.1 {
+            0.1
+        } else {
+            self.abs_signed
+        };
         let beta = (self.rb.vel.dot(c_axis) / denom).atan();
 
         // average over steered wheels that touch something (PhysMaterial softness / slip angle), max steering lock
@@ -1644,7 +1811,10 @@ impl CarSim {
         if self.speed > 0.1 {
             let soft = (avg_soft * 6.666_666_5).min(1.0); // DAT_0019826c
             let sp = self.speed.min(spec.m_fMaxSpeedSteerScale);
-            let v = (spec.m_fSteeringSpeedScale * (soft * spec.m_fSoftSteeringScale + 1.0) * (avg_ang / 12.0)) / sp;
+            let v = (spec.m_fSteeringSpeedScale
+                * (soft * spec.m_fSoftSteeringScale + 1.0)
+                * (avg_ang / 12.0))
+                / sp;
             limit = if v > lock { lock } else { v };
         }
         // target wheel angle
@@ -1717,7 +1887,11 @@ impl CarSim {
             self.wheels[1].steer = target - spec.m_fToeIn;
         }
         // arcade yaw rate (angular velocity steering)
-        let count_for_rotation = if spec.m_fAirborneRotation > 0.0 { 4 } else { n_on };
+        let count_for_rotation = if spec.m_fAirborneRotation > 0.0 {
+            4
+        } else {
+            n_on
+        };
         let mut inp = input;
         if self.signed_speed < 0.0 {
             inp = -inp;
@@ -1731,10 +1905,31 @@ impl CarSim {
                 yaw_in *= spec.m_fAirborneRotation;
             }
             let speed_ramp = (self.speed * 0.1).min(1.0); // DAT_00198284 = 0.1
-            let airborne_scale = if spec.m_fAirborneSteerScale > 0.0 { count_for_rotation < 3 } else { count_for_rotation == 0 };
-            let scale_air = if airborne_scale { spec.m_fAirborneSteerScale } else { 1.0 };
+            let airborne_scale = if spec.m_fAirborneSteerScale > 0.0 {
+                count_for_rotation < 3
+            } else {
+                count_for_rotation == 0
+            };
+            let scale_air = if airborne_scale {
+                spec.m_fAirborneSteerScale
+            } else {
+                1.0
+            };
             let blend = 0.5; // player car; 0.05 after a collision (rb+0x2f4/0x2f8 < 0.05), see Tweakables.spin_out_arcade_steer_rate
-            let target_yaw = scale_air * speed_ramp * self.tweaks.steer_rate * yaw_in;
+            let mut target_yaw = scale_air * speed_ramp * self.tweaks.steer_rate * yaw_in;
+            // Airborne spline steering assist: when fully airborne with arcade air control,
+            // gently align yaw toward the track landing spline direction so big jumps land cleanly.
+            if count_for_rotation == 0 && spec.m_fAirborneSteerScale > 0.0 {
+                if let Some(td) = input.track_direction {
+                    let td_h = Vec3::new(td.x, 0.0, td.z).normalize_or_zero();
+                    let fwd_h = Vec3::new(b_axis.x, 0.0, b_axis.z).normalize_or_zero();
+                    if td_h.length_squared() > 0.5 && fwd_h.length_squared() > 0.5 {
+                        let cross_y = fwd_h.cross(td_h).y;
+                        let align = (cross_y * 2.2 * spec.m_fAirborneSteerScale).clamp(-1.4, 1.4);
+                        target_yaw += align;
+                    }
+                }
+            }
             self.yaw_target = target_yaw;
             let mut wl = self.rb.rot.inverse() * self.rb.ang_vel;
             wl.y += (target_yaw - wl.y) * blend;
@@ -1742,7 +1937,11 @@ impl CarSim {
             if spec.m_fAirborneSteerScale > 0.0 {
                 // damp lateral and vertical velocity (relative to the wind) while the arcade steer scale is active
                 let rel = self.rb.vel - self.rb.wind * 0.05;
-                let ramp = if self.speed >= 10.0 { 1.0 } else { (self.speed * 0.1).clamp(0.0, 1.0) };
+                let ramp = if self.speed >= 10.0 {
+                    1.0
+                } else {
+                    (self.speed * 0.1).clamp(0.0, 1.0)
+                };
                 let kc = (dt * ramp).min(1.0);
                 let ka = (dt * ramp).min(1.0);
                 let dc = rel.dot(c_axis) * kc;
@@ -1752,7 +1951,6 @@ impl CarSim {
             let _ = b_axis;
         }
     }
-
 
     /// STAND-IN for the chassis-vs-world contact of `CXGSRigidBody::Integrate @ 005b73e8` (the collision object of the chassis is solved by
     /// `CXGSSequentialImpulseSolver` against the track KD-tree; none of that is ported). Without it a hard landing from a long jump puts the wheel
@@ -1817,7 +2015,11 @@ impl CarSim {
         self.air_time = if n_on == 0 { dt + self.air_time } else { 0.0 };
         // boost pads: material ids 0x18 / 0x22 under any wheel (asm 001ae...), push along the spline / forward
         if n_on != 0 {
-            let boosting = input.pad_boost || self.wheels.iter().any(|w| w.on_ground && (w.material == 0x18 || w.material == 0x22));
+            let boosting = input.pad_boost
+                || self
+                    .wheels
+                    .iter()
+                    .any(|w| w.on_ground && (w.material == 0x18 || w.material == 0x22));
             if boosting {
                 let dir = input.track_direction.unwrap_or_else(|| self.rb.axes().2);
                 let pos = self.rb.pos;
@@ -1833,7 +2035,12 @@ impl CarSim {
             let bar = self.spec.m_aAntiRollBars[k];
             let (l, r) = (bar.iLeftWheel as usize, bar.iRightWheel as usize);
             if l < self.wheels.len() && r < self.wheels.len() {
-                let (ll, lr, rl, rr) = (self.wheels[l].len, self.wheels[l].rest_len, self.wheels[r].len, self.wheels[r].rest_len);
+                let (ll, lr, rl, rr) = (
+                    self.wheels[l].len,
+                    self.wheels[l].rest_len,
+                    self.wheels[r].len,
+                    self.wheels[r].rest_len,
+                );
                 if rl < rr && ll < lr {
                     let d = (rl - ll) * bar.fStiffness * dt;
                     self.wheels[l].load += d;
@@ -1971,7 +2178,10 @@ mod tests {
     /// Spawn at the rest height the suspension settles to (found by dropping from just above).
     fn settled(spec: CarSpec, ground: &FlatGround) -> CarSim {
         let mut car = CarSim::new(spec, &hubs(), Vec3::new(0.0, 0.9, 0.0), 0.0);
-        let input = CarInput { brake: 1.0, ..Default::default() }; // hold the brake: no thrust, the car settles at rest
+        let input = CarInput {
+            brake: 1.0,
+            ..Default::default()
+        }; // hold the brake: no thrust, the car settles at rest
         for _ in 0..(60 * 4) {
             car.step(1.0 / 60.0, &input, ground);
         }
@@ -1994,7 +2204,14 @@ mod tests {
         // CopyWithMods lerp at 0.5
         let mut mn = CarSpec::set_default();
         mn.read_xml(RED_MIN);
-        let half = CModSpec { grip: 0.5, fragility: 0.5, thrust: 0.5, drag: 0.5, sliding_ang_vel: 0.5, min_speed: 0.5 };
+        let half = CModSpec {
+            grip: 0.5,
+            fragility: 0.5,
+            thrust: 0.5,
+            drag: 0.5,
+            sliding_ang_vel: 0.5,
+            min_speed: 0.5,
+        };
         let m = CarSpec::copy_with_mods(&mx, &mn, &mx, &half);
         assert!((m.m_fBelowMinSpeedThrust - 5000.0).abs() < 1e-3);
         assert!((m.m_fDrag - 0.5).abs() < 1e-6);
@@ -2028,7 +2245,10 @@ mod tests {
     fn upright_on_flat_plane() {
         let g = FlatGround::default();
         let mut car = settled(red_max_spec(), &g);
-        let input = CarInput { brake: 1.0, ..Default::default() }; // braking: no thrust
+        let input = CarInput {
+            brake: 1.0,
+            ..Default::default()
+        }; // braking: no thrust
         let y0 = car.rb.pos.y;
         let up0 = car.up();
         let mut ymin = f32::MAX;
@@ -2039,11 +2259,23 @@ mod tests {
             ymax = ymax.max(car.rb.pos.y);
         }
         assert!(car.up().dot(Vec3::Y) > 0.99, "tilted: up = {:?}", car.up());
-        assert!(car.up().dot(up0) > 0.99999, "attitude drifts: {:?} -> {:?}", up0, car.up());
+        assert!(
+            car.up().dot(up0) > 0.99999,
+            "attitude drifts: {:?} -> {:?}",
+            up0,
+            car.up()
+        );
         assert_eq!(car.wheels_on_ground(), 4);
-        assert!((car.rb.pos.y - y0).abs() < 0.01 && ymax - ymin < 0.01, "ride height drifts {ymin}..{ymax}");
+        assert!(
+            (car.rb.pos.y - y0).abs() < 0.01 && ymax - ymin < 0.01,
+            "ride height drifts {ymin}..{ymax}"
+        );
         assert!(car.rb.vel.length() < 0.2, "creeping at {:?}", car.rb.vel);
-        assert!(car.rb.pos.y > 0.2 && car.rb.pos.y < 1.5, "y = {}", car.rb.pos.y);
+        assert!(
+            car.rb.pos.y > 0.2 && car.rb.pos.y < 1.5,
+            "y = {}",
+            car.rb.pos.y
+        );
         assert!(car.rb.ang_vel.length() < 0.05, "{:?}", car.rb.ang_vel);
     }
 
@@ -2069,9 +2301,16 @@ mod tests {
             car.step(1.0 / 60.0, &input, &g);
         }
         let v = car.forward_speed();
-        assert!((v - expected).abs() < 0.2, "top speed {v} vs analytic {expected}");
+        assert!(
+            (v - expected).abs() < 0.2,
+            "top speed {v} vs analytic {expected}"
+        );
         assert!(car.up().dot(Vec3::Y) > 0.99);
-        assert!(car.rb.vel.x.abs() < 1.0 && car.rb.vel.z > 39.0, "{:?}", car.rb.vel);
+        assert!(
+            car.rb.vel.x.abs() < 1.0 && car.rb.vel.z > 39.0,
+            "{:?}",
+            car.rb.vel
+        );
     }
 
     /// The pure steering formulas of `IntegrateSteering` (`CCar::IntegrateSteering [.part.137] @ 001974d4`):
@@ -2088,31 +2327,63 @@ mod tests {
         let mut mn = CarSpec::set_default();
         mn.read_xml(BASE_CHASSIS);
         mn.read_xml(RED_MIN);
-        let spec = CarSpec::copy_with_mods(&mx, &mn, &mx, &CModSpec { grip: 1.0, fragility: 0.0, thrust: 1.0, drag: 1.0, sliding_ang_vel: 0.1, min_speed: 1.0 });
+        let spec = CarSpec::copy_with_mods(
+            &mx,
+            &mn,
+            &mx,
+            &CModSpec {
+                grip: 1.0,
+                fragility: 0.0,
+                thrust: 1.0,
+                drag: 1.0,
+                sliding_ang_vel: 0.1,
+                min_speed: 1.0,
+            },
+        );
         assert!((spec.m_fSlidingTargetAngularVel - 1.0).abs() < 1e-5);
         let mut car = settled(spec, &g);
         car.rb.vel = Vec3::new(0.0, 0.0, 30.0);
         for w in car.wheels.iter_mut() {
             w.spin = 30.0;
         }
-        let input = CarInput { steer: 0.3, ..Default::default() };
+        let input = CarInput {
+            steer: 0.3,
+            ..Default::default()
+        };
         // --- first step: everything is exact (no previous slip angle)
         car.step(1.0 / 60.0, &CarInput::default(), &g); // let CCar+0x1ab4 (speed) pick up the new velocity
         let sp = car.speed();
         car.step(1.0 / 60.0, &input, &g);
         let limit = (4.0f32 * 1.0 * (12.0 / 12.0)) / sp.min(50.0); // SteeringSpeedScale / min(speed, MaxSpeedSteerScale)
-        assert!((car.steer_target - 0.3 * limit).abs() < 2e-3, "wheel target {} vs {}", car.steer_target, 0.3 * limit);
+        assert!(
+            (car.steer_target - 0.3 * limit).abs() < 2e-3,
+            "wheel target {} vs {}",
+            car.steer_target,
+            0.3 * limit
+        );
         assert!((car.steer_angle() - (1.0f32 / 60.0 * 3.25).min(0.3 * limit)).abs() < 1e-3);
         let yaw_target = 1.0f32 * 1.15 * 0.3 * 1.0; // ramp(30 m/s -> 1) * Steer_Rate * input * SlidingTargetAngularVel
-        assert!((car.yaw_target - yaw_target).abs() < 1e-3, "{} vs {}", car.yaw_target, yaw_target);
+        assert!(
+            (car.yaw_target - yaw_target).abs() < 1e-3,
+            "{} vs {}",
+            car.yaw_target,
+            yaw_target
+        );
         // blend of 0.5 from zero in the first step (tyre torque on top, small): w' ~ 0.5 * target
-        assert!(car.rb.ang_vel.y > 0.0 && (car.rb.ang_vel.y / (0.5 * yaw_target) - 1.0).abs() < 0.3, "{}", car.rb.ang_vel.y);
+        assert!(
+            car.rb.ang_vel.y > 0.0 && (car.rb.ang_vel.y / (0.5 * yaw_target) - 1.0).abs() < 0.3,
+            "{}",
+            car.rb.ang_vel.y
+        );
         // --- after a second: the body turns at about the target rate (positive steer = towards +x = positive yaw)
         for _ in 0..60 {
             car.step(1.0 / 60.0, &input, &g);
         }
         let yaw = car.rb.ang_vel.y;
-        assert!((yaw / yaw_target - 1.0).abs() < 0.3, "yaw rate {yaw} vs target {yaw_target}");
+        assert!(
+            (yaw / yaw_target - 1.0).abs() < 0.3,
+            "yaw rate {yaw} vs target {yaw_target}"
+        );
         // no input -> no yaw target, rate decays
         let none = CarInput::default();
         for _ in 0..60 {
@@ -2120,14 +2391,25 @@ mod tests {
         }
         assert!(car.rb.ang_vel.y.abs() < 0.05, "{}", car.rb.ang_vel.y);
         // dead zone: 0.15 input -> zero target
-        car.step(1.0 / 60.0, &CarInput { steer: 0.15, ..Default::default() }, &g);
+        car.step(
+            1.0 / 60.0,
+            &CarInput {
+                steer: 0.15,
+                ..Default::default()
+            },
+            &g,
+        );
         assert_eq!(car.steer_target, 0.0);
         // low-speed ramp: at 5 m/s the yaw target is halved (speed*0.1)
         let mut slow = settled(car_spec_for_ramp(), &g);
         slow.rb.vel = Vec3::new(0.0, 0.0, 5.0);
         slow.step(1.0 / 60.0, &CarInput::default(), &g);
         slow.step(1.0 / 60.0, &input, &g);
-        assert!((slow.yaw_target - 0.5 * 1.15 * 0.3 * 1.0).abs() < 0.01, "{}", slow.yaw_target);
+        assert!(
+            (slow.yaw_target - 0.5 * 1.15 * 0.3 * 1.0).abs() < 0.01,
+            "{}",
+            slow.yaw_target
+        );
     }
 
     /// Test helper: red max spec with a 1 rad/s sliding target angular velocity and no thrust.
@@ -2149,11 +2431,19 @@ mod tests {
         let expect = 0.65 - (285.0f32 * 9.8) / 130000.0 - (0.23 + 0.23 + 0.31 + 0.31) / 4.0;
         assert!((h - expect).abs() < 1e-5, "{h} vs {expect}");
         let mut car = CarSim::new_on_ground(spec, &hubs(), 0.0, 0.0, 0.0, 0.0);
-        let input = CarInput { brake: 1.0, ..Default::default() };
+        let input = CarInput {
+            brake: 1.0,
+            ..Default::default()
+        };
         for _ in 0..(60 * 3) {
             car.step(1.0 / 60.0, &input, &g);
         }
-        assert!((car.rb.pos.y - h).abs() < 0.05, "settled {} vs spawn {}", car.rb.pos.y, h);
+        assert!(
+            (car.rb.pos.y - h).abs() < 0.05,
+            "settled {} vs spawn {}",
+            car.rb.pos.y,
+            h
+        );
         assert_eq!(car.get_num_wheels_on_ground(), 4);
     }
 
@@ -2163,16 +2453,27 @@ mod tests {
         let g = FlatGround::default();
         let mut spec = red_max_spec();
         spec.m_fBelowMinSpeedThrust = 0.0; // isolate the boost
-        // level chassis (equal front/rear hub heights, the stock hub layout pitches the car 4 degrees and its spring force then
-        // has a horizontal component) so the push can be read directly
-        let hubs = vec![Vec3::new(0.6, 0.27, 0.56), Vec3::new(-0.6, 0.27, 0.56), Vec3::new(-0.65, 0.27, -0.5), Vec3::new(0.65, 0.27, -0.5)];
+                                           // level chassis (equal front/rear hub heights, the stock hub layout pitches the car 4 degrees and its spring force then
+                                           // has a horizontal component) so the push can be read directly
+        let hubs = vec![
+            Vec3::new(0.6, 0.27, 0.56),
+            Vec3::new(-0.6, 0.27, 0.56),
+            Vec3::new(-0.65, 0.27, -0.5),
+            Vec3::new(0.65, 0.27, -0.5),
+        ];
         let mut car = CarSim::new(spec, &hubs, Vec3::new(0.0, 0.6, 0.0), 0.0);
-        let brake = CarInput { brake: 1.0, ..Default::default() };
+        let brake = CarInput {
+            brake: 1.0,
+            ..Default::default()
+        };
         for _ in 0..240 {
             car.step(1.0 / 60.0, &brake, &g);
         }
         let v0 = car.rb.vel.z;
-        let input = CarInput { boost: true, ..Default::default() };
+        let input = CarInput {
+            boost: true,
+            ..Default::default()
+        };
         for _ in 0..60 {
             car.step(1.0 / 60.0, &input, &g);
         }
@@ -2187,18 +2488,38 @@ mod tests {
         let g = FlatGround::default();
         let mut car = settled(red_max_spec(), &g);
         car.spec.m_fToeIn = 0.02;
-        car.step(1.0 / 60.0, &CarInput { steer_angle: Some(0.3), brake: 1.0, ..Default::default() }, &g);
+        car.step(
+            1.0 / 60.0,
+            &CarInput {
+                steer_angle: Some(0.3),
+                brake: 1.0,
+                ..Default::default()
+            },
+            &g,
+        );
         assert!((car.steer_angle() - 0.3).abs() < 1e-6);
-        assert!((car.wheels[0].steer - 0.32).abs() < 1e-6 && (car.wheels[1].steer - 0.28).abs() < 1e-6);
+        assert!(
+            (car.wheels[0].steer - 0.32).abs() < 1e-6 && (car.wheels[1].steer - 0.28).abs() < 1e-6
+        );
         car.set_steer_angle(9.0);
         assert!((car.steer_angle() - 1.570_796_4).abs() < 1e-6);
         // AI/ABS branch runs and keeps torque finite
         car.local_player = false;
         car.rb.vel = Vec3::new(0.0, 0.0, 10.0);
         for _ in 0..30 {
-            car.step(1.0 / 60.0, &CarInput { brake: 1.0, ..Default::default() }, &g);
+            car.step(
+                1.0 / 60.0,
+                &CarInput {
+                    brake: 1.0,
+                    ..Default::default()
+                },
+                &g,
+            );
         }
-        assert!(car.wheels.iter().all(|w| w.brake_torque.is_finite() && w.brake_torque >= 0.0));
+        assert!(car
+            .wheels
+            .iter()
+            .all(|w| w.brake_torque.is_finite() && w.brake_torque >= 0.0));
         assert!(car.forward_speed() < 10.0);
     }
 
@@ -2216,7 +2537,10 @@ mod tests {
         let info = slingshot_launch(Vec3::new(0.0, 0.0, 9.0), &p);
         assert!((info.velocity.z + 50.0).abs() < 1e-4, "{:?}", info.velocity);
         // game mode 10 uses 22..52
-        let q = LaunchParams { game_mode_10: true, ..p };
+        let q = LaunchParams {
+            game_mode_10: true,
+            ..p
+        };
         let info = slingshot_launch(Vec3::new(0.0, 0.0, 9.0), &q);
         assert!((info.velocity.z + 52.0).abs() < 1e-4);
     }

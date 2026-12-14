@@ -203,7 +203,10 @@ pub struct BossAbilityDef {
 
 impl BossAbilityDef {
     pub fn param(&self, key: &str) -> Option<&str> {
-        self.params.iter().find(|(k, _)| k == key).map(|(_, v)| v.as_str())
+        self.params
+            .iter()
+            .find(|(k, _)| k == key)
+            .map(|(_, v)| v.as_str())
     }
     pub fn param_f32(&self, key: &str) -> Option<f32> {
         self.param(key).and_then(|v| v.trim().parse::<f32>().ok())
@@ -283,11 +286,14 @@ pub struct BossDef {
 }
 
 fn attr_f32(n: &Node, key: &str) -> f32 {
-    n.attribute(key).and_then(|v| v.trim().parse::<f32>().ok()).unwrap_or(0.0)
+    n.attribute(key)
+        .and_then(|v| v.trim().parse::<f32>().ok())
+        .unwrap_or(0.0)
 }
 
 fn child<'a, 'b>(n: &Node<'a, 'b>, tag: &str) -> Option<Node<'a, 'b>> {
-    n.children().find(|c| c.is_element() && c.tag_name().name() == tag)
+    n.children()
+        .find(|c| c.is_element() && c.tag_name().name() == tag)
 }
 
 impl BossDef {
@@ -297,9 +303,15 @@ impl BossDef {
         let doc = Document::parse(xml).map_err(|e| format!("boss_{id:03}: {e}"))?;
         let root = doc.root_element();
         if root.tag_name().name() != "Character" {
-            return Err(format!("boss_{id:03}: root is <{}>", root.tag_name().name()));
+            return Err(format!(
+                "boss_{id:03}: root is <{}>",
+                root.tag_name().name()
+            ));
         }
-        let name = child(&root, "Name").and_then(|n| n.text()).unwrap_or("").to_string();
+        let name = child(&root, "Name")
+            .and_then(|n| n.text())
+            .unwrap_or("")
+            .to_string();
         let mut bodywork = Attrs::new();
         if let Some(b) = child(&root, "BodyworkSpec") {
             for a in b.attributes() {
@@ -310,31 +322,63 @@ impl BossDef {
             Some(k) => (
                 k.attribute("m_sNameStringID").unwrap_or("").to_string(),
                 // `atoi` in GetAIKart
-                k.attribute("m_iUpgradeLevel").and_then(|v| v.trim().parse::<i32>().ok()).unwrap_or(0),
+                k.attribute("m_iUpgradeLevel")
+                    .and_then(|v| v.trim().parse::<i32>().ok())
+                    .unwrap_or(0),
             ),
             None => (String::new(), 0),
         };
-        let pilot_name = child(&root, "Pilot").and_then(|p| p.attribute("Name")).unwrap_or("").to_string();
+        let pilot_name = child(&root, "Pilot")
+            .and_then(|p| p.attribute("Name"))
+            .unwrap_or("")
+            .to_string();
 
         // CCar::LoadBossAbilities @001b0d60: start from the CRaceAI defaults, override only when non-zero.
-        let (raw_max_range, raw_min_cooldown, raw_max_cooldown) = match child(&root, "AbilityAttributes") {
-            Some(a) => (attr_f32(&a, "MaxRange"), attr_f32(&a, "MinCooldown"), attr_f32(&a, "MaxCooldown")),
-            None => (0.0, 0.0, 0.0),
+        let (raw_max_range, raw_min_cooldown, raw_max_cooldown) =
+            match child(&root, "AbilityAttributes") {
+                Some(a) => (
+                    attr_f32(&a, "MaxRange"),
+                    attr_f32(&a, "MinCooldown"),
+                    attr_f32(&a, "MaxCooldown"),
+                ),
+                None => (0.0, 0.0, 0.0),
+            };
+        let max_range = if raw_max_range != 0.0 {
+            raw_max_range
+        } else {
+            DEFAULT_AI_MAX_RANGE
         };
-        let max_range = if raw_max_range != 0.0 { raw_max_range } else { DEFAULT_AI_MAX_RANGE };
-        let min_cooldown = if raw_min_cooldown != 0.0 { raw_min_cooldown } else { DEFAULT_AI_MIN_COOLDOWN };
-        let max_cooldown = if raw_max_cooldown != 0.0 { raw_max_cooldown } else { DEFAULT_AI_MAX_COOLDOWN };
+        let min_cooldown = if raw_min_cooldown != 0.0 {
+            raw_min_cooldown
+        } else {
+            DEFAULT_AI_MIN_COOLDOWN
+        };
+        let max_cooldown = if raw_max_cooldown != 0.0 {
+            raw_max_cooldown
+        } else {
+            DEFAULT_AI_MAX_COOLDOWN
+        };
 
         let mut abilities = Vec::new();
-        for a in root.children().filter(|c| c.is_element() && c.tag_name().name() == "Ability") {
+        for a in root
+            .children()
+            .filter(|c| c.is_element() && c.tag_name().name() == "Ability")
+        {
             let type_string = a.attribute("type").unwrap_or("").to_string();
             let kind = AbilityType::from_type_string(&type_string);
             let mut params = Vec::new();
             for c in a.children().filter(|c| c.is_element()) {
-                params.push((c.tag_name().name().to_string(), c.text().unwrap_or("").trim().to_string()));
+                params.push((
+                    c.tag_name().name().to_string(),
+                    c.text().unwrap_or("").trim().to_string(),
+                ));
             }
             let f = |k: &str| -> f32 {
-                params.iter().find(|(kk, _)| kk == k).and_then(|(_, v)| v.parse::<f32>().ok()).unwrap_or(0.0)
+                params
+                    .iter()
+                    .find(|(kk, _)| kk == k)
+                    .and_then(|(_, v)| v.parse::<f32>().ok())
+                    .unwrap_or(0.0)
             };
             let (mn, mx) = (f("MinDistance"), f("MaxDistance"));
             abilities.push(BossAbilityDef {
@@ -368,7 +412,11 @@ impl BossDef {
 
     /// Path of `boss_NNN.xml` below the asset root (`assets292`).
     pub fn path(assets_root: &Path, id: u32) -> PathBuf {
-        assets_root.join("xml").join("characters").join("charxml").join(format!("boss_{id:03}.xml"))
+        assets_root
+            .join("xml")
+            .join("characters")
+            .join("charxml")
+            .join(format!("boss_{id:03}.xml"))
     }
 
     pub fn load(assets_root: &Path, id: u32) -> Result<BossDef, String> {
@@ -396,7 +444,10 @@ impl BossDef {
     }
 
     pub fn load_all(assets_root: &Path) -> Vec<BossDef> {
-        BossDef::list_ids(assets_root).into_iter().filter_map(|i| BossDef::load(assets_root, i).ok()).collect()
+        BossDef::list_ids(assets_root)
+            .into_iter()
+            .filter_map(|i| BossDef::load(assets_root, i).ok())
+            .collect()
     }
 
     /// `CBaseAbility::GetBossAbilityCount` @001bb57c.
@@ -406,7 +457,10 @@ impl BossDef {
 
     /// `CBaseAbility::GetBossAbilityType(id, index)` @001bb664 (0 when out of range / unknown).
     pub fn ability_type(&self, index: usize) -> AbilityType {
-        self.abilities.get(index).map(|a| a.kind).unwrap_or(AbilityType::Unknown)
+        self.abilities
+            .get(index)
+            .map(|a| a.kind)
+            .unwrap_or(AbilityType::Unknown)
     }
 
     /// `CGameModeBossBattle::GetAICharacter` @0017dd60 (FruitRush @0017e61c): index of the character whose name
@@ -439,13 +493,19 @@ impl BossDef {
 pub fn load_character_names(assets_root: &Path) -> Vec<String> {
     let mut v = Vec::new();
     for i in 1..=16 {
-        let p = assets_root.join("xml").join("characters").join("charxml").join(format!("char_{i:03}.xml"));
+        let p = assets_root
+            .join("xml")
+            .join("characters")
+            .join("charxml")
+            .join(format!("char_{i:03}.xml"));
         let name = std::fs::read_to_string(&p)
             .ok()
             .and_then(|x| {
                 let d = Document::parse(&x).ok()?;
                 let r = d.root_element();
-                child(&r, "Name").and_then(|n| n.text()).map(|s| s.to_string())
+                child(&r, "Name")
+                    .and_then(|n| n.text())
+                    .map(|s| s.to_string())
             })
             .unwrap_or_default();
         v.push(name);
@@ -490,14 +550,20 @@ impl BossEventDef {
     pub fn from_xml(xml: &str) -> Result<BossEventDef, String> {
         let doc = Document::parse(xml).map_err(|e| e.to_string())?;
         let root = doc.root_element();
-        let mut e = BossEventDef { bosslevel: 1, ..Default::default() };
+        let mut e = BossEventDef {
+            bosslevel: 1,
+            ..Default::default()
+        };
         if let Some(n) = child(&root, "Name") {
             e.title = n.attribute("title").unwrap_or("").to_string();
         }
         if let Some(n) = child(&root, "Environment") {
             e.environment_path = n.attribute("pathname").unwrap_or("").to_string();
             // `config` default 1 (decomp: `*(param_2+0x5c) = 1` when absent)
-            e.environment_config = n.attribute("config").and_then(|v| v.trim().parse().ok()).unwrap_or(1);
+            e.environment_config = n
+                .attribute("config")
+                .and_then(|v| v.trim().parse().ok())
+                .unwrap_or(1);
         }
         if let Some(n) = child(&root, "Character") {
             e.character = n.attribute("name").unwrap_or("").to_string();
@@ -506,17 +572,28 @@ impl BossEventDef {
             e.game_mode = n.attribute("name").unwrap_or("").to_string();
         }
         if let Some(n) = child(&root, "Difficulty") {
-            e.difficulty_level = n.attribute("level").and_then(|v| v.trim().parse().ok()).unwrap_or(0.0);
+            e.difficulty_level = n
+                .attribute("level")
+                .and_then(|v| v.trim().parse().ok())
+                .unwrap_or(0.0);
             if let Some(v) = n.attribute("bosslevel") {
                 e.bosslevel = v.trim().parse::<i64>().unwrap_or(0) as u32; // atoi
             }
-            e.level_index = n.attribute("level_index").and_then(|v| v.trim().parse().ok());
-            e.ai_upgrade = n.attribute("ai_upgrade").and_then(|v| v.trim().parse().ok());
+            e.level_index = n
+                .attribute("level_index")
+                .and_then(|v| v.trim().parse().ok());
+            e.ai_upgrade = n
+                .attribute("ai_upgrade")
+                .and_then(|v| v.trim().parse().ok());
             e.seed_rush_amount = n.attribute("seed_rush_amount").map(|s| s.to_string());
             e.boss_bonus = n.attribute("boss_bonus").map(|s| s.to_string());
         }
         if let Some(n) = child(&root, "Stars") {
-            let g = |k: &str| n.attribute(k).and_then(|v| v.trim().parse::<i32>().ok()).unwrap_or(0);
+            let g = |k: &str| {
+                n.attribute(k)
+                    .and_then(|v| v.trim().parse::<i32>().ok())
+                    .unwrap_or(0)
+            };
             let (s1, mut s2, mut s3) = (g("Star1"), g("Star2"), g("Star3"));
             if !(s1 == 0 && s2 == 0 && s3 == 0) {
                 if !(s1 == 0 && s2 == 0) && s2 < s1 {
@@ -532,8 +609,12 @@ impl BossEventDef {
             match n.tag_name().name() {
                 "Spline" => e.splines.push((
                     n.attribute("name").unwrap_or("").to_string(),
-                    n.attribute("min_ai_weighting").and_then(|v| v.parse().ok()).unwrap_or(0.0),
-                    n.attribute("max_ai_weighting").and_then(|v| v.parse().ok()).unwrap_or(0.0),
+                    n.attribute("min_ai_weighting")
+                        .and_then(|v| v.parse().ok())
+                        .unwrap_or(0.0),
+                    n.attribute("max_ai_weighting")
+                        .and_then(|v| v.parse().ok())
+                        .unwrap_or(0.0),
                 )),
                 "TrackItem" => e.track_items += 1,
                 _ => {}
@@ -560,17 +641,25 @@ pub fn find_boss_eventdefs(assets_root: &Path) -> Vec<(PathBuf, BossEventDef)> {
     let mut out = Vec::new();
     let base = assets_root.join("xml").join("gameplay");
     let mut dirs: Vec<PathBuf> = match std::fs::read_dir(&base) {
-        Ok(rd) => rd.flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect(),
+        Ok(rd) => rd
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.is_dir())
+            .collect(),
         Err(_) => return out,
     };
     dirs.sort();
     for d in dirs {
-        let is_ev = d.file_name().map(|n| n.to_string_lossy().starts_with("eventdef_")).unwrap_or(false);
+        let is_ev = d
+            .file_name()
+            .map(|n| n.to_string_lossy().starts_with("eventdef_"))
+            .unwrap_or(false);
         if !is_ev {
             continue;
         }
-        let mut files: Vec<PathBuf> =
-            std::fs::read_dir(&d).map(|rd| rd.flatten().map(|e| e.path()).collect()).unwrap_or_default();
+        let mut files: Vec<PathBuf> = std::fs::read_dir(&d)
+            .map(|rd| rd.flatten().map(|e| e.path()).collect())
+            .unwrap_or_default();
         files.sort();
         for f in files {
             if f.extension().map(|x| x == "xml").unwrap_or(false) {
@@ -609,7 +698,10 @@ pub struct BossAiTweaks {
 impl Default for BossAiTweaks {
     /// Shipped values (`debugtweakables.xml`: Ability_Distance -1.0, Initial_Ability_Delay 4.0).
     fn default() -> Self {
-        BossAiTweaks { ability_distance: -1.0, initial_ability_delay: 4.0 }
+        BossAiTweaks {
+            ability_distance: -1.0,
+            initial_ability_delay: 4.0,
+        }
     }
 }
 
@@ -618,8 +710,15 @@ impl BossAiTweaks {
         let doc = Document::parse(xml).ok()?;
         let root = doc.root_element();
         let bb = child(&root, "BossBattle")?;
-        let f = |k: &str| child(&bb, k).and_then(|n| n.text()).and_then(|t| t.trim().parse::<f32>().ok());
-        Some(BossAiTweaks { ability_distance: f("Ability_Distance")?, initial_ability_delay: f("Initial_Ability_Delay")? })
+        let f = |k: &str| {
+            child(&bb, k)
+                .and_then(|n| n.text())
+                .and_then(|t| t.trim().parse::<f32>().ok())
+        };
+        Some(BossAiTweaks {
+            ability_distance: f("Ability_Distance")?,
+            initial_ability_delay: f("Initial_Ability_Delay")?,
+        })
     }
 }
 
@@ -640,7 +739,10 @@ impl BossXpRewards {
         let rewards = child(&doc.root_element(), "Rewards")?;
         let bb = child(&rewards, "BossBattle")?;
         let mut v = Vec::new();
-        for r in bb.children().filter(|c| c.is_element() && c.tag_name().name() == "Reward") {
+        for r in bb
+            .children()
+            .filter(|c| c.is_element() && c.tag_name().name() == "Reward")
+        {
             let p = r.attribute("position")?.trim().parse().ok()?;
             let x = r.attribute("xp")?.trim().parse().ok()?;
             v.push((p, x));
@@ -648,7 +750,11 @@ impl BossXpRewards {
         Some(BossXpRewards { by_position: v })
     }
     pub fn xp_for_position(&self, position: u32) -> u32 {
-        self.by_position.iter().find(|(p, _)| *p == position).map(|(_, x)| *x).unwrap_or(0)
+        self.by_position
+            .iter()
+            .find(|(p, _)| *p == position)
+            .map(|(_, x)| *x)
+            .unwrap_or(0)
     }
 }
 
@@ -749,7 +855,14 @@ impl BossAi {
     /// * `rng01`: game RNG in [0, 1) (`Float(min,max)` default = `min + r * (max - min)`).
     /// * `abilities_enabled`: the gate read in `TriggerBossAbility` (`CGame+0x1c -> +0x20c -> +8 != 0`; UNRESOLVED
     ///   meaning, pass true).
-    pub fn update(&mut self, dt: f32, dist_sq: f32, delta_s: f32, rng01: &mut dyn FnMut() -> f32, abilities_enabled: bool) -> Vec<BossTrigger> {
+    pub fn update(
+        &mut self,
+        dt: f32,
+        dist_sq: f32,
+        delta_s: f32,
+        rng01: &mut dyn FnMut() -> f32,
+        abilities_enabled: bool,
+    ) -> Vec<BossTrigger> {
         let mut out = Vec::new();
         let range = self.effective_range();
         // pilot ability timer
@@ -758,7 +871,8 @@ impl BossAi {
         if t < 0.0 && dist_sq < range * range {
             out.push(BossTrigger::PilotAbility);
             let r = rng01();
-            self.pilot_timer = self.def.min_cooldown + r * (self.def.max_cooldown - self.def.min_cooldown);
+            self.pilot_timer =
+                self.def.min_cooldown + r * (self.def.max_cooldown - self.def.min_cooldown);
         }
         // boss ability timer
         let t2 = self.boss_timer - dt;
@@ -889,7 +1003,9 @@ impl BossBattle {
     pub fn from_eventdef(assets_root: &Path, event: BossEventDef) -> Result<BossBattle, String> {
         let boss = BossDef::load(assets_root, event.bosslevel)?;
         let mut b = BossBattle::new(boss, event);
-        if let Ok(x) = std::fs::read_to_string(assets_root.join("xml/gameplay/misc/debugtweakables.xml")) {
+        if let Ok(x) =
+            std::fs::read_to_string(assets_root.join("xml/gameplay/misc/debugtweakables.xml"))
+        {
             if let Some(t) = BossAiTweaks::from_xml(&x) {
                 b.tweaks = t;
             }
@@ -920,11 +1036,17 @@ impl BossBattle {
             self.cars.insert(k.id, d);
             if !k.is_player {
                 // CRaceAI::SetAsBoss @0018c92c: this+0x1a8 = 1; CCar::LoadBossAbilities(bosslevel, ...)
-                self.ai.insert(k.id, BossAi::new(self.boss.clone(), self.tweaks));
+                self.ai
+                    .insert(k.id, BossAi::new(self.boss.clone(), self.tweaks));
                 effects.push(CarEffect::Other {
                     tag: "SetAsBoss",
                     car: Some(k.id),
-                    vals: [self.event.bosslevel as f32, self.boss.ability_count() as f32, 0.0, 0.0],
+                    vals: [
+                        self.event.bosslevel as f32,
+                        self.boss.ability_count() as f32,
+                        0.0,
+                        0.0,
+                    ],
                     pos: Vec3::ZERO,
                 });
             }
@@ -969,7 +1091,10 @@ impl BossBattle {
 
     fn local_player(&self) -> Option<CarId> {
         // lowest-id human; the host normally has exactly one
-        self.cars.keys().copied().find(|id| !self.ai.contains_key(id))
+        self.cars
+            .keys()
+            .copied()
+            .find(|id| !self.ai.contains_key(id))
     }
 
     /// `CheckGameOverCondition` @0017d860 (FruitRush @0017e084): true when every human car is done. The original
@@ -977,7 +1102,11 @@ impl BossBattle {
     /// UNRESOLVED fields +0x4d4 / +0x1b60 (treated as 0): a car counts as done once its data state left 1. With no
     /// human players the original returns true immediately.
     pub fn check_game_over(&self) -> bool {
-        let mut humans = self.cars.iter().filter(|(id, _)| !self.ai.contains_key(id)).peekable();
+        let mut humans = self
+            .cars
+            .iter()
+            .filter(|(id, _)| !self.ai.contains_key(id))
+            .peekable();
         if humans.peek().is_none() {
             return true;
         }
@@ -988,7 +1117,9 @@ impl BossBattle {
     /// `1 + (score > Star2) + (score > Star3)` (strict compares; Star1 never raises the result; a finished
     /// race therefore always yields at least 1).
     pub fn stars_from_score(&self, score: i64) -> u8 {
-        let Some(p) = self.local_player() else { return 0 };
+        let Some(p) = self.local_player() else {
+            return 0;
+        };
         if self.cars[&p].state == DataState::Running {
             return 0;
         }
@@ -1015,7 +1146,13 @@ impl GameModeRules for BossBattle {
 
     /// `CGameModeBossBattle::Update` @0017db10 (FruitRush @0017e2b4) then `CGameMode::Update` ->
     /// `ProcessUpdate` @0017caac (per-car data update) plus the boss AI ability scheduling.
-    fn update(&mut self, dt: f32, karts: &[KartState], effects: &mut Vec<CarEffect>, events: &mut Vec<ModeEvent>) {
+    fn update(
+        &mut self,
+        dt: f32,
+        karts: &[KartState],
+        effects: &mut Vec<CarEffect>,
+        events: &mut Vec<ModeEvent>,
+    ) {
         if !self.initialised {
             self.initialise_car_data(karts, effects);
         }
@@ -1029,7 +1166,10 @@ impl GameModeRules for BossBattle {
                 self.bonus_awarded = true;
                 self.bonus_counter += BOSS_DESTROYED_BONUS; // CScoreCounterBonus::AddScore (counter 6)
                 if let Some(p) = self.local_player() {
-                    events.push(ModeEvent::ScoreChanged { car: p, score: self.total_score() });
+                    events.push(ModeEvent::ScoreChanged {
+                        car: p,
+                        score: self.total_score(),
+                    });
                 }
             }
         }
@@ -1059,7 +1199,9 @@ impl GameModeRules for BossBattle {
                 let rng = &mut self.rng;
                 let mut draw = || rng.next01();
                 for k in karts.iter().filter(|k| !k.is_player) {
-                    let Some(ai) = self.ai.get_mut(&k.id) else { continue };
+                    let Some(ai) = self.ai.get_mut(&k.id) else {
+                        continue;
+                    };
                     let d = k.pos - player.pos;
                     let dist_sq = d.x * d.x + d.y * d.y + d.z * d.z;
                     let delta_s = k.spline_distance - player.spline_distance;
@@ -1075,11 +1217,19 @@ impl GameModeRules for BossBattle {
                                 effects.push(CarEffect::Other {
                                     tag: "TriggerBossAbility",
                                     car: Some(k.id),
-                                    vals: [i as f32, ai.def.abilities[i].kind as u32 as f32, 0.0, 0.0],
+                                    vals: [
+                                        i as f32,
+                                        ai.def.abilities[i].kind as u32 as f32,
+                                        0.0,
+                                        0.0,
+                                    ],
                                     pos: Vec3::ZERO,
                                 });
                                 if plays_battle_puff(k.character) {
-                                    effects.push(CarEffect::Sound { name: "ABY_battle_puff".to_string(), car: Some(k.id) });
+                                    effects.push(CarEffect::Sound {
+                                        name: "ABY_battle_puff".to_string(),
+                                        car: Some(k.id),
+                                    });
                                 }
                             }
                         }
@@ -1102,7 +1252,11 @@ impl GameModeRules for BossBattle {
                 };
                 let is_ai = self.ai.contains_key(car);
                 if let Some(d) = self.cars.get_mut(car) {
-                    d.state = if completed { DataState::Completed } else { DataState::Failed };
+                    d.state = if completed {
+                        DataState::Completed
+                    } else {
+                        DataState::Failed
+                    };
                     d.final_position = d.position; // piVar13[3] = car+0x1a9c
                 }
                 if !is_ai && self.check_game_over() {
@@ -1132,7 +1286,9 @@ impl GameModeRules for BossBattle {
                 "BaseScore" => self.base_score = *value as i64,
                 _ => {}
             },
-            ModeInput::Smashed { .. } | ModeInput::CarHitCar { .. } | ModeInput::ProjectileHit { .. } => {}
+            ModeInput::Smashed { .. }
+            | ModeInput::CarHitCar { .. }
+            | ModeInput::ProjectileHit { .. } => {}
             ModeInput::GatePassed { .. } => {}
         }
     }
@@ -1166,7 +1322,12 @@ mod tests {
 
     fn root() -> Option<PathBuf> {
         let p = PathBuf::from(ASSETS292);
-        if p.join("xml").join("characters").join("charxml").join("boss_001.xml").exists() {
+        if p.join("xml")
+            .join("characters")
+            .join("charxml")
+            .join("boss_001.xml")
+            .exists()
+        {
             Some(p)
         } else {
             None
@@ -1174,7 +1335,15 @@ mod tests {
     }
 
     fn kart(id: usize, player: bool, pos: u32, p: Vec3, spline: f32) -> KartState {
-        KartState { id, is_player: player, race_position: pos, pos: p, spline_distance: spline, race_time: 1.0, ..Default::default() }
+        KartState {
+            id,
+            is_player: player,
+            race_position: pos,
+            pos: p,
+            spline_distance: spline,
+            race_time: 1.0,
+            ..Default::default()
+        }
     }
 
     fn bb(stars: Option<[i32; 3]>, kind: &str) -> BossBattle {
@@ -1186,7 +1355,12 @@ mod tests {
 <MinDistance>1.0</MinDistance><MaxDistance>55.0</MaxDistance><ReleaseTime>1.475</ReleaseTime></Ability></Character>"#,
         )
         .unwrap();
-        let mut ev = BossEventDef { bosslevel: 1, game_mode: kind.to_string(), stars, ..Default::default() };
+        let mut ev = BossEventDef {
+            bosslevel: 1,
+            game_mode: kind.to_string(),
+            stars,
+            ..Default::default()
+        };
         ev.stars = stars;
         BossBattle::new(boss, ev)
     }
@@ -1195,14 +1369,26 @@ mod tests {
     fn ability_type_mapping() {
         use AbilityType::*;
         assert_eq!(AbilityType::from_type_string("ObjectSpawn"), ObjectSpawn);
-        assert_eq!(AbilityType::from_type_string("StellaBossAbility"), StellaBossAbility);
-        assert_eq!(AbilityType::from_type_string("ChuckBossAbility") as u32, 0x14);
-        assert_eq!(AbilityType::from_type_string("KingPigBossAbility") as u32, 0x15);
+        assert_eq!(
+            AbilityType::from_type_string("StellaBossAbility"),
+            StellaBossAbility
+        );
+        assert_eq!(
+            AbilityType::from_type_string("ChuckBossAbility") as u32,
+            0x14
+        );
+        assert_eq!(
+            AbilityType::from_type_string("KingPigBossAbility") as u32,
+            0x15
+        );
         assert_eq!(AbilityType::from_type_string("nonsense"), Unknown);
         assert!(!RedSpeedBoost.creates_ability()); // CreateBossAbility case 2 -> null
         assert!(!MoustacheAbility.creates_ability());
         assert!(MoustacheBossAbility.creates_ability());
-        assert_eq!(OvertakeSpeedBoost.class_name(), Some("COvertakeSpeedAbility"));
+        assert_eq!(
+            OvertakeSpeedBoost.class_name(),
+            Some("COvertakeSpeedAbility")
+        );
     }
 
     #[test]
@@ -1242,7 +1428,9 @@ mod tests {
         let mut tw = BossAiTweaks::default();
         tw.ability_distance = 20.0;
         let mut ai3 = BossAi::new(b.boss.clone(), tw);
-        assert!(ai3.update(5.0, 15.0 * 15.0, -1.0, &mut r, true).contains(&BossTrigger::PilotAbility));
+        assert!(ai3
+            .update(5.0, 15.0 * 15.0, -1.0, &mut r, true)
+            .contains(&BossTrigger::PilotAbility));
         b.abilities_enabled = false;
     }
 
@@ -1251,10 +1439,28 @@ mod tests {
         let mut m = bb(Some([100, 200, 300]), "BOSS_BATTLE");
         let mut fx = Vec::new();
         let mut ev = Vec::new();
-        let ks = |pp: u32, bp: u32| vec![kart(0, true, pp, Vec3::ZERO, 10.0), kart(1, false, bp, Vec3::new(0.0, 0.0, 5.0), 15.0)];
+        let ks = |pp: u32, bp: u32| {
+            vec![
+                kart(0, true, pp, Vec3::ZERO, 10.0),
+                kart(1, false, bp, Vec3::new(0.0, 0.0, 5.0), 15.0),
+            ]
+        };
         m.update(0.1, &ks(1, 2), &mut fx, &mut ev);
-        assert!(fx.iter().any(|e| matches!(e, CarEffect::Other { tag: "SetAsBoss", car: Some(1), .. })));
-        assert!(fx.iter().any(|e| matches!(e, CarEffect::Other { tag: "GameField3244", .. })));
+        assert!(fx.iter().any(|e| matches!(
+            e,
+            CarEffect::Other {
+                tag: "SetAsBoss",
+                car: Some(1),
+                ..
+            }
+        )));
+        assert!(fx.iter().any(|e| matches!(
+            e,
+            CarEffect::Other {
+                tag: "GameField3244",
+                ..
+            }
+        )));
         // boss finishing first does not end the mode
         m.on_input(&ModeInput::KartFinished { car: 1, time: 50.0 }, &mut ev);
         assert_eq!(m.state(), ModeState::Running);
@@ -1263,7 +1469,10 @@ mod tests {
         m.on_input(&ModeInput::KartFinished { car: 0, time: 60.0 }, &mut ev);
         assert_eq!(m.state(), ModeState::Lost);
         assert_eq!(m.stars(), 0);
-        assert!(matches!(ev.last(), Some(ModeEvent::Finished { won: false, .. })));
+        assert!(matches!(
+            ev.last(),
+            Some(ModeEvent::Finished { won: false, .. })
+        ));
 
         let mut m = bb(Some([100, 200, 300]), "BOSS_BATTLE");
         let mut ev = Vec::new();
@@ -1274,14 +1483,42 @@ mod tests {
         assert!(m.check_game_over());
         // score 0 -> 1 star minimum on a win
         assert_eq!(m.stars(), 1);
-        m.on_input(&ModeInput::Other { tag: "BaseScore", car: None, value: 250.0 }, &mut ev);
+        m.on_input(
+            &ModeInput::Other {
+                tag: "BaseScore",
+                car: None,
+                value: 250.0,
+            },
+            &mut ev,
+        );
         assert_eq!(m.stars(), 2);
-        m.on_input(&ModeInput::Other { tag: "BaseScore", car: None, value: 301.0 }, &mut ev);
+        m.on_input(
+            &ModeInput::Other {
+                tag: "BaseScore",
+                car: None,
+                value: 301.0,
+            },
+            &mut ev,
+        );
         assert_eq!(m.stars(), 3);
         // combat events change nothing
         let before = m.score();
-        m.on_input(&ModeInput::ProjectileHit { owner: 1, victim: 0, kind: "x".into() }, &mut ev);
-        m.on_input(&ModeInput::CarHitCar { attacker: 0, victim: 1, speed: 20.0 }, &mut ev);
+        m.on_input(
+            &ModeInput::ProjectileHit {
+                owner: 1,
+                victim: 0,
+                kind: "x".into(),
+            },
+            &mut ev,
+        );
+        m.on_input(
+            &ModeInput::CarHitCar {
+                attacker: 0,
+                victim: 1,
+                speed: 20.0,
+            },
+            &mut ev,
+        );
         assert_eq!(m.score(), before);
     }
 
@@ -1289,13 +1526,30 @@ mod tests {
     fn boss_destroyed_bonus_once() {
         let mut m = bb(Some([1, 2, 3]), "BOSS_BATTLE");
         let (mut fx, mut ev) = (Vec::new(), Vec::new());
-        let ks = vec![kart(0, true, 1, Vec3::ZERO, 0.0), kart(1, false, 2, Vec3::ZERO, 0.0)];
+        let ks = vec![
+            kart(0, true, 1, Vec3::ZERO, 0.0),
+            kart(1, false, 2, Vec3::ZERO, 0.0),
+        ];
         m.update(0.1, &ks, &mut fx, &mut ev);
         assert!(!m.bonus_awarded());
-        m.on_input(&ModeInput::Other { tag: "PilotDetachTimer", car: Some(1), value: 2.0 }, &mut ev);
+        m.on_input(
+            &ModeInput::Other {
+                tag: "PilotDetachTimer",
+                car: Some(1),
+                value: 2.0,
+            },
+            &mut ev,
+        );
         m.update(0.1, &ks, &mut fx, &mut ev);
         assert!(!m.bonus_awarded());
-        m.on_input(&ModeInput::Other { tag: "PilotDetachTimer", car: Some(1), value: 0.0 }, &mut ev);
+        m.on_input(
+            &ModeInput::Other {
+                tag: "PilotDetachTimer",
+                car: Some(1),
+                value: 0.0,
+            },
+            &mut ev,
+        );
         m.update(0.1, &ks, &mut fx, &mut ev);
         assert!(m.bonus_awarded());
         assert_eq!(m.score(), 10000);
@@ -1309,7 +1563,10 @@ mod tests {
         assert_eq!(m.kind(), GameModeKind::BossFruitRush);
         m.set_fruit_target(10);
         let (mut fx, mut ev) = (Vec::new(), Vec::new());
-        let ks = vec![kart(0, true, 1, Vec3::ZERO, 0.0), kart(1, false, 2, Vec3::ZERO, 0.0)];
+        let ks = vec![
+            kart(0, true, 1, Vec3::ZERO, 0.0),
+            kart(1, false, 2, Vec3::ZERO, 0.0),
+        ];
         m.update(0.1, &ks, &mut fx, &mut ev);
         m.on_input(&ModeInput::SeedCollected { car: 0, count: 9 }, &mut ev);
         m.on_input(&ModeInput::KartFinished { car: 0, time: 30.0 }, &mut ev);
@@ -1355,11 +1612,19 @@ mod tests {
             let b = BossDef::load(&r, id).unwrap();
             assert_eq!(b.name, "Boss");
             assert_eq!(b.ability_count(), 1, "boss {id}");
-            assert!(b.abilities[0].creates_ability(), "boss {id}: {}", b.abilities[0].type_string);
+            assert!(
+                b.abilities[0].creates_ability(),
+                "boss {id}: {}",
+                b.abilities[0].type_string
+            );
             assert!(b.abilities[0].kind != AbilityType::Unknown);
             assert!(b.abilities[0].max_dist_sq > b.abilities[0].min_dist_sq);
             assert!(b.max_range > 0.0 && b.min_cooldown > 0.0 && b.max_cooldown >= b.min_cooldown);
-            assert!(b.ai_character_index(&names).is_some(), "boss {id} pilot {}", b.pilot_name);
+            assert!(
+                b.ai_character_index(&names).is_some(),
+                "boss {id} pilot {}",
+                b.pilot_name
+            );
             assert!(!b.kart_name_string_id.is_empty() && b.kart_upgrade_level >= 3);
         }
     }
@@ -1372,7 +1637,12 @@ mod tests {
         let mut no_stars = 0;
         for (p, e) in &evs {
             assert_eq!(e.game_mode, "BOSS_BATTLE", "{}", p.display());
-            assert!((1..=33).contains(&e.bosslevel), "{}: bosslevel {}", p.display(), e.bosslevel);
+            assert!(
+                (1..=33).contains(&e.bosslevel),
+                "{}: bosslevel {}",
+                p.display(),
+                e.bosslevel
+            );
             assert!(BossDef::path(&r, e.bosslevel).exists());
             match e.stars {
                 Some([a, b, c]) => assert!(a <= b && b <= c, "{}", p.display()),
@@ -1392,7 +1662,8 @@ mod tests {
         let dbg = std::fs::read_to_string(r.join("xml/gameplay/misc/debugtweakables.xml")).unwrap();
         let t = BossAiTweaks::from_xml(&dbg).unwrap();
         assert_eq!(t, BossAiTweaks::default());
-        let cl = std::fs::read_to_string(r.join("xml/gameplay/misc/characterlevelling.xml")).unwrap();
+        let cl =
+            std::fs::read_to_string(r.join("xml/gameplay/misc/characterlevelling.xml")).unwrap();
         let x = BossXpRewards::from_characterlevelling_xml(&cl).unwrap();
         assert_eq!(x.xp_for_position(1), 50);
         assert_eq!(x.xp_for_position(2), 10);
@@ -1408,7 +1679,12 @@ mod tests {
             let users: Vec<String> = evs
                 .iter()
                 .filter(|(_, e)| e.bosslevel == b.id)
-                .map(|(p, _)| p.file_stem().unwrap().to_string_lossy().replace("eventdef_", ""))
+                .map(|(p, _)| {
+                    p.file_stem()
+                        .unwrap()
+                        .to_string_lossy()
+                        .replace("eventdef_", "")
+                })
                 .collect();
             let a = &b.abilities[0];
             println!(

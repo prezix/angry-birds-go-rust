@@ -29,30 +29,30 @@ use crate::modes::types::*;
 use glam::Vec3;
 use std::collections::HashMap;
 
-#[path = "abilities/speed.rs"]
-pub mod speed;
 #[path = "abilities/bomb.rs"]
 pub mod bomb;
-#[path = "abilities/terence.rs"]
-pub mod terence;
+#[path = "abilities/boss.rs"]
+pub mod boss;
+#[path = "abilities/bubbles.rs"]
+pub mod bubbles;
 #[path = "abilities/hal.rs"]
 pub mod hal;
 #[path = "abilities/kingpig.rs"]
 pub mod kingpig;
 #[path = "abilities/matilda.rs"]
 pub mod matilda;
+#[path = "abilities/minion.rs"]
+pub mod minion;
 #[path = "abilities/moustache.rs"]
 pub mod moustache;
 #[path = "abilities/objectspawn.rs"]
 pub mod objectspawn;
+#[path = "abilities/speed.rs"]
+pub mod speed;
 #[path = "abilities/stella.rs"]
 pub mod stella;
-#[path = "abilities/bubbles.rs"]
-pub mod bubbles;
-#[path = "abilities/minion.rs"]
-pub mod minion;
-#[path = "abilities/boss.rs"]
-pub mod boss;
+#[path = "abilities/terence.rs"]
+pub mod terence;
 
 // =====================================================================================================================
 // Constants resolved from the binary / shipped data
@@ -103,7 +103,15 @@ pub struct DebugBools {
 
 impl Default for DebugBools {
     fn default() -> Self {
-        DebugBools { ability_cam: false, b25: false, b29: false, b56: false, buy_pre_race: false, buy_in_race: true, b77: false }
+        DebugBools {
+            ability_cam: false,
+            b25: false,
+            b29: false,
+            b56: false,
+            buy_pre_race: false,
+            buy_in_race: true,
+            b77: false,
+        }
     }
 }
 
@@ -245,7 +253,9 @@ impl BirdAbility {
     /// else 1.
     pub fn charges_per_purchase(self) -> i32 {
         match self {
-            BirdAbility::BlueSpeedBoost | BirdAbility::Moustache | BirdAbility::MinionDefence => CHARGES_PER_PURCHASE_MULTI,
+            BirdAbility::BlueSpeedBoost | BirdAbility::Moustache | BirdAbility::MinionDefence => {
+                CHARGES_PER_PURCHASE_MULTI
+            }
             _ => 1,
         }
     }
@@ -254,7 +264,10 @@ impl BirdAbility {
     /// Moustache(0xe), Hal(0xf), Matilda(0x10); false for everything else.
     pub fn should_ghost_use_ai(self) -> bool {
         use BirdAbility::*;
-        matches!(self, Bomb | MinionDefence | StellaDefence | TerenceRage | Moustache | Hal | Matilda)
+        matches!(
+            self,
+            Bomb | MinionDefence | StellaDefence | TerenceRage | Moustache | Hal | Matilda
+        )
     }
 }
 
@@ -307,7 +320,9 @@ fn parse_f32(s: &str) -> Option<f32> {
     s.trim().parse::<f32>().ok()
 }
 
-fn elem_children<'a, 'i>(n: roxmltree::Node<'a, 'i>) -> impl Iterator<Item = roxmltree::Node<'a, 'i>> {
+fn elem_children<'a, 'i>(
+    n: roxmltree::Node<'a, 'i>,
+) -> impl Iterator<Item = roxmltree::Node<'a, 'i>> {
     n.children().filter(|c| c.is_element())
 }
 
@@ -328,8 +343,14 @@ impl AbilityParams {
             let tag = c.tag_name().name().to_string();
             match tag.as_str() {
                 "AIActivationTime" => {
-                    let min = c.attribute("minTime").and_then(parse_f32).unwrap_or(AI_ACTIVATION_TIME_DEFAULT);
-                    let max = c.attribute("maxTime").and_then(parse_f32).unwrap_or(AI_ACTIVATION_TIME_DEFAULT);
+                    let min = c
+                        .attribute("minTime")
+                        .and_then(parse_f32)
+                        .unwrap_or(AI_ACTIVATION_TIME_DEFAULT);
+                    let max = c
+                        .attribute("maxTime")
+                        .and_then(parse_f32)
+                        .unwrap_or(AI_ACTIVATION_TIME_DEFAULT);
                     p.ai_activation = Some((min, max));
                 }
                 "ReuseDelays" => {
@@ -338,7 +359,10 @@ impl AbilityParams {
                         p.reuse_default = d.attribute("value").and_then(parse_f32);
                     }
                     for d in elem_children(c).filter(|d| d.tag_name().name() == "Delay") {
-                        if let Some(num) = d.attribute("number").and_then(|s| s.trim().parse::<i32>().ok()) {
+                        if let Some(num) = d
+                            .attribute("number")
+                            .and_then(|s| s.trim().parse::<i32>().ok())
+                        {
                             let v = d.attribute("value").and_then(parse_f32).unwrap_or(0.0);
                             p.reuse_delays.push((num, v));
                         }
@@ -348,10 +372,19 @@ impl AbilityParams {
                     let min_n = child_named(c, "MinLevel");
                     let max_n = child_named(c, "MaxLevel");
                     if min_n.is_some() || max_n.is_some() {
-                        let rd = |n: Option<roxmltree::Node>| n.and_then(|n| n.text()).and_then(parse_f32);
-                        p.levels.insert(tag, RawLevel { min: rd(min_n), max: rd(max_n) });
+                        let rd = |n: Option<roxmltree::Node>| {
+                            n.and_then(|n| n.text()).and_then(parse_f32)
+                        };
+                        p.levels.insert(
+                            tag,
+                            RawLevel {
+                                min: rd(min_n),
+                                max: rd(max_n),
+                            },
+                        );
                     } else {
-                        p.texts.insert(tag, c.text().unwrap_or("").trim().to_string());
+                        p.texts
+                            .insert(tag, c.text().unwrap_or("").trim().to_string());
                     }
                 }
             }
@@ -366,8 +399,18 @@ impl AbilityParams {
         let root = doc.root_element();
         let node = child_named(root, "Ability")?;
         let mut p = AbilityParams::from_node(node);
-        let txt = |n: &str| child_named(root, n).and_then(|c| c.text()).unwrap_or("").trim().to_string();
-        p.effects = AbilityEffectNames { start: txt("AbilityEffectName"), end: txt("AbilityEndEffectName"), dust: txt("AbilityDustEffectName") };
+        let txt = |n: &str| {
+            child_named(root, n)
+                .and_then(|c| c.text())
+                .unwrap_or("")
+                .trim()
+                .to_string()
+        };
+        p.effects = AbilityEffectNames {
+            start: txt("AbilityEffectName"),
+            end: txt("AbilityEndEffectName"),
+            dust: txt("AbilityDustEffectName"),
+        };
         Some(p)
     }
 
@@ -375,14 +418,18 @@ impl AbilityParams {
     /// counts the `Ability` elements).
     pub fn from_boss_xml(xml: &str, index: usize) -> Option<AbilityParams> {
         let doc = roxmltree::Document::parse(xml).ok()?;
-        let node = elem_children(doc.root_element()).filter(|c| c.tag_name().name() == "Ability").nth(index)?;
+        let node = elem_children(doc.root_element())
+            .filter(|c| c.tag_name().name() == "Ability")
+            .nth(index)?;
         Some(AbilityParams::from_node(node))
     }
 
     /// Number of `<Ability>` elements (`CBaseAbility::GetBossAbilityCount @001bb57c`).
     pub fn boss_ability_count(xml: &str) -> usize {
         match roxmltree::Document::parse(xml) {
-            Ok(doc) => elem_children(doc.root_element()).filter(|c| c.tag_name().name() == "Ability").count(),
+            Ok(doc) => elem_children(doc.root_element())
+                .filter(|c| c.tag_name().name() == "Ability")
+                .count(),
             Err(_) => 0,
         }
     }
@@ -394,7 +441,10 @@ impl AbilityParams {
 
     /// The shared-type view of a leveled child: missing sides are 0 (the integer loaders' default).
     pub fn level_value(&self, key: &str) -> Option<LevelValue> {
-        self.levels.get(key).map(|r| LevelValue { min: r.min.unwrap_or(0.0), max: r.max.unwrap_or(0.0) })
+        self.levels.get(key).map(|r| LevelValue {
+            min: r.min.unwrap_or(0.0),
+            max: r.max.unwrap_or(0.0),
+        })
     }
 
     /// `CBaseAbility::GetAbilityFloatForLevel @001bbc18` (and the inlined copies in `LoadAbilityValuesFromXML`):
@@ -419,7 +469,10 @@ impl AbilityParams {
 
     /// `CXmlUtil::GetFloat/GetFloatOrDefault(node, key[, default])`: child element text as a float.
     pub fn scalar_f32(&self, key: &str, default: f32) -> f32 {
-        self.texts.get(key).and_then(|s| parse_f32(s)).unwrap_or(default)
+        self.texts
+            .get(key)
+            .and_then(|s| parse_f32(s))
+            .unwrap_or(default)
     }
 
     /// Child element text (e.g. boss `<ObjectType>`).
@@ -565,17 +618,47 @@ pub enum WorldRequest {
         sleep: bool,
     },
     /// Change an existing smackable (None = keep). `pos`/`vel` replace the body's; `forward/up` re-orient; `gravity` toggles; `sleep` false wakes it.
-    UpdateSmackable { handle: u32, pos: Option<Vec3>, vel: Option<Vec3>, ang_vel: Option<Vec3>, forward_up: Option<(Vec3, Vec3)>, scale: Option<f32>, gravity: Option<bool>, sleep: Option<bool> },
+    UpdateSmackable {
+        handle: u32,
+        pos: Option<Vec3>,
+        vel: Option<Vec3>,
+        ang_vel: Option<Vec3>,
+        forward_up: Option<(Vec3, Vec3)>,
+        scale: Option<f32>,
+        gravity: Option<bool>,
+        sleep: Option<bool>,
+    },
     /// Remove the smackable; `shatter` = `CSmackable::Shatter` (breaks into fragments + effect) else silent removal (`RemoveRigidBody`).
-    RemoveSmackable { handle: u32, shatter: bool },
+    RemoveSmackable {
+        handle: u32,
+        shatter: bool,
+    },
     /// A spherical shield collision object (`CMinionDefenceShield`, `CStellaDefenceShield`, `CBubblesBall`): follows `pos`, blocks / bounces
     /// other cars' bodies and projectiles while `enabled`; `model` is the visual (xgm under `pak/`, empty = none), drawn at `pos` with `radius`.
-    SetShield { handle: u32, owner: CarId, pos: Vec3, radius: f32, enabled: bool, model: String },
+    SetShield {
+        handle: u32,
+        owner: CarId,
+        pos: Vec3,
+        radius: f32,
+        enabled: bool,
+        model: String,
+    },
     /// Remove a shield object.
-    RemoveShield { handle: u32 },
+    RemoveShield {
+        handle: u32,
+    },
     /// A purely visual model instance (`CXGSAssetManager::LoadModel` + manual render in `OnCarRender`): pos + forward/up + uniform scale. Host draws it until removed.
-    SetVisual { handle: u32, model: String, pos: Vec3, forward: Vec3, up: Vec3, scale: f32 },
-    RemoveVisual { handle: u32 },
+    SetVisual {
+        handle: u32,
+        model: String,
+        pos: Vec3,
+        forward: Vec3,
+        up: Vec3,
+        scale: f32,
+    },
+    RemoveVisual {
+        handle: u32,
+    },
 }
 
 /// What the world tells an ability back (the callbacks the original registers: `ObjectCollisionCallback`,
@@ -584,13 +667,29 @@ pub enum WorldRequest {
 pub enum WorldEvent {
     /// `ObjectCollisionCallback(CSmackable*, ctx)`: smackable `handle` collided with car `car` (None = world / another body) at `pos`; `vel` = the
     /// smackable's velocity, `impulse` = the hit magnitude.
-    SmackableHit { handle: u32, car: Option<CarId>, pos: Vec3, vel: Vec3, impulse: f32 },
+    SmackableHit {
+        handle: u32,
+        car: Option<CarId>,
+        pos: Vec3,
+        vel: Vec3,
+        impulse: f32,
+    },
     /// The smackable was smashed (`RegisterCallbackOnSmashed` callback): `pos` = where.
     SmackableSmashed { handle: u32, pos: Vec3 },
     /// The smackable touched the ground (first contact after being airborne).
-    SmackableGround { handle: u32, pos: Vec3, normal: Vec3, speed: f32 },
+    SmackableGround {
+        handle: u32,
+        pos: Vec3,
+        normal: Vec3,
+        speed: f32,
+    },
     /// `ShieldCollision`: a car / object of `other` pushed into the shield `handle` with `impulse`.
-    ShieldHit { handle: u32, other: Option<CarId>, pos: Vec3, impulse: f32 },
+    ShieldHit {
+        handle: u32,
+        other: Option<CarId>,
+        pos: Vec3,
+        impulse: f32,
+    },
 }
 
 impl Default for AbilityEnv {
@@ -758,7 +857,12 @@ impl AbilityBase {
     /// `CBaseAbility::UpdateReuseDelay @001bb3e0`: the table entry whose number is `uses + 1`, else the default.
     pub fn update_reuse_delay(&mut self) {
         let want = self.uses + 1;
-        self.reuse_delay = self.reuse_table.iter().find(|(n, _)| *n == want).map(|(_, v)| *v).unwrap_or(self.reuse_delay_default);
+        self.reuse_delay = self
+            .reuse_table
+            .iter()
+            .find(|(n, _)| *n == want)
+            .map(|(_, v)| *v)
+            .unwrap_or(self.reuse_delay_default);
     }
 }
 
@@ -823,7 +927,12 @@ pub trait Ability {
     }
     /// (added by the KingPig port) `OnCarCollision(.., CXGSRigidBody* other, ..)` with the data the original's overrides read:
     /// `hit_world` = the collision partner pointer is null (static world). Default: [`Ability::on_collision`].
-    fn on_collision_ex(&mut self, _hit_world: bool, _kart: &KartState, _out: &mut Vec<CarEffect>) -> f32 {
+    fn on_collision_ex(
+        &mut self,
+        _hit_world: bool,
+        _kart: &KartState,
+        _out: &mut Vec<CarEffect>,
+    ) -> f32 {
         self.on_collision()
     }
     /// slot 0x50 `OnCarImpactDamage(pos, damage)`: base does nothing (the caller keeps `damage`).
@@ -909,7 +1018,13 @@ pub trait Ability {
     fn on_world_event(&mut self, _ev: &WorldEvent, _kart: &KartState, _out: &mut Vec<CarEffect>) {}
     /// Host: this car was hit by `damage` of bodywork damage / an explosion from `source`; return the damage that still applies
     /// (shields absorb). Called before the host applies `CarEffect::Damage` to this car. Default = unchanged.
-    fn absorb_damage(&mut self, damage: f32, _from_explosion: bool, _kart: &KartState, _out: &mut Vec<CarEffect>) -> f32 {
+    fn absorb_damage(
+        &mut self,
+        damage: f32,
+        _from_explosion: bool,
+        _kart: &KartState,
+        _out: &mut Vec<CarEffect>,
+    ) -> f32 {
         damage
     }
     /// `CBaseAbility::OnCarRender`: extra models the ability draws this frame (shields, bubbles, boomerangs that are not smackables).
@@ -981,19 +1096,34 @@ pub fn base_trigger<A: Ability + ?Sized>(a: &mut A, kart: &KartState, out: &mut 
         b.effect_timer = b.effect_duration;
         // non-player drivers: pilot animation state 0xb
         if b.play_anim && !kart.is_player {
-            out.push(CarEffect::Other { tag: "CPilotAnimationHandler::SetAnimState", car: Some(kart.id), vals: [11.0, 0.0, 0.0, 0.0], pos: kart.pos });
+            out.push(CarEffect::Other {
+                tag: "CPilotAnimationHandler::SetAnimState",
+                car: Some(kart.id),
+                vals: [11.0, 0.0, 0.0, 0.0],
+                pos: kart.pos,
+            });
         }
     }
     if a.can_trigger_effects() {
         a.trigger_effects(kart, out);
     }
     let is_boss = a.base().is_boss;
-    out.push(CarEffect::Other { tag: "ABKSound::CVoiceController::OnAbilityTriggered", car: Some(kart.id), vals: [kart.character as f32, 0.0, 0.0, 0.0], pos: kart.pos });
+    out.push(CarEffect::Other {
+        tag: "ABKSound::CVoiceController::OnAbilityTriggered",
+        car: Some(kart.id),
+        vals: [kart.character as f32, 0.0, 0.0, 0.0],
+        pos: kart.pos,
+    });
     if kart.character != 1 {
         out.push(CarEffect::Other {
             tag: "ABKSound::CAbilityController::OnAbilityStart",
             car: Some(kart.id),
-            vals: [kart.character as f32, if is_boss { 1.0 } else { 0.0 }, 0.0, 0.0],
+            vals: [
+                kart.character as f32,
+                if is_boss { 1.0 } else { 0.0 },
+                0.0,
+                0.0,
+            ],
             pos: kart.pos,
         });
     }
@@ -1002,9 +1132,18 @@ pub fn base_trigger<A: Ability + ?Sized>(a: &mut A, kart: &KartState, out: &mut 
 /// `CBaseAbility::TriggerPlayerAbility() @001b953c`. The debug branch (`GetDebugBool(0x16)`, ability slow-mo camera,
 /// shipped value false) is not ported. When the ability has charges it triggers, bumps `uses` and loads the reuse delay
 /// of the NEXT use (`Delay number == uses_before + 2`, else the default).
-pub fn base_trigger_player<A: Ability + ?Sized>(a: &mut A, kart: &KartState, out: &mut Vec<CarEffect>) {
+pub fn base_trigger_player<A: Ability + ?Sized>(
+    a: &mut A,
+    kart: &KartState,
+    out: &mut Vec<CarEffect>,
+) {
     if a.base().play_anim {
-        out.push(CarEffect::Other { tag: "CPilotAnimationHandler::SetAnimState", car: Some(kart.id), vals: [11.0, 0.0, 0.0, 0.0], pos: kart.pos });
+        out.push(CarEffect::Other {
+            tag: "CPilotAnimationHandler::SetAnimState",
+            car: Some(kart.id),
+            vals: [11.0, 0.0, 0.0, 0.0],
+            pos: kart.pos,
+        });
     }
     if a.base().charges != 0 {
         a.trigger(kart, out); // slot 0x24
@@ -1012,13 +1151,22 @@ pub fn base_trigger_player<A: Ability + ?Sized>(a: &mut A, kart: &KartState, out
         let before = b.uses;
         b.uses = before + 1;
         let want = before + 2;
-        b.reuse_delay = b.reuse_table.iter().find(|(n, _)| *n == want).map(|(_, v)| *v).unwrap_or(b.reuse_delay_default);
+        b.reuse_delay = b
+            .reuse_table
+            .iter()
+            .find(|(n, _)| *n == want)
+            .map(|(_, v)| *v)
+            .unwrap_or(b.reuse_delay_default);
     }
 }
 
 /// `CBaseAbility::TriggerAbilityEffects() @001b9a44`: (re)spawns the character's ability particle effect on the car.
 /// Only non-boss abilities of characters that have an `AbilityEffectName`.
-pub fn base_trigger_effects<A: Ability + ?Sized>(a: &mut A, kart: &KartState, out: &mut Vec<CarEffect>) {
+pub fn base_trigger_effects<A: Ability + ?Sized>(
+    a: &mut A,
+    kart: &KartState,
+    out: &mut Vec<CarEffect>,
+) {
     let b = a.base_mut();
     if b.is_boss {
         return;
@@ -1027,22 +1175,39 @@ pub fn base_trigger_effects<A: Ability + ?Sized>(a: &mut A, kart: &KartState, ou
         return;
     }
     b.fx_alive = true;
-    out.push(CarEffect::Particle { name: b.env.effects.start.clone(), car: Some(kart.id), pos: kart.pos });
+    out.push(CarEffect::Particle {
+        name: b.env.effects.start.clone(),
+        car: Some(kart.id),
+        pos: kart.pos,
+    });
 }
 
 /// `CBaseAbility::StopEffects() @001b9b90`: removes the start effect (and sets `effect_timer = -1`), then spawns the
 /// character's end effect when it has one.
-pub fn base_stop_effects<A: Ability + ?Sized>(a: &mut A, kart: &KartState, out: &mut Vec<CarEffect>) {
+pub fn base_stop_effects<A: Ability + ?Sized>(
+    a: &mut A,
+    kart: &KartState,
+    out: &mut Vec<CarEffect>,
+) {
     let b = a.base_mut();
     if !b.fx_alive {
         return; // `if (this+0x2c != -1)`
     }
     b.fx_alive = false;
     b.effect_timer = -1.0;
-    out.push(CarEffect::Other { tag: "CXGSParticleEffectManager::RemoveEffect(ability)", car: Some(kart.id), vals: [0.0; 4], pos: kart.pos });
+    out.push(CarEffect::Other {
+        tag: "CXGSParticleEffectManager::RemoveEffect(ability)",
+        car: Some(kart.id),
+        vals: [0.0; 4],
+        pos: kart.pos,
+    });
     if !b.is_boss && !b.env.effects.end.is_empty() {
         b.end_fx_alive = true;
-        out.push(CarEffect::Particle { name: b.env.effects.end.clone(), car: Some(kart.id), pos: kart.pos });
+        out.push(CarEffect::Particle {
+            name: b.env.effects.end.clone(),
+            car: Some(kart.id),
+            pos: kart.pos,
+        });
     }
 }
 
@@ -1053,7 +1218,12 @@ pub fn base_finish<A: Ability + ?Sized>(a: &mut A, kart: &KartState, out: &mut V
         out.push(CarEffect::Other {
             tag: "ABKSound::CAbilityController::OnAbilityEnd",
             car: Some(kart.id),
-            vals: [kart.character as f32, if b.is_boss { 1.0 } else { 0.0 }, 0.0, 0.0],
+            vals: [
+                kart.character as f32,
+                if b.is_boss { 1.0 } else { 0.0 },
+                0.0,
+                0.0,
+            ],
             pos: kart.pos,
         });
     }
@@ -1062,23 +1232,41 @@ pub fn base_finish<A: Ability + ?Sized>(a: &mut A, kart: &KartState, out: &mut V
     b.boost_time = -1.0;
     // (player: CChallengeManager::Event - not modelled) pilot animation state 0xb only when `play_anim` is false
     if !b.play_anim {
-        out.push(CarEffect::Other { tag: "CPilotAnimationHandler::SetAnimState", car: Some(kart.id), vals: [11.0, 0.0, 0.0, 0.0], pos: kart.pos });
+        out.push(CarEffect::Other {
+            tag: "CPilotAnimationHandler::SetAnimState",
+            car: Some(kart.id),
+            vals: [11.0, 0.0, 0.0, 0.0],
+            pos: kart.pos,
+        });
     }
 }
 
 /// `CBaseAbility::OnCarIntegrate() @001b9de4`: the generic boost (`+Z force = rb+0x98 * BoostStrength` while the boost
 /// timer is positive) and the dust trail (on while ground contact and active, never for boss abilities).
-pub fn base_on_integrate<A: Ability + ?Sized>(a: &mut A, kart: &KartState, out: &mut Vec<CarEffect>) {
+pub fn base_on_integrate<A: Ability + ?Sized>(
+    a: &mut A,
+    kart: &KartState,
+    out: &mut Vec<CarEffect>,
+) {
     let b = a.base_mut();
     if b.boost_time > 0.0 {
-        out.push(CarEffect::BodyForce { car: kart.id, force_local: Vec3::new(0.0, 0.0, b.env.physics_dt * b.boost_strength), at_local: Vec3::ZERO });
+        out.push(CarEffect::BodyForce {
+            car: kart.id,
+            force_local: Vec3::new(0.0, 0.0, b.env.physics_dt * b.boost_strength),
+            at_local: Vec3::ZERO,
+        });
     }
     // dust trail state machine
     let dust_off = !b.triggered || (!b.active && b.effect_timer <= 0.0) || b.is_boss;
     if dust_off {
         if b.dust_on {
             if !b.env.effects.dust.is_empty() && b.dust_fx_alive {
-                out.push(CarEffect::Other { tag: "CXGSParticleEffectManager::RemoveEffect(dust)", car: Some(kart.id), vals: [0.0; 4], pos: kart.pos });
+                out.push(CarEffect::Other {
+                    tag: "CXGSParticleEffectManager::RemoveEffect(dust)",
+                    car: Some(kart.id),
+                    vals: [0.0; 4],
+                    pos: kart.pos,
+                });
                 b.dust_fx_alive = false;
             }
             b.dust_on = false;
@@ -1088,7 +1276,12 @@ pub fn base_on_integrate<A: Ability + ?Sized>(a: &mut A, kart: &KartState, out: 
     if kart.wheels_on_ground < 1 {
         if b.dust_on {
             if !b.env.effects.dust.is_empty() && b.dust_fx_alive {
-                out.push(CarEffect::Other { tag: "CXGSParticleEffectManager::RemoveEffect(dust)", car: Some(kart.id), vals: [0.0; 4], pos: kart.pos });
+                out.push(CarEffect::Other {
+                    tag: "CXGSParticleEffectManager::RemoveEffect(dust)",
+                    car: Some(kart.id),
+                    vals: [0.0; 4],
+                    pos: kart.pos,
+                });
                 b.dust_fx_alive = false;
             }
             b.dust_on = false;
@@ -1096,9 +1289,18 @@ pub fn base_on_integrate<A: Ability + ?Sized>(a: &mut A, kart: &KartState, out: 
     } else if !b.dust_on {
         if !b.env.effects.dust.is_empty() {
             if b.dust_fx_alive {
-                out.push(CarEffect::Other { tag: "CXGSParticleEffectManager::RemoveEffect(dust)", car: Some(kart.id), vals: [0.0; 4], pos: kart.pos });
+                out.push(CarEffect::Other {
+                    tag: "CXGSParticleEffectManager::RemoveEffect(dust)",
+                    car: Some(kart.id),
+                    vals: [0.0; 4],
+                    pos: kart.pos,
+                });
             }
-            out.push(CarEffect::Particle { name: b.env.effects.dust.clone(), car: Some(kart.id), pos: kart.pos });
+            out.push(CarEffect::Particle {
+                name: b.env.effects.dust.clone(),
+                car: Some(kart.id),
+                pos: kart.pos,
+            });
             b.dust_fx_alive = true;
         }
         b.dust_on = true;
@@ -1107,7 +1309,12 @@ pub fn base_on_integrate<A: Ability + ?Sized>(a: &mut A, kart: &KartState, out: 
 
 /// `CBaseAbility::OnCarAlwaysUpdate(dt) @001b9398`: counts the boost timer down. (The slow-mo ability camera
 /// bookkeeping `+0x48/+0x58` only runs with debug bool 0x16, shipped false - not ported.)
-pub fn base_always_update<A: Ability + ?Sized>(a: &mut A, dt: f32, _kart: &KartState, _out: &mut Vec<CarEffect>) {
+pub fn base_always_update<A: Ability + ?Sized>(
+    a: &mut A,
+    dt: f32,
+    _kart: &KartState,
+    _out: &mut Vec<CarEffect>,
+) {
     let b = a.base_mut();
     if b.boost_time > 0.0 {
         b.boost_time -= dt;
@@ -1118,7 +1325,12 @@ pub fn base_always_update<A: Ability + ?Sized>(a: &mut A, dt: f32, _kart: &KartS
 /// `GetDuration()` when it is exactly 0, otherwise `-= dt`); when it reaches 0 the ability finishes - and `boost_time`
 /// survives the finish (it is saved and restored around the call). The trailing
 /// `ABKSound::CAbilityController::OnAbilityUpdate` sound-controller tick carries no data and is not emitted.
-pub fn base_update<A: Ability + ?Sized>(a: &mut A, dt: f32, kart: &KartState, out: &mut Vec<CarEffect>) {
+pub fn base_update<A: Ability + ?Sized>(
+    a: &mut A,
+    dt: f32,
+    kart: &KartState,
+    out: &mut Vec<CarEffect>,
+) {
     {
         let b = a.base_mut();
         if b.effect_timer > 0.0 {
@@ -1169,7 +1381,11 @@ pub fn base_can_trigger(b: &AbilityBase, kart: &KartState) -> bool {
 /// the ability; otherwise `input` is returned.
 pub fn base_cam_behind_mod(b: &AbilityBase, duration: f32, input: f32) -> f32 {
     if b.cam_behind_mod >= 0.0 {
-        let rem = if b.time_remaining <= 0.0 { 0.0 } else { b.time_remaining };
+        let rem = if b.time_remaining <= 0.0 {
+            0.0
+        } else {
+            b.time_remaining
+        };
         (1.0 - (duration - rem) / duration) * b.cam_behind_mod
     } else {
         input
@@ -1183,7 +1399,11 @@ pub fn base_cam_behind_mod(b: &AbilityBase, duration: f32, input: f32) -> f32 {
 /// `CBaseAbility::CreateAbility(EBirdAbility, CCar*) @001ba9e8` + `Init @001bbd9c` (the xml node is `params`; `level` is
 /// `CCar+0x1a60`). Returns `None` for ids the original maps to a null (5, 6, 10, 13, 17..19) and for classes that are
 /// not ported yet (phase 2 adds their arms here).
-pub fn create_ability_by_enum(id: BirdAbility, params: &AbilityParams, level: f32) -> Option<Box<dyn Ability>> {
+pub fn create_ability_by_enum(
+    id: BirdAbility,
+    params: &AbilityParams,
+    level: f32,
+) -> Option<Box<dyn Ability>> {
     use BirdAbility::*;
     let mut a: Box<dyn Ability> = match id {
         SpeedBoost => Box::new(speed::SpeedAbility::new(level)),
@@ -1218,7 +1438,11 @@ pub fn create_ability(name: &str, params: &AbilityParams, level: f32) -> Option<
 
 /// `CBaseAbility::CreateBossAbility(int boss, CCar*, int index) @001bb92c` + `InitBoss @001bbee0`: `ty` is the `type`
 /// attribute of the `index`-th `<Ability>` (`GetBossAbilityType @001bb664`). Boss abilities have `is_boss = true`.
-pub fn create_boss_ability_by_enum(id: BirdAbility, params: &AbilityParams, level: f32) -> Option<Box<dyn Ability>> {
+pub fn create_boss_ability_by_enum(
+    id: BirdAbility,
+    params: &AbilityParams,
+    level: f32,
+) -> Option<Box<dyn Ability>> {
     use BirdAbility::*;
     let mut a: Box<dyn Ability> = match id {
         OvertakeSpeedBoost => Box::new(speed::OvertakeSpeedAbility::new(level)),
@@ -1236,11 +1460,16 @@ pub fn create_boss_ability_by_enum(id: BirdAbility, params: &AbilityParams, leve
         _ => return None,
     };
     a.load_values(params);
+    a.base_mut().is_boss = true;
     Some(a)
 }
 
 /// Boss factory by the xml `type` string.
-pub fn create_boss_ability(ty: &str, params: &AbilityParams, level: f32) -> Option<Box<dyn Ability>> {
+pub fn create_boss_ability(
+    ty: &str,
+    params: &AbilityParams,
+    level: f32,
+) -> Option<Box<dyn Ability>> {
     create_boss_ability_by_enum(BirdAbility::from_name(ty)?, params, level)
 }
 
@@ -1291,8 +1520,19 @@ impl CarAbilitySlot {
     /// `CCar::CCar @001a8588` ability part: `CreateAbility(character ability)`, `clock = since = 0`,
     /// `ready_time = ability.GetReuseDelay()` (`GetDebugFloat(0x98)` when there is no ability).
     pub fn new(ability: Option<Box<dyn Ability>>) -> CarAbilitySlot {
-        let ready = ability.as_ref().map(|a| a.reuse_delay()).unwrap_or(DEBUG_FLOAT_ABILITY_HOLDOFF_TIME);
-        CarAbilitySlot { ability, boss: Vec::new(), clock: 0.0, since_trigger: 0.0, ready_time: ready, charged_fraction_cache: 0.0, triggered_flag: false }
+        let ready = ability
+            .as_ref()
+            .map(|a| a.reuse_delay())
+            .unwrap_or(DEBUG_FLOAT_ABILITY_HOLDOFF_TIME);
+        CarAbilitySlot {
+            ability,
+            boss: Vec::new(),
+            clock: 0.0,
+            since_trigger: 0.0,
+            ready_time: ready,
+            charged_fraction_cache: 0.0,
+            triggered_flag: false,
+        }
     }
 
     /// `CCar::LoadBossAbilities @001b0d60` adds up to four.
@@ -1357,7 +1597,13 @@ impl CarAbilitySlot {
     }
 
     /// Damage that survives the shields of the car's abilities (`absorb_damage` of every ability).
-    pub fn absorb_damage(&mut self, damage: f32, from_explosion: bool, kart: &KartState, out: &mut Vec<CarEffect>) -> f32 {
+    pub fn absorb_damage(
+        &mut self,
+        damage: f32,
+        from_explosion: bool,
+        kart: &KartState,
+        out: &mut Vec<CarEffect>,
+    ) -> f32 {
         let mut d = damage;
         if let Some(a) = self.ability.as_mut() {
             d = a.absorb_damage(d, from_explosion, kart, out);
@@ -1416,7 +1662,10 @@ impl CarAbilitySlot {
 
     /// `CCar::IsAbilityActive @001aaa80`.
     pub fn is_active(&self) -> bool {
-        self.ability.as_ref().map(|a| a.is_active()).unwrap_or(false)
+        self.ability
+            .as_ref()
+            .map(|a| a.is_active())
+            .unwrap_or(false)
     }
 
     /// `CCar::GetAbilityCharges @001aade8`.
@@ -1426,7 +1675,10 @@ impl CarAbilitySlot {
 
     /// `CCar::GetAbilityUsesThisRace @001aae74`.
     pub fn uses_this_race(&self) -> i32 {
-        self.ability.as_ref().map(|a| a.uses_this_race()).unwrap_or(0)
+        self.ability
+            .as_ref()
+            .map(|a| a.uses_this_race())
+            .unwrap_or(0)
     }
 
     /// `CCar::OnPlayerAbilityPurchase @001aae20`.
@@ -1445,10 +1697,15 @@ impl CarAbilitySlot {
         if !a.can_trigger(kart) {
             return false;
         }
-        if !((ctx.game_state != 6 || ctx.game_state_aux == 8) && ctx.event_allows_abilities && self.ready_time < self.clock) {
+        if !((ctx.game_state != 6 || ctx.game_state_aux == 8)
+            && ctx.event_allows_abilities
+            && self.ready_time < self.clock)
+        {
             return false;
         }
-        if ctx.multiple_abilities_enabled && !can_use_ability(a.uses_this_race(), a.id(), ctx.economy) {
+        if ctx.multiple_abilities_enabled
+            && !can_use_ability(a.uses_this_race(), a.id(), ctx.economy)
+        {
             return false;
         }
         let uses = a.uses_this_race();
@@ -1493,10 +1750,20 @@ impl CarAbilitySlot {
     /// `CCar::GetAbilityChargedFraction() @001aac70` (HUD ability bar).
     pub fn charged_fraction(&mut self, multiple_abilities_enabled: bool) -> f32 {
         let (uses, cpp, active, dur, remaining, reuse) = match self.ability.as_ref() {
-            Some(a) => (a.uses_this_race(), a.id().charges_per_purchase(), a.is_active(), a.duration(), a.base().time_remaining, a.reuse_delay()),
+            Some(a) => (
+                a.uses_this_race(),
+                a.id().charges_per_purchase(),
+                a.is_active(),
+                a.duration(),
+                a.base().time_remaining,
+                a.reuse_delay(),
+            ),
             None => (0, 1, false, 1.0, 0.0, 0.0),
         };
-        if cpp <= uses && !multiple_abilities_enabled && self.charged_fraction_cache < CHARGED_FRACTION_ZERO_THRESHOLD {
+        if cpp <= uses
+            && !multiple_abilities_enabled
+            && self.charged_fraction_cache < CHARGED_FRACTION_ZERO_THRESHOLD
+        {
             self.charged_fraction_cache = 0.0;
             return 0.0;
         }
@@ -1515,12 +1782,21 @@ impl CarAbilitySlot {
 
     /// `CCar::CanTriggerBossAbility(int) @001ab0b4`.
     pub fn can_trigger_boss(&self, idx: usize, kart: &KartState) -> bool {
-        self.boss.get(idx).map(|a| a.can_trigger(kart)).unwrap_or(false)
+        self.boss
+            .get(idx)
+            .map(|a| a.can_trigger(kart))
+            .unwrap_or(false)
     }
 
     /// `CCar::TriggerBossAbility(int) @0019fb74`: needs `CanTriggerAbility` and `event_allows_abilities`; plays the
     /// "ABY_battle_puff" sound for characters 1, 3, 4, 5, 8. Boss abilities use slot 0x24 directly.
-    pub fn trigger_boss(&mut self, idx: usize, kart: &KartState, event_allows_abilities: bool, out: &mut Vec<CarEffect>) -> bool {
+    pub fn trigger_boss(
+        &mut self,
+        idx: usize,
+        kart: &KartState,
+        event_allows_abilities: bool,
+        out: &mut Vec<CarEffect>,
+    ) -> bool {
         let a = match self.boss.get_mut(idx) {
             Some(a) => a,
             None => return false,
@@ -1531,7 +1807,10 @@ impl CarAbilitySlot {
         a.trigger(kart, out);
         let c = kart.character as u32;
         if c.wrapping_sub(3) < 3 || c == 1 || c == 8 {
-            out.push(CarEffect::Sound { name: "ABY_battle_puff".to_string(), car: Some(kart.id) });
+            out.push(CarEffect::Sound {
+                name: "ABY_battle_puff".to_string(),
+                car: Some(kart.id),
+            });
         }
         true
     }
@@ -1566,7 +1845,12 @@ pub struct AbilityEconomy {
 
 impl Default for AbilityEconomy {
     fn default() -> Self {
-        AbilityEconomy { cost_before_race: 2, max_ability: 10, max_uses: -1, costs: Vec::new() }
+        AbilityEconomy {
+            cost_before_race: 2,
+            max_ability: 10,
+            max_uses: -1,
+            costs: Vec::new(),
+        }
     }
 }
 
@@ -1578,7 +1862,12 @@ impl AbilityEconomy {
             Ok(d) => d,
             Err(_) => return e,
         };
-        let geti = |n: roxmltree::Node, name: &str, d: i32| child_named(n, name).and_then(|c| c.text()).and_then(|t| t.trim().parse::<i32>().ok()).unwrap_or(d);
+        let geti = |n: roxmltree::Node, name: &str, d: i32| {
+            child_named(n, name)
+                .and_then(|c| c.text())
+                .and_then(|t| t.trim().parse::<i32>().ok())
+                .unwrap_or(d)
+        };
         for n in doc.descendants().filter(|n| n.is_element()) {
             match n.tag_name().name() {
                 "BirdAbilityCost" => {
@@ -1586,10 +1875,17 @@ impl AbilityEconomy {
                     e.cost_before_race = geti(n, "CostBeforeRace", 2);
                 }
                 "RaceAbilityCosts" => {
-                    e.max_uses = n.attribute("MaxUses").and_then(|s| s.trim().parse::<i32>().ok()).unwrap_or(-1);
+                    e.max_uses = n
+                        .attribute("MaxUses")
+                        .and_then(|s| s.trim().parse::<i32>().ok())
+                        .unwrap_or(-1);
                     e.costs = elem_children(n)
                         .filter(|c| c.tag_name().name() == "Cost")
-                        .map(|c| c.attribute("value").and_then(|s| s.trim().parse::<u32>().ok()).unwrap_or(0))
+                        .map(|c| {
+                            c.attribute("value")
+                                .and_then(|s| s.trim().parse::<u32>().ok())
+                                .unwrap_or(0)
+                        })
                         .collect();
                 }
                 _ => {}
@@ -1615,7 +1911,10 @@ pub fn can_use_ability(uses_this_race: i32, id: BirdAbility, eco: &AbilityEconom
 /// `CMetagameManager::GetBirdAbilityCostInRace(CCar*) @0012d86c`: `None` = the original's `-1` (no ability / not
 /// purchasable), `Some(0)` = free (no complete purchase used yet), else the table cost
 /// `costs[min(n, count) - 1]` with `n = uses / GetChargesPerPurchase`.
-pub fn bird_ability_cost_in_race(ability: Option<(i32, BirdAbility)>, eco: &AbilityEconomy) -> Option<u32> {
+pub fn bird_ability_cost_in_race(
+    ability: Option<(i32, BirdAbility)>,
+    eco: &AbilityEconomy,
+) -> Option<u32> {
     let (uses, id) = ability?;
     let n = uses / id.charges_per_purchase();
     if n == 0 {

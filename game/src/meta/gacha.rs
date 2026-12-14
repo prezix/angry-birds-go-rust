@@ -50,13 +50,20 @@ impl Meta {
     // (OpenToolbox calls GetRandomPrize(..., 1)); pools PB01.. consist of BLUE items only, so that flag cannot be a plain exclusion here.
     // This port allows every item.
     pub fn roll_pool(&mut self, pool_id: &str) -> Option<Prize> {
-        let pool = self.data.gacha.pools.iter().find(|p| p.id == pool_id)?.clone();
+        let pool = self
+            .data
+            .gacha
+            .pools
+            .iter()
+            .find(|p| p.id == pool_id)?
+            .clone();
         let mut cands: Vec<(usize, i32)> = Vec::new();
         for (i, it) in pool.items.iter().enumerate() {
             if it.reward.kind == "Token" {
                 if let Some((k, _)) = self.is_kart_token(&it.reward.sub) {
                     let def = self.data.kart(&k).unwrap();
-                    let ok = self.is_kart_owned(&k) || (def.unlock_rank != -1 && def.unlock_rank <= self.rank_display());
+                    let ok = self.is_kart_owned(&k)
+                        || (def.unlock_rank != -1 && def.unlock_rank <= self.rank_display());
                     if !ok {
                         continue;
                     }
@@ -88,7 +95,12 @@ impl Meta {
                 }
             }
         }
-        Some(Prize { pool_id: pool_id.to_string(), reward: it.reward, quantity, coin_subst })
+        Some(Prize {
+            pool_id: pool_id.to_string(),
+            reward: it.reward,
+            quantity,
+            coin_subst,
+        })
     }
 
     /// quantity roll (`GetRandomPrize @0010da20`): type 2 fixed; type 0 "Normal": mean `min + 0.5*range`, sigma `0.25*range` (Box-Muller:
@@ -113,11 +125,15 @@ impl Meta {
     /// `CGachaManager::GetCoinSubsitution @0010a4e0` for one unowned kart token: `TCoinSubstition::Randomise(multiplier)` with
     /// `multiplier = TXP::GetAmountGained(kartRarity, partRarity)` over the `CoinSubstitution` table of metagame.xml.
     pub fn coin_substitution(&mut self, kart: &str, part_rarity: i32) -> i32 {
-        let Some(def) = self.data.kart(kart) else { return 0 };
+        let Some(def) = self.data.kart(kart) else {
+            return 0;
+        };
         let rarity = def.rarity;
         let mut v = 1i32;
         for u in &self.data.metagame.coin_subst {
-            if (u.kart_rarity == 4 || u.kart_rarity == rarity) && (u.part_rarity == 3 || u.part_rarity == part_rarity) {
+            if (u.kart_rarity == 4 || u.kart_rarity == rarity)
+                && (u.part_rarity == 3 || u.part_rarity == part_rarity)
+            {
                 v *= u.multiplier;
             }
         }
@@ -138,7 +154,9 @@ impl Meta {
     /// One "open": every `<Spin poolID numSpins chance>` of the toolbox is taken with probability `chance` (`OpenToolbox`: `random < chance`),
     /// then `numSpins` prizes are drawn from the pool.
     pub fn roll_toolbox(&mut self, toolbox: usize) -> Vec<Prize> {
-        let Some(tb) = self.data.gacha.toolboxes.get(toolbox).cloned() else { return vec![] };
+        let Some(tb) = self.data.gacha.toolboxes.get(toolbox).cloned() else {
+            return vec![];
+        };
         let mut out = Vec::new();
         for sp in &tb.spins {
             if self.rng.unit() < sp.chance || sp.chance >= 1.0 {
@@ -165,14 +183,47 @@ impl Meta {
 
     /// `CGachaManager::BuyTicketSpins(n) @00110088`: pays `n * tokenCost` tickets (`GACH0000`) and opens the active Gacha toolbox `n` times.
     pub fn buy_ticket_spins(&mut self, n: i32, now: u64) -> Result<Vec<Prize>, MetaError> {
-        let tb = self.active_toolbox("Gacha").ok_or_else(|| MetaError::Locked("toolbox".into()))?;
-        let cost = self.data.gacha.toolboxes[tb].token_cost.max(1) * n;
-        let token = if self.data.gacha.token_type.is_empty() { "GACH0000".to_string() } else { self.data.gacha.token_type.clone() };
+        if !(1..=100).contains(&n) {
+            return Err(MetaError::InvalidAmount {
+                field: "ticket spins".into(),
+                value: n,
+            });
+        }
+        let tb = self
+            .active_toolbox("Gacha")
+            .ok_or_else(|| MetaError::Locked("toolbox".into()))?;
+        let unit_cost = self.data.gacha.toolboxes[tb].token_cost;
+        if unit_cost <= 0 {
+            return Err(MetaError::InvalidAmount {
+                field: "ticket price".into(),
+                value: unit_cost,
+            });
+        }
+        let cost = unit_cost
+            .checked_mul(n)
+            .ok_or_else(|| MetaError::InvalidAmount {
+                field: "ticket price".into(),
+                value: n,
+            })?;
+        let token = if self.data.gacha.token_type.is_empty() {
+            "GACH0000".to_string()
+        } else {
+            self.data.gacha.token_type.clone()
+        };
         let have = self.profile.token(&token);
         if have < cost {
-            return Err(MetaError::MissingTokens { token, have, need: cost });
+            return Err(MetaError::MissingTokens {
+                token,
+                have,
+                need: cost,
+            });
         }
-        self.add_tokens(&token, -cost);
+        if cost <= 0 || !self.spend_tokens(&token, cost) {
+            return Err(MetaError::InvalidAmount {
+                field: "ticket price".into(),
+                value: cost,
+            });
+        }
         let mut all = Vec::new();
         for _ in 0..n {
             for p in self.roll_toolbox(tb) {
@@ -185,11 +236,34 @@ impl Meta {
 
     /// Gem purchase of a toolbox (`CGachaManager::BuyPremiumSpin @0010fe..`): `gemCost` per spin, or `gemMultiSpinCost` for `multiSpinAmount` spins.
     // UNRESOLVED: BuyPremiumSpin @00110fa8 was not read; costs are the toolbox attributes gemCost / gemMultiSpinCost / multiSpinAmount.
-    pub fn buy_toolbox_with_gems(&mut self, toolbox: usize, multi: bool, now: u64) -> Result<Vec<Prize>, MetaError> {
-        let tb = self.data.gacha.toolboxes.get(toolbox).cloned().ok_or_else(|| MetaError::Locked("toolbox".into()))?;
-        let (cost, spins) = if multi { (tb.gem_multi_spin_cost, tb.multi_spin_amount.max(1)) } else { (tb.gem_cost, 1) };
+    pub fn buy_toolbox_with_gems(
+        &mut self,
+        toolbox: usize,
+        multi: bool,
+        now: u64,
+    ) -> Result<Vec<Prize>, MetaError> {
+        let tb = self
+            .data
+            .gacha
+            .toolboxes
+            .get(toolbox)
+            .cloned()
+            .ok_or_else(|| MetaError::Locked("toolbox".into()))?;
+        let (cost, spins) = if multi {
+            (tb.gem_multi_spin_cost, tb.multi_spin_amount)
+        } else {
+            (tb.gem_cost, 1)
+        };
+        if cost <= 0 || spins <= 0 || tb.spins.is_empty() {
+            return Err(MetaError::InvalidAmount {
+                field: "toolbox price".into(),
+                value: cost,
+            });
+        }
         if !self.spend_gems(cost) {
-            return Err(MetaError::NotEnoughGems { missing: cost - self.profile.gems });
+            return Err(MetaError::NotEnoughGems {
+                missing: cost - self.profile.gems,
+            });
         }
         let mut all = Vec::new();
         for _ in 0..spins {
@@ -205,9 +279,17 @@ impl Meta {
     pub fn free_ad_toolbox(&mut self, now: u64) -> Result<Vec<Prize>, MetaError> {
         let interval = self.data.gacha.ad_toolbox_spin_interval.max(0) as u64;
         if self.profile.last_ad_spin != 0 && now < self.profile.last_ad_spin + interval {
-            return Err(MetaError::NotAvailableOffline("ad toolbox cooling down".into()));
+            return Err(MetaError::NotAvailableOffline(
+                "ad toolbox cooling down".into(),
+            ));
         }
-        let tb = self.data.gacha.toolboxes.iter().position(|t| t.kind == "Ad").ok_or_else(|| MetaError::Locked("ad toolbox".into()))?;
+        let tb = self
+            .data
+            .gacha
+            .toolboxes
+            .iter()
+            .position(|t| t.kind == "Ad")
+            .ok_or_else(|| MetaError::Locked("ad toolbox".into()))?;
         self.profile.last_ad_spin = now;
         let prizes = self.roll_toolbox(tb);
         for p in &prizes {
@@ -228,8 +310,16 @@ impl Meta {
                 continue;
             }
             let since = now - d.start_time;
-            let cycle = if d.repeat_time > 0 { since / d.repeat_time } else { 0 };
-            let into = if d.repeat_time > 0 { since % d.repeat_time } else { since };
+            let cycle = if d.repeat_time > 0 {
+                since / d.repeat_time
+            } else {
+                0
+            };
+            let into = if d.repeat_time > 0 {
+                since % d.repeat_time
+            } else {
+                since
+            };
             if into < d.duration {
                 return Some((i, cycle));
             }
@@ -238,10 +328,23 @@ impl Meta {
     }
     /// Rewards for a daily race result: the `RaceRewards` plus every milestone whose score <= `total_score` not yet claimed this cycle.
     pub fn claim_daily_race(&mut self, score: i32, now: u64) -> Result<Vec<Reward>, MetaError> {
-        let (i, cycle) = self.daily_reward_now(now).ok_or_else(|| MetaError::NotAvailableOffline("no daily race in the calendar".into()))?;
+        if score < 0 {
+            return Err(MetaError::InvalidAmount {
+                field: "daily race score".into(),
+                value: score,
+            });
+        }
+        let (i, cycle) = self.daily_reward_now(now).ok_or_else(|| {
+            MetaError::NotAvailableOffline("no daily race in the calendar".into())
+        })?;
         let d = self.data.daily_races.rewards[i].clone();
         let key = format!("{}-{}", d.start_time, cycle);
-        let claimed = self.profile.daily_race_claimed.get(&key).copied().unwrap_or(0);
+        let claimed = self
+            .profile
+            .daily_race_claimed
+            .get(&key)
+            .copied()
+            .unwrap_or(0);
         let mut out = Vec::new();
         if claimed == 0 {
             out.extend(d.race_rewards.iter().cloned());
@@ -264,20 +367,56 @@ impl Meta {
     // shop (offline: gems / coins only)
     // ---------------------------------------------------------------------------------------------------
 
-    /// Coin packs `SC01..SC05` of the currency shop: priced in gems (`type="Gems" price`), bundle gives coins. Real-money items are refused.
+    /// Coin packs `SC01..SC05` of the currency shop: priced in gems/coins, bundle gives catalog rewards. Real-money items are refused.
     pub fn buy_shop_item(&mut self, tag: &str, now: u64) -> Result<Vec<Reward>, MetaError> {
-        let item = self.data.store.item(tag).cloned().ok_or_else(|| MetaError::NotAvailableOffline(format!("unknown item {tag}")))?;
+        let item = self
+            .data
+            .store
+            .item(tag)
+            .cloned()
+            .ok_or_else(|| MetaError::UnknownSku(tag.into()))?;
         if item.real_money {
-            return Err(MetaError::NotAvailableOffline(format!("{tag} is a real-money purchase")));
+            return Err(MetaError::PaymentUnavailable);
         }
-        let (cur, price) = item.price.clone().ok_or_else(|| MetaError::NotAvailableOffline(format!("{tag} has no price")))?;
-        if cur != "Gems" {
-            return Err(MetaError::NotAvailableOffline(format!("currency {cur}")));
+        let (cur, price) = item
+            .price
+            .clone()
+            .ok_or_else(|| MetaError::NotAvailableOffline(format!("{tag} has no price")))?;
+        if price <= 0 {
+            return Err(MetaError::InvalidAmount {
+                field: "shop price".into(),
+                value: price,
+            });
         }
-        if !self.spend_gems(price) {
-            return Err(MetaError::NotEnoughGems { missing: price - self.profile.gems });
+        let rewards = self
+            .data
+            .store
+            .bundle(item.bundle_index)
+            .ok_or_else(|| MetaError::UnknownSku(format!("bundle {}", item.bundle_index)))?
+            .items
+            .clone();
+        if rewards.is_empty() || rewards.iter().any(|r| r.quantity <= 0) {
+            return Err(MetaError::InvalidTransaction(format!(
+                "invalid rewards for {tag}"
+            )));
         }
-        let rewards = self.data.store.bundle(item.bundle_index).map(|b| b.items.clone()).unwrap_or_default();
+        match cur.as_str() {
+            "Gems" => {
+                if !self.spend_gems(price) {
+                    return Err(MetaError::NotEnoughGems {
+                        missing: price - self.profile.gems,
+                    });
+                }
+            }
+            "Coins" => {
+                if !self.spend_coins(price) {
+                    return Err(MetaError::NotEnoughCoins {
+                        missing: price - self.profile.coins,
+                    });
+                }
+            }
+            _ => return Err(MetaError::NotAvailableOffline(format!("currency {cur}"))),
+        }
         for r in &rewards {
             self.apply_reward(r, now);
         }
@@ -287,16 +426,59 @@ impl Meta {
     /// Parts shop slot price (`TCost::GetCost`): `rarity` "Common"/"Rare"/"Epic", the number of parts of that rarity bought so far.
     pub fn parts_shop_price(&self, rarity: &str) -> Option<i32> {
         let c = self.data.store.parts_cost(rarity)?;
-        Some(c.get_cost(self.profile.parts_shop_bought.get(rarity).copied().unwrap_or(0)))
+        Some(
+            c.get_cost(
+                self.profile
+                    .parts_shop_bought
+                    .get(rarity)
+                    .copied()
+                    .unwrap_or(0),
+            ),
+        )
     }
     /// Buy a part (token) from the parts shop for coins (`CSoftCurrencyShopManager::BuyItem @0017b3dc`: SpendSoftCurrency, grant, bought++).
     pub fn buy_parts_item(&mut self, token: &str, rarity: &str, now: u64) -> Result<(), MetaError> {
-        let price = self.parts_shop_price(rarity).ok_or_else(|| MetaError::NotAvailableOffline("parts shop".into()))?;
-        if !self.spend_coins(price) {
-            return Err(MetaError::NotEnoughCoins { missing: price - self.profile.coins });
+        let price = self
+            .parts_shop_price(rarity)
+            .ok_or_else(|| MetaError::NotAvailableOffline("parts shop".into()))?;
+        let tier = self
+            .data
+            .store
+            .parts_tiers
+            .get(self.data.store.best_parts_tier(self.rank()))
+            .ok_or_else(|| MetaError::NotAvailableOffline("parts shop".into()))?;
+        let known = tier
+            .slots
+            .iter()
+            .any(|(r, ids)| r.eq_ignore_ascii_case(rarity) && ids.iter().any(|id| id == token));
+        if !known {
+            return Err(MetaError::UnknownSku(token.into()));
         }
-        self.apply_reward(&Reward { kind: "Token".into(), sub: token.to_string(), quantity: 1, star: 4 }, now);
-        *self.profile.parts_shop_bought.entry(rarity.to_string()).or_insert(0) += 1;
+        if price <= 0 {
+            return Err(MetaError::InvalidAmount {
+                field: "part price".into(),
+                value: price,
+            });
+        }
+        if !self.spend_coins(price) {
+            return Err(MetaError::NotEnoughCoins {
+                missing: price - self.profile.coins,
+            });
+        }
+        self.apply_reward(
+            &Reward {
+                kind: "Token".into(),
+                sub: token.to_string(),
+                quantity: 1,
+                star: 4,
+            },
+            now,
+        );
+        *self
+            .profile
+            .parts_shop_bought
+            .entry(rarity.to_string())
+            .or_insert(0) += 1;
         Ok(())
     }
     /// Tokens offered by the parts shop for the player's rank: tier `GetBestTierIndex(rank)`, one random entry per rarity slot (seeded roll).
@@ -304,7 +486,9 @@ impl Meta {
     pub fn parts_shop_offer(&mut self) -> Vec<(String, String)> {
         let rank = self.rank();
         let ti = self.data.store.best_parts_tier(rank);
-        let Some(tier) = self.data.store.parts_tiers.get(ti).cloned() else { return vec![] };
+        let Some(tier) = self.data.store.parts_tiers.get(ti).cloned() else {
+            return vec![];
+        };
         let mut out = vec![];
         for (rar, ids) in tier.slots {
             if ids.is_empty() {

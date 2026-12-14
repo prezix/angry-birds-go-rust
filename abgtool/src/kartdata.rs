@@ -7,7 +7,22 @@ use std::path::{Path, PathBuf};
 /// Character models / animation sets, in the order of `characters/charxml/char_001..016.xml` (`<Name>` lower-cased:
 /// `characters/models/<stem>_l0N.xgm`, `characters/animation/<stem>.xml`).
 pub const CHARACTER_STEMS: [&str; 16] = [
-    "red", "black", "pink", "big_red", "blue", "king_pig", "white", "moustache_pig", "orange", "helmet_pig", "green", "yellow", "senna", "sennahelmet", "minionpig", "dealer_pig",
+    "red",
+    "black",
+    "pink",
+    "big_red",
+    "blue",
+    "king_pig",
+    "white",
+    "moustache_pig",
+    "orange",
+    "helmet_pig",
+    "green",
+    "yellow",
+    "senna",
+    "sennahelmet",
+    "minionpig",
+    "dealer_pig",
 ];
 
 /// Owner (1-based index into `CHARACTER_STEMS`) of each kart family: the `<Owner>` element of `gameplay/misc/karttype_ep*.xml`
@@ -63,14 +78,20 @@ pub fn family(folder: &str) -> String {
 /// Model / animation stem of the driver that sits in the kart folder by default.
 pub fn pilot_stem(folder: &str) -> &'static str {
     let fam = family(folder);
-    let owner = OWNERS.iter().find(|(k, _)| *k == fam).map(|(_, o)| *o).unwrap_or(1);
+    let owner = OWNERS
+        .iter()
+        .find(|(k, _)| *k == fam)
+        .map(|(_, o)| *o)
+        .unwrap_or(1);
     CHARACTER_STEMS[owner - 1]
 }
 
 /// Every kart folder under `root/pak/cars/theme00{2..6}/cargeom` and `telepod/cargeom`, sorted by name.
 pub fn kart_folders(root: &Path) -> Vec<(String, PathBuf)> {
     let mut out = Vec::new();
-    let mut themes: Vec<PathBuf> = (2..=6).map(|t| root.join(format!("pak/cars/theme00{t}/cargeom"))).collect();
+    let mut themes: Vec<PathBuf> = (2..=6)
+        .map(|t| root.join(format!("pak/cars/theme00{t}/cargeom")))
+        .collect();
     themes.push(root.join("pak/cars/telepod/cargeom"));
     for dir in themes {
         if let Ok(read) = std::fs::read_dir(&dir) {
@@ -89,7 +110,9 @@ fn texture_stems(root: &Path) -> HashSet<String> {
     let mut set = HashSet::new();
     let mut pending = vec![root.join("textures")];
     while let Some(dir) = pending.pop() {
-        let Ok(read) = std::fs::read_dir(&dir) else { continue };
+        let Ok(read) = std::fs::read_dir(&dir) else {
+            continue;
+        };
         for e in read.flatten() {
             let p = e.path();
             if p.is_dir() {
@@ -106,7 +129,10 @@ fn texture_stems(root: &Path) -> HashSet<String> {
 
 fn tex_stem(name: &str) -> String {
     let n = name.rsplit(['/', '\\']).next().unwrap_or(name);
-    n.rsplit_once('.').map(|(s, _)| s).unwrap_or(n).to_ascii_lowercase()
+    n.rsplit_once('.')
+        .map(|(s, _)| s)
+        .unwrap_or(n)
+        .to_ascii_lowercase()
 }
 
 /// Loads and checks every kart variant at every LOD; returns (kart variants checked, problem lines).
@@ -116,7 +142,7 @@ pub fn check_all(root: &Path) -> (usize, Vec<String>) {
     let folders = kart_folders(root);
     let mut checked = 0;
     let mut tex_missing: HashSet<String> = HashSet::new();
-    let mut parse = |path: &Path, who: &str, problems: &mut Vec<String>| -> Option<xgm::Xgm> {
+    let parse = |path: &Path, who: &str, problems: &mut Vec<String>| -> Option<xgm::Xgm> {
         let data = match std::fs::read(path) {
             Ok(d) => d,
             Err(e) => {
@@ -137,9 +163,19 @@ pub fn check_all(root: &Path) -> (usize, Vec<String>) {
             checked += 1;
             let sfx = format!("_l0{lod}.xgm");
             let who = format!("{name} l0{lod}");
-            let Some(chassis) = parse(&dir.join(format!("chassis{sfx}")), &who, &mut problems) else { continue };
-            for want in ["attach_pilot_1", "front_left_wheel", "rear_left_wheel"].iter().filter(|_| lod == 2) {
-                if !chassis.nodes.iter().any(|n| n.name.eq_ignore_ascii_case(want)) {
+            let Some(chassis) = parse(&dir.join(format!("chassis{sfx}")), &who, &mut problems)
+            else {
+                continue;
+            };
+            for want in ["attach_pilot_1", "front_left_wheel", "rear_left_wheel"]
+                .iter()
+                .filter(|_| lod == 2)
+            {
+                if !chassis
+                    .nodes
+                    .iter()
+                    .any(|n| n.name.eq_ignore_ascii_case(want))
+                {
                     problems.push(format!("{who}: chassis has no node {want}"));
                 }
             }
@@ -151,21 +187,42 @@ pub fn check_all(root: &Path) -> (usize, Vec<String>) {
             }
             let mut stems = Vec::new();
             if let Ok(read) = std::fs::read_dir(dir) {
-                let mut files: Vec<String> = read.flatten().filter_map(|e| e.file_name().to_str().map(String::from)).collect();
+                let mut files: Vec<String> = read
+                    .flatten()
+                    .filter_map(|e| e.file_name().to_str().map(String::from))
+                    .collect();
                 files.sort();
                 for f in files {
-                    if f.ends_with(&sfx) && !f.contains("outline") && !f.starts_with("chassis") && !f.starts_with("wheel") {
+                    if f.ends_with(&sfx)
+                        && !f.contains("outline")
+                        && !f.starts_with("chassis")
+                        && !f.starts_with("wheel")
+                    {
                         stems.push(f.trim_end_matches(&sfx).to_string());
                     }
                 }
             }
             for stem in &stems {
-                let Some(part) = parse(&dir.join(format!("{stem}{sfx}")), &who, &mut problems) else { continue };
-                if lod == 2 && !part.nodes.iter().any(|n| n.name.eq_ignore_ascii_case("attach_1")) {
+                let Some(part) = parse(&dir.join(format!("{stem}{sfx}")), &who, &mut problems)
+                else {
+                    continue;
+                };
+                if lod == 2
+                    && !part
+                        .nodes
+                        .iter()
+                        .any(|n| n.name.eq_ignore_ascii_case("attach_1"))
+                {
                     problems.push(format!("{who}: part {stem} has no attach_1"));
                 }
                 let want = format!("attach_{stem}_1");
-                if lod == 2 && !models[0].1.nodes.iter().any(|n| n.name.eq_ignore_ascii_case(&want)) {
+                if lod == 2
+                    && !models[0]
+                        .1
+                        .nodes
+                        .iter()
+                        .any(|n| n.name.eq_ignore_ascii_case(&want))
+                {
                     problems.push(format!("{who}: chassis has no node {want} for part {stem}"));
                 }
                 models.push((format!("{stem}{sfx}"), part));
@@ -174,7 +231,12 @@ pub fn check_all(root: &Path) -> (usize, Vec<String>) {
             let stem = pilot_stem(name);
             let ppath = root.join(format!("pak/characters/models/{stem}{sfx}"));
             if let Some(p) = parse(&ppath, &who, &mut problems) {
-                if lod == 2 && !p.nodes.iter().any(|n| n.name.eq_ignore_ascii_case("attach_1")) {
+                if lod == 2
+                    && !p
+                        .nodes
+                        .iter()
+                        .any(|n| n.name.eq_ignore_ascii_case("attach_1"))
+                {
                     problems.push(format!("{who}: pilot {stem} has no attach_1"));
                 }
                 if lod == 2 && p.skeletons.is_empty() {
@@ -194,13 +256,27 @@ pub fn check_all(root: &Path) -> (usize, Vec<String>) {
                         problems.push(format!("{who}: {file} mesh {}: {e}", mesh.name));
                     }
                     for sub in &mesh.submeshes {
-                        let tex = sub.material.and_then(|i| m.materials.get(i)).and_then(|mat| mat.textures.iter().find(|t| t.0 == 0).or(mat.textures.first()));
+                        let tex = sub
+                            .material
+                            .and_then(|i| m.materials.get(i))
+                            .and_then(|mat| {
+                                mat.textures
+                                    .iter()
+                                    .find(|t| t.0 == 0)
+                                    .or(mat.textures.first())
+                            });
                         match tex {
-                            None => problems.push(format!("{who}: {file} mesh {} has a sub mesh without texture", mesh.name)),
+                            None => problems.push(format!(
+                                "{who}: {file} mesh {} has a sub mesh without texture",
+                                mesh.name
+                            )),
                             Some(t) => {
                                 let s = tex_stem(&t.1);
-                                if !textures.contains(&s) && tex_missing.insert(format!("{who}|{s}")) {
-                                    problems.push(format!("{who}: {file}: texture {} not found", t.1));
+                                if !textures.contains(&s)
+                                    && tex_missing.insert(format!("{who}|{s}"))
+                                {
+                                    problems
+                                        .push(format!("{who}: {file}: texture {} not found", t.1));
                                 }
                             }
                         }
@@ -212,14 +288,18 @@ pub fn check_all(root: &Path) -> (usize, Vec<String>) {
     // every driver's animation set
     for (i, stem) in CHARACTER_STEMS.iter().enumerate() {
         let xml = root.join(format!("pak/characters/animation/{stem}.xml"));
-        match std::fs::read(&xml).map_err(|e| e.to_string()).and_then(|d| crate::xox::decode(&d)) {
+        match std::fs::read(&xml)
+            .map_err(|e| e.to_string())
+            .and_then(|d| crate::xox::decode(&d))
+        {
             Err(e) => problems.push(format!("character {} ({stem}): animation set: {e}", i + 1)),
             Ok(text) => {
                 for part in text.split("AddFile Name=\"").skip(1) {
                     let file = part.split('"').next().unwrap_or("").to_ascii_lowercase();
                     let path = root.join("pak/characters/animation").join(&file);
                     match std::fs::read(&path) {
-                        Err(_) => problems.push(format!("character {stem}: animation file {file} missing")),
+                        Err(_) => problems
+                            .push(format!("character {stem}: animation file {file} missing")),
                         Ok(d) => {
                             if let Err(e) = crate::anim::parse(&d) {
                                 problems.push(format!("character {stem}: {file}: {e}"));

@@ -11,7 +11,10 @@ struct BitReader<'a> {
 impl<'a> BitReader<'a> {
     fn bits(&mut self, n: u32) -> Result<u32, String> {
         while self.cnt < n {
-            let byte = *self.src.get(self.pos).ok_or("inflate: unexpected end of input")?;
+            let byte = *self
+                .src
+                .get(self.pos)
+                .ok_or("inflate: unexpected end of input")?;
             self.pos += 1;
             self.buf |= (byte as u32) << self.cnt;
             self.cnt += 8;
@@ -92,8 +95,9 @@ pub(crate) const DIST_EXTRA: [u8; 30] = [
     0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13,
     13,
 ];
-const CODE_LENGTH_ORDER: [usize; 19] =
-    [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15];
+const CODE_LENGTH_ORDER: [usize; 19] = [
+    16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15,
+];
 
 fn inflate_block(
     br: &mut BitReader,
@@ -111,12 +115,14 @@ fn inflate_block(
                 if idx >= 29 {
                     return Err("inflate: bad length symbol".into());
                 }
-                let length = LENGTH_BASE[idx] as usize + br.bits(LENGTH_EXTRA[idx] as u32)? as usize;
+                let length =
+                    LENGTH_BASE[idx] as usize + br.bits(LENGTH_EXTRA[idx] as u32)? as usize;
                 let dsym = br.decode(dist)? as usize;
                 if dsym >= 30 {
                     return Err("inflate: bad distance symbol".into());
                 }
-                let distance = DIST_BASE[dsym] as usize + br.bits(DIST_EXTRA[dsym] as u32)? as usize;
+                let distance =
+                    DIST_BASE[dsym] as usize + br.bits(DIST_EXTRA[dsym] as u32)? as usize;
                 if distance > out.len() {
                     return Err("inflate: distance beyond output start".into());
                 }
@@ -131,14 +137,21 @@ fn inflate_block(
 }
 
 pub fn inflate(src: &[u8], size_hint: usize) -> Result<Vec<u8>, String> {
-    let mut br = BitReader { src, pos: 0, buf: 0, cnt: 0 };
+    let mut br = BitReader {
+        src,
+        pos: 0,
+        buf: 0,
+        cnt: 0,
+    };
     let mut out = Vec::with_capacity(size_hint);
     loop {
         let is_last = br.bits(1)? == 1;
         match br.bits(2)? {
             0 => {
                 br.align_to_byte();
-                let header = src.get(br.pos..br.pos + 4).ok_or("inflate: truncated stored block")?;
+                let header = src
+                    .get(br.pos..br.pos + 4)
+                    .ok_or("inflate: truncated stored block")?;
                 let len = u16::from_le_bytes([header[0], header[1]]);
                 let nlen = u16::from_le_bytes([header[2], header[3]]);
                 if len != !nlen {
@@ -217,7 +230,9 @@ mod tests {
 
     #[test]
     fn decodes_fixed_huffman_hello() {
-        let stream = [0x78, 0x9C, 0xCB, 0x48, 0xCD, 0xC9, 0xC9, 0x07, 0x00, 0x06, 0x2C, 0x02, 0x15];
+        let stream = [
+            0x78, 0x9C, 0xCB, 0x48, 0xCD, 0xC9, 0xC9, 0x07, 0x00, 0x06, 0x2C, 0x02, 0x15,
+        ];
         assert_eq!(zlib_decompress(&stream, 5).unwrap(), b"hello");
     }
 

@@ -3,13 +3,15 @@
 //! `CXGSEnv::LoadInitialData / LoadPVS / LoadMaterials / LoadSplines / LoadCameras / NonStreamedLoad` or from the data.
 
 pub fn u32_at(d: &[u8], at: usize) -> u32 {
-    d.get(at..at + 4).map_or(0, |b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+    d.get(at..at + 4)
+        .map_or(0, |b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
 }
 pub fn f32_at(d: &[u8], at: usize) -> f32 {
     f32::from_bits(u32_at(d, at))
 }
 pub fn u16_at(d: &[u8], at: usize) -> u16 {
-    d.get(at..at + 2).map_or(0, |b| u16::from_le_bytes([b[0], b[1]]))
+    d.get(at..at + 2)
+        .map_or(0, |b| u16::from_le_bytes([b[0], b[1]]))
 }
 
 #[derive(Debug, Clone)]
@@ -70,7 +72,10 @@ impl<'a> Rd<'a> {
     }
     fn bytes(&mut self, n: usize) -> Result<&'a [u8], String> {
         if self.at + n > self.end {
-            return Err(format!("stm: read of {n} bytes past end of block at 0x{:X}", self.at));
+            return Err(format!(
+                "stm: read of {n} bytes past end of block at 0x{:X}",
+                self.at
+            ));
         }
         let s = &self.d[self.at..self.at + n];
         self.at += n;
@@ -195,7 +200,11 @@ fn parse_pvs(d: &[u8], e: &Toc) -> Result<Pvs, String> {
         for i in 0..16 {
             m[i] = f32_at(mb, i * 4);
         }
-        p.helpers.push(Helper { name: cstr(&nb), matrix: m, raw_name_block: nb });
+        p.helpers.push(Helper {
+            name: cstr(&nb),
+            matrix: m,
+            raw_name_block: nb,
+        });
     }
     for _ in 0..c + 2 {
         p.cell_extra.push(r.u32()?);
@@ -207,7 +216,10 @@ fn parse_pvs(d: &[u8], e: &Toc) -> Result<Pvs, String> {
     for _ in 0..sn {
         let name = cstr(r.bytes(0x20)?);
         let cnt = r.u32()? as usize;
-        let mut s = Spline { name, ..Default::default() };
+        let mut s = Spline {
+            name,
+            ..Default::default()
+        };
         for _ in 0..cnt {
             s.points.push([r.f32()?, r.f32()?, r.f32()?]);
         }
@@ -227,7 +239,10 @@ fn parse_pvs(d: &[u8], e: &Toc) -> Result<Pvs, String> {
     for _ in 0..cn {
         let name = cstr(r.bytes(0x20)?);
         let cnt = r.u32()? as usize;
-        let mut cam = Camera { name, ..Default::default() };
+        let mut cam = Camera {
+            name,
+            ..Default::default()
+        };
         for _ in 0..cnt {
             cam.positions.push([r.f32()?, r.f32()?, r.f32()?]);
         }
@@ -256,10 +271,16 @@ fn parse_pvs(d: &[u8], e: &Toc) -> Result<Pvs, String> {
     let bn = r.u32()? as usize;
     for _ in 0..bn {
         let b = r.bytes(12)?;
-        p.material_refs.push(MaterialRef { vertex_flags: u16_at(b, 0), runtime: u16_at(b, 2), textures: [u16_at(b, 4), u16_at(b, 6), u16_at(b, 8), u16_at(b, 10)] });
+        p.material_refs.push(MaterialRef {
+            vertex_flags: u16_at(b, 0),
+            runtime: u16_at(b, 2),
+            textures: [u16_at(b, 4), u16_at(b, 6), u16_at(b, 8), u16_at(b, 10)],
+        });
     }
     for _ in 0..bn {
-        p.materials.push(MaterialDesc { raw: r.bytes(0x160)?.to_vec() });
+        p.materials.push(MaterialDesc {
+            raw: r.bytes(0x160)?.to_vec(),
+        });
     }
     p.env_vec3 = [r.f32()?, r.f32()?, r.f32()?];
     for i in 0..16 {
@@ -273,7 +294,11 @@ fn parse_pvs(d: &[u8], e: &Toc) -> Result<Pvs, String> {
         p.cell_bounds.push(b);
     }
     if r.at != end {
-        return Err(format!("stm: pvs parse ended at +{} but block size is {}", r.at - start, e.size));
+        return Err(format!(
+            "stm: pvs parse ended at +{} but block size is {}",
+            r.at - start,
+            e.size
+        ));
     }
     Ok(p)
 }
@@ -326,7 +351,11 @@ pub struct Section {
 }
 impl Section {
     pub fn stride(&self) -> usize {
-        if self.vertex_count == 0 { 0 } else { (self.vertex_bytes / self.vertex_count) as usize }
+        if self.vertex_count == 0 {
+            0
+        } else {
+            (self.vertex_bytes / self.vertex_count) as usize
+        }
     }
 }
 
@@ -341,9 +370,16 @@ fn parse_section(d: &[u8], e: &Toc) -> Result<Section, String> {
     let ptr_model = u32_at(blk, 0) as usize;
     let ptr_stream = u32_at(blk, 8) as usize;
     if ptr_model + 0x30 > size || ptr_stream + 0x2c > size {
-        return Err(format!("stm: section {} header pointers out of range", e.name));
+        return Err(format!(
+            "stm: section {} header pointers out of range",
+            e.name
+        ));
     }
-    let mut s = Section { name: e.name.clone(), kind: e.kind, ..Default::default() };
+    let mut s = Section {
+        name: e.name.clone(),
+        kind: e.kind,
+        ..Default::default()
+    };
     for k in 0..3 {
         s.position[k] = f32_at(blk, 0x10 + 4 * k);
     }
@@ -355,7 +391,10 @@ fn parse_section(d: &[u8], e: &Toc) -> Result<Section, String> {
         s.bbox_half[k] = f32_at(blk, ptr_model + 0x28 + 4 * k);
     }
     if ptr_subs + nsub * 0x28 > size {
-        return Err(format!("stm: section {} submesh table out of range", e.name));
+        return Err(format!(
+            "stm: section {} submesh table out of range",
+            e.name
+        ));
     }
     for i in 0..nsub {
         let r = ptr_subs + i * 0x28;
@@ -373,7 +412,10 @@ fn parse_section(d: &[u8], e: &Toc) -> Result<Section, String> {
     let vb = s.vertex_bytes as usize;
     let sa = base + disk;
     if sa + ib + vb > d.len() {
-        return Err(format!("stm: section {} stream data past end of file", e.name));
+        return Err(format!(
+            "stm: section {} stream data past end of file",
+            e.name
+        ));
     }
     for i in 0..s.index_count as usize {
         s.indices.push(u16_at(d, sa + 2 * i));
@@ -484,7 +526,11 @@ pub struct SectionInfo {
 }
 
 fn quality_of(name: &str) -> u8 {
-    name.rsplit('.').next().and_then(|e| e.strip_prefix('q')).and_then(|n| n.parse().ok()).unwrap_or(0)
+    name.rsplit('.')
+        .next()
+        .and_then(|e| e.strip_prefix('q'))
+        .and_then(|n| n.parse().ok())
+        .unwrap_or(0)
 }
 
 pub fn decode_vertices(buf: &[u8], flags: u16, count: usize) -> Vec<Vertex> {
@@ -493,10 +539,17 @@ pub fn decode_vertices(buf: &[u8], flags: u16, count: usize) -> Vec<Vertex> {
     for i in 0..count {
         let v = &buf[i * stride..(i + 1) * stride];
         let mut o = 12;
-        let mut x = Vertex { color: [255; 4], ..Default::default() };
+        let mut x = Vertex {
+            color: [255; 4],
+            ..Default::default()
+        };
         x.pos = [f32_at(v, 0), f32_at(v, 4), f32_at(v, 8)];
         if flags & 0x04 != 0 {
-            x.normal = [v[o] as i8 as f32 / 127.0, v[o + 1] as i8 as f32 / 127.0, v[o + 2] as i8 as f32 / 127.0];
+            x.normal = [
+                v[o] as i8 as f32 / 127.0,
+                v[o + 1] as i8 as f32 / 127.0,
+                v[o + 2] as i8 as f32 / 127.0,
+            ];
             o += 4;
         }
         if flags & 0x08 != 0 {
@@ -522,11 +575,19 @@ pub fn decode_vertices(buf: &[u8], flags: u16, count: usize) -> Vec<Vertex> {
     out
 }
 
-fn section_meshes(s: &Section, sec_index: usize, materials: &[Material]) -> Result<Vec<Mesh>, String> {
+fn section_meshes(
+    s: &Section,
+    sec_index: usize,
+    materials: &[Material],
+) -> Result<Vec<Mesh>, String> {
     let mut out = Vec::new();
     let q = quality_of(&s.name);
     // the submesh triangle ranges must tile the index buffer exactly
-    let mut ranges: Vec<(u32, u32)> = s.submeshes.iter().map(|m| (m.first_triangle, m.triangle_count)).collect();
+    let mut ranges: Vec<(u32, u32)> = s
+        .submeshes
+        .iter()
+        .map(|m| (m.first_triangle, m.triangle_count))
+        .collect();
     ranges.sort();
     let mut next = 0u32;
     for (f, c) in ranges {
@@ -537,7 +598,11 @@ fn section_meshes(s: &Section, sec_index: usize, materials: &[Material]) -> Resu
     }
     // index_count is rounded up to an even number (one padding index after the last triangle)
     if next as usize * 3 > s.indices.len() || s.indices.len() - next as usize * 3 > 1 {
-        return Err(format!("stm: {} submeshes cover {next} triangles but the section has {} indices", s.name, s.indices.len()));
+        return Err(format!(
+            "stm: {} submeshes cover {next} triangles but the section has {} indices",
+            s.name,
+            s.indices.len()
+        ));
     }
     for (si, m) in s.submeshes.iter().enumerate() {
         let a = m.first_triangle as usize * 3;
@@ -548,11 +613,17 @@ fn section_meshes(s: &Section, sec_index: usize, materials: &[Material]) -> Resu
         let idx = &s.indices[a..b];
         let nv = idx.iter().copied().max().map_or(0, |m| m as usize + 1);
         let mat = m.material as usize;
-        let flags = materials.get(mat).ok_or_else(|| format!("stm: {} submesh {si} material {mat} out of range", s.name))?.vertex_flags;
+        let flags = materials
+            .get(mat)
+            .ok_or_else(|| format!("stm: {} submesh {si} material {mat} out of range", s.name))?
+            .vertex_flags;
         let stride = vertex_stride(flags);
         let o = m.vertex_byte_offset as usize;
         if o + nv * stride > s.vertices.len() {
-            return Err(format!("stm: {} submesh {si} vertices out of range", s.name));
+            return Err(format!(
+                "stm: {} submesh {si} vertices out of range",
+                s.name
+            ));
         }
         out.push(Mesh {
             section_name: s.name.clone(),
@@ -628,18 +699,33 @@ fn parse_kd(d: &[u8], e: &Toc) -> Result<KdTree, String> {
     let leaves_p = u32_at(b, 8) as usize;
     let tris_p = u32_at(b, 0x10) as usize;
     let verts_p = u32_at(b, 0x18) as usize;
-    let (nv, nt, nl, nn) = (u32_at(b, 0x38) as usize, u32_at(b, 0x3c) as usize, u32_at(b, 0x40) as usize, u32_at(b, 0x44) as usize);
-    if verts_p + nv * 16 > size || tris_p + nt * 0x58 > size || leaves_p + nl * 8 > size || nodes_p + nn * 16 > size {
+    let (nv, nt, nl, nn) = (
+        u32_at(b, 0x38) as usize,
+        u32_at(b, 0x3c) as usize,
+        u32_at(b, 0x40) as usize,
+        u32_at(b, 0x44) as usize,
+    );
+    if verts_p + nv * 16 > size
+        || tris_p + nt * 0x58 > size
+        || leaves_p + nl * 8 > size
+        || nodes_p + nn * 16 > size
+    {
         return Err(format!("stm: kd {} tables out of range", e.name));
     }
-    let mut t = KdTree { name: e.name.clone(), ..Default::default() };
+    let mut t = KdTree {
+        name: e.name.clone(),
+        ..Default::default()
+    };
     for k in 0..3 {
         t.bbox_min[k] = f32_at(b, 0x20 + 4 * k);
         t.bbox_max[k] = f32_at(b, 0x2c + 4 * k);
     }
     for i in 0..nv {
         let o = verts_p + i * 16;
-        t.vertices.push(KdVertex { pos: [f32_at(b, o), f32_at(b, o + 4), f32_at(b, o + 8)], color: [b[o + 12], b[o + 13], b[o + 14], b[o + 15]] });
+        t.vertices.push(KdVertex {
+            pos: [f32_at(b, o), f32_at(b, o + 4), f32_at(b, o + 8)],
+            color: [b[o + 12], b[o + 13], b[o + 14], b[o + 15]],
+        });
     }
     for i in 0..nt {
         let o = tris_p + i * 0x58;
@@ -647,12 +733,19 @@ fn parse_kd(d: &[u8], e: &Toc) -> Result<KdTree, String> {
         for k in 0..3 {
             let p = u32_at(b, o + 8 * k) as usize;
             if p < verts_p || (p - verts_p) % 16 != 0 || (p - verts_p) / 16 >= nv {
-                return Err(format!("stm: kd {} triangle {i} vertex pointer 0x{p:X} invalid", e.name));
+                return Err(format!(
+                    "stm: kd {} triangle {i} vertex pointer 0x{p:X} invalid",
+                    e.name
+                ));
             }
             let v = &t.vertices[(p - verts_p) / 16];
             tri.v[k] = v.pos;
         }
-        tri.normal = [f32_at(b, o + 0x18), f32_at(b, o + 0x1c), f32_at(b, o + 0x20)];
+        tri.normal = [
+            f32_at(b, o + 0x18),
+            f32_at(b, o + 0x1c),
+            f32_at(b, o + 0x20),
+        ];
         tri.flags = u16_at(b, o + 0x24);
         tri.material = u16_at(b, o + 0x26);
         tri.user = u32_at(b, o + 0x50);
@@ -667,10 +760,16 @@ fn parse_kd(d: &[u8], e: &Toc) -> Result<KdTree, String> {
     }
     for i in 0..nn {
         let o = nodes_p + i * 16;
-        t.nodes.push(KdNode { value: f32_at(b, o), info: u32_at(b, o + 8) });
+        t.nodes.push(KdNode {
+            value: f32_at(b, o),
+            info: u32_at(b, o + 8),
+        });
     }
     let n = e.name.trim_end_matches(".dat");
-    let parts: Vec<&str> = n.trim_start_matches(|c: char| c.is_ascii_alphabetic()).split('_').collect();
+    let parts: Vec<&str> = n
+        .trim_start_matches(|c: char| c.is_ascii_alphabetic())
+        .split('_')
+        .collect();
     if parts.len() == 3 {
         t.cell = [parts[1].parse().unwrap_or(0), parts[2].parse().unwrap_or(0)];
     }
@@ -729,30 +828,49 @@ impl Stm {
         }
         let mut chosen = std::collections::BTreeSet::new();
         for (_, list) in by_base {
-            let pick = list
-                .iter()
-                .copied()
-                .min_by_key(|&i| ((self.sections[i].quality as i32 - quality as i32).abs(), self.sections[i].quality));
+            let pick = list.iter().copied().min_by_key(|&i| {
+                (
+                    (self.sections[i].quality as i32 - quality as i32).abs(),
+                    self.sections[i].quality,
+                )
+            });
             if let Some(i) = pick {
                 chosen.insert(i);
             }
         }
-        self.meshes.iter().filter(|m| chosen.contains(&m.section)).collect()
+        self.meshes
+            .iter()
+            .filter(|m| chosen.contains(&m.section))
+            .collect()
     }
     /// All collision triangles of all kd trees (world space).
     pub fn collision_triangles(&self) -> Vec<CollisionTri> {
-        self.kd_trees.iter().flat_map(|t| t.triangles.iter().copied()).collect()
+        self.kd_trees
+            .iter()
+            .flat_map(|t| t.triangles.iter().copied())
+            .collect()
     }
     pub fn spline(&self, name: &str) -> Option<&Spline> {
-        self.pvs.splines.iter().find(|s| s.name.eq_ignore_ascii_case(name))
+        self.pvs
+            .splines
+            .iter()
+            .find(|s| s.name.eq_ignore_ascii_case(name))
     }
 }
 
 pub fn parse(d: &[u8]) -> Result<Stm, String> {
     let toc = toc(d)?;
-    let pvs_e = toc.iter().find(|e| e.kind == 1).ok_or("stm: no pvs entry")?;
+    let pvs_e = toc
+        .iter()
+        .find(|e| e.kind == 1)
+        .ok_or("stm: no pvs entry")?;
     let pvs = parse_pvs(d, pvs_e)?;
-    let materials: Vec<Material> = pvs.material_refs.iter().zip(&pvs.materials).map(|(r, m)| make_material(r, m)).collect();
+    let materials: Vec<Material> = pvs
+        .material_refs
+        .iter()
+        .zip(&pvs.materials)
+        .map(|(r, m)| make_material(r, m))
+        .collect();
     let mut stm = Stm {
         version: u32_at(d, 4),
         tag: [d[8], d[9], d[10], d[11]],
@@ -764,7 +882,9 @@ pub fn parse(d: &[u8]) -> Result<Stm, String> {
         let e = toc
             .iter()
             .find(|e| (6..=8).contains(&e.kind) && e.name.eq_ignore_ascii_case(name))
-            .ok_or_else(|| format!("stm: section {name} listed in the pvs but missing from the toc"))?;
+            .ok_or_else(|| {
+                format!("stm: section {name} listed in the pvs but missing from the toc")
+            })?;
         let s = parse_section(d, e)?;
         let mut info = SectionInfo {
             name: s.name.clone(),
@@ -802,11 +922,18 @@ pub struct KdVertex {
 impl Pvs {
     /// helper (named transform) by exact, case-insensitive name
     pub fn helper(&self, name: &str) -> Option<&Helper> {
-        self.helpers.iter().find(|h| h.name.eq_ignore_ascii_case(name))
+        self.helpers
+            .iter()
+            .find(|h| h.name.eq_ignore_ascii_case(name))
     }
     /// all helpers whose name starts with `prefix` (case-insensitive), e.g. `smck_xml_`, `vfx_`, `spline_startline`
-    pub fn helpers_with_prefix<'a>(&'a self, prefix: &'a str) -> impl Iterator<Item = &'a Helper> + 'a {
+    pub fn helpers_with_prefix<'a>(
+        &'a self,
+        prefix: &'a str,
+    ) -> impl Iterator<Item = &'a Helper> + 'a {
         let p = prefix.to_ascii_lowercase();
-        self.helpers.iter().filter(move |h| h.name.to_ascii_lowercase().starts_with(&p))
+        self.helpers
+            .iter()
+            .filter(move |h| h.name.to_ascii_lowercase().starts_with(&p))
     }
 }

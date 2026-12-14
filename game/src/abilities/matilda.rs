@@ -31,7 +31,14 @@ pub(super) fn hold_point(kart: &KartState, above: f32, behind: f32) -> Vec3 {
 }
 
 /// `AddSmackable(type, car matrix * Translation(0, above, -behind))` + `SetupToIgnoreExplodeForce(car)`; returns the handle.
-pub(super) fn spawn_held(base: &mut AbilityBase, kart: &KartState, type_id: u32, above: f32, behind: f32, explode_power: f32) -> u32 {
+pub(super) fn spawn_held(
+    base: &mut AbilityBase,
+    kart: &KartState,
+    type_id: u32,
+    above: f32,
+    behind: f32,
+    explode_power: f32,
+) -> u32 {
     let handle = base.alloc_handle(kart.id);
     base.request(WorldRequest::SpawnSmackable {
         handle,
@@ -45,7 +52,11 @@ pub(super) fn spawn_held(base: &mut AbilityBase, kart: &KartState, type_id: u32,
         owner: kart.id,
         gravity: false,
         ignore_owner_explode: true,
-        explode_power: if explode_power > 0.0 { explode_power } else { 0.0 },
+        explode_power: if explode_power > 0.0 {
+            explode_power
+        } else {
+            0.0
+        },
         sleep: false,
     });
     handle
@@ -68,7 +79,14 @@ pub(super) fn hold_request(handle: u32, kart: &KartState, above: f32, behind: f3
 /// The body of `ThrowObject` that is common to Matilda and Moustache: the smackable's velocity becomes the car velocity +
 /// `forward_speed * car forward + up_speed * car up`, its angular velocity a random unit vector (`Range(-1, 1)` for one component,
 /// `Range(-pi, pi)` for the angle around it) times `spin_speed`; it is woken (`SetSleep(0)`).
-pub(super) fn throw_request(env: &mut AbilityEnv, handle: u32, kart: &KartState, forward_speed: f32, up_speed: f32, spin_speed: f32) -> WorldRequest {
+pub(super) fn throw_request(
+    env: &mut AbilityEnv,
+    handle: u32,
+    kart: &KartState,
+    forward_speed: f32,
+    up_speed: f32,
+    spin_speed: f32,
+) -> WorldRequest {
     let vel = kart.velocity + kart.forward * forward_speed + kart.up * up_speed;
     let z = env.rand01() * 2.0 - 1.0;
     let ang = (env.rand01() * 2.0 - 1.0) * std::f32::consts::PI;
@@ -90,7 +108,16 @@ pub(super) fn throw_request(env: &mut AbilityEnv, handle: u32, kart: &KartState,
 /// non-collide timer has run out (`CCar+0x42c <= 0`), that is not a team mate in team mode, and lies within `sqrt(radius2)` of the
 /// smashed object takes `AddImpactDamage(center, Damage)` then `Spin360` (not when the victim's ability is `ImmuneToSpin`).
 /// (Owner player: `victim+0x1b10 = 0` and the `CChallengeManager::Event` are bookkeeping that is not modelled.)
-pub(super) fn area_hit(env: &AbilityEnv, owner: CarId, center: Vec3, radius2: f32, damage: f32, spin_time: f32, spins: f32, out: &mut Vec<CarEffect>) {
+pub(super) fn area_hit(
+    env: &AbilityEnv,
+    owner: CarId,
+    center: Vec3,
+    radius2: f32,
+    damage: f32,
+    spin_time: f32,
+    spins: f32,
+    out: &mut Vec<CarEffect>,
+) {
     for o in env.others.iter() {
         if o.id == owner || !o.hittable {
             continue;
@@ -101,9 +128,17 @@ pub(super) fn area_hit(env: &AbilityEnv, owner: CarId, center: Vec3, radius2: f3
         if (center - o.pos).length_squared() > radius2 {
             continue;
         }
-        out.push(CarEffect::Damage { car: o.id, amount: damage, source: Some(owner) });
+        out.push(CarEffect::Damage {
+            car: o.id,
+            amount: damage,
+            source: Some(owner),
+        });
         if !o.immune_spin {
-            out.push(CarEffect::SpinOut { car: o.id, time: spin_time, spins });
+            out.push(CarEffect::SpinOut {
+                car: o.id,
+                time: spin_time,
+                spins,
+            });
         }
     }
 }
@@ -112,7 +147,13 @@ pub(super) fn area_hit(env: &AbilityEnv, owner: CarId, center: Vec3, radius2: f3
 /// `velocity * (ReleaseDelay + 0.5) + forward * ForwardSpeed * 0.5`; every other car AHEAD in race progress (`1a8c` strictly greater)
 /// whose position advanced by `velocity * (ReleaseDelay + 0.5)` lies within `Radius` of that point adds `1 / (cars - 1)`; a team
 /// mate in range makes the result 0.
-pub(super) fn thrown_ai_chance(k: &KartState, env: &AbilityEnv, release_delay: f32, forward_speed: f32, radius2: f32) -> f32 {
+pub(super) fn thrown_ai_chance(
+    k: &KartState,
+    env: &AbilityEnv,
+    release_delay: f32,
+    forward_speed: f32,
+    radius2: f32,
+) -> f32 {
     let lead = release_delay + 0.5;
     let target = k.pos + k.velocity * lead + k.forward * forward_speed * 0.5;
     let n = env.others.len() as f32;
@@ -194,7 +235,14 @@ impl MatildaAbility {
     /// `CMatildaAbility::SpawnObject @001c57bc`: the egg (type 0x5b) at car matrix * `Translation(0, above, -behind)`, explosion strength
     /// `ExplosiveForce` when > 0, ignored by the owner.
     pub fn spawn_object(&mut self, kart: &KartState) {
-        let h = spawn_held(&mut self.base, kart, MATILDA_EGG_TYPE, self.spawn_above, self.spawn_behind, self.explosive_force);
+        let h = spawn_held(
+            &mut self.base,
+            kart,
+            MATILDA_EGG_TYPE,
+            self.spawn_above,
+            self.spawn_behind,
+            self.explosive_force,
+        );
         self.object = Some(h);
     }
 
@@ -202,22 +250,50 @@ impl MatildaAbility {
     /// the egg exists launches it (see [`throw_request`]) and plays the launch sound (AI / human variant).
     pub fn throw_object(&mut self, kart: &KartState, out: &mut Vec<CarEffect>) {
         if self.base.fx_alive {
-            out.push(CarEffect::Other { tag: "CXGSParticleEffectManager::RemoveEffect(ability)", car: Some(kart.id), vals: [0.0; 4], pos: kart.pos });
+            out.push(CarEffect::Other {
+                tag: "CXGSParticleEffectManager::RemoveEffect(ability)",
+                car: Some(kart.id),
+                vals: [0.0; 4],
+                pos: kart.pos,
+            });
             self.base.fx_alive = false;
         }
         if self.trail_alive {
-            out.push(CarEffect::Other { tag: "CXGSParticleEffectManager::RemoveEffect(trail)", car: Some(kart.id), vals: [0.0; 4], pos: kart.pos });
+            out.push(CarEffect::Other {
+                tag: "CXGSParticleEffectManager::RemoveEffect(trail)",
+                car: Some(kart.id),
+                vals: [0.0; 4],
+                pos: kart.pos,
+            });
             self.trail_alive = false;
         }
         if !self.trail_name.is_empty() {
-            out.push(CarEffect::Particle { name: self.trail_name.clone(), car: None, pos: kart.pos });
+            out.push(CarEffect::Particle {
+                name: self.trail_name.clone(),
+                car: None,
+                pos: kart.pos,
+            });
             self.trail_alive = true;
         }
         if let Some(h) = self.object {
-            let req = throw_request(&mut self.base.env, h, kart, self.forward_speed, self.up_speed, self.object_spin_speed);
+            let req = throw_request(
+                &mut self.base.env,
+                h,
+                kart,
+                self.forward_speed,
+                self.up_speed,
+                self.object_spin_speed,
+            );
             self.base.request(req);
-            let name = if kart.is_player { "ABY_abilities_white_launch_Human" } else { "ABY_abilities_white_launch_AI" };
-            out.push(CarEffect::Sound { name: name.to_string(), car: Some(kart.id) });
+            let name = if kart.is_player {
+                "ABY_abilities_white_launch_Human"
+            } else {
+                "ABY_abilities_white_launch_AI"
+            };
+            out.push(CarEffect::Sound {
+                name: name.to_string(),
+                car: Some(kart.id),
+            });
         }
     }
 }
@@ -266,9 +342,19 @@ impl Ability for MatildaAbility {
         self.release_timer = self.release_delay;
         base_trigger(self, kart, out);
         self.spawn_object(kart);
-        let name = if kart.is_player { "ABY_abilities_white_spawn_Human" } else { "ABY_abilities_white_spawn_AI" };
-        out.push(CarEffect::Sound { name: name.to_string(), car: Some(kart.id) });
-        out.push(CarEffect::Sound { name: "ABY_voice_matilda_ability_hatch".to_string(), car: Some(kart.id) });
+        let name = if kart.is_player {
+            "ABY_abilities_white_spawn_Human"
+        } else {
+            "ABY_abilities_white_spawn_AI"
+        };
+        out.push(CarEffect::Sound {
+            name: name.to_string(),
+            car: Some(kart.id),
+        });
+        out.push(CarEffect::Sound {
+            name: "ABY_voice_matilda_ability_hatch".to_string(),
+            car: Some(kart.id),
+        });
     }
 
     /// `CMatildaAbility::OnCarUpdate @001c68f8`: the release timer counts down while >= 0 and throws when it goes below 0; then base.
@@ -303,11 +389,19 @@ impl Ability for MatildaAbility {
             });
             match self.object {
                 None => return,
-                Some(h) => self.base.request(hold_request(h, kart, self.spawn_above, self.spawn_behind)),
+                Some(h) => {
+                    self.base
+                        .request(hold_request(h, kart, self.spawn_above, self.spawn_behind))
+                }
             }
         }
         if self.object.is_some() && self.trail_alive {
-            out.push(CarEffect::Other { tag: "CXGSParticleEffectManager::MoveEffect(Matilda trail -> egg)", car: Some(kart.id), vals: [0.0; 4], pos: kart.pos });
+            out.push(CarEffect::Other {
+                tag: "CXGSParticleEffectManager::MoveEffect(Matilda trail -> egg)",
+                car: Some(kart.id),
+                vals: [0.0; 4],
+                pos: kart.pos,
+            });
         }
     }
 
@@ -326,14 +420,30 @@ impl Ability for MatildaAbility {
     /// `CMatildaAbility::ObjectSmashedCallback @001c5a24`: when the smashed smackable is the egg, the area damage loop
     /// ([`area_hit`], radius^2 `+0xac`, `Damage`, `Spins`) around its position, then the egg slot and the trail effect are cleared.
     fn on_world_event(&mut self, ev: &WorldEvent, kart: &KartState, out: &mut Vec<CarEffect>) {
-        let WorldEvent::SmackableSmashed { handle, pos } = ev else { return };
+        let WorldEvent::SmackableSmashed { handle, pos } = ev else {
+            return;
+        };
         if self.object != Some(*handle) {
             return;
         }
-        area_hit(&self.base.env, kart.id, *pos, self.radius2, self.damage, self.spin_time, self.spins, out);
+        area_hit(
+            &self.base.env,
+            kart.id,
+            *pos,
+            self.radius2,
+            self.damage,
+            self.spin_time,
+            self.spins,
+            out,
+        );
         self.object = None;
         if self.trail_alive {
-            out.push(CarEffect::Other { tag: "CXGSParticleEffectManager::RemoveEffect(trail)", car: Some(kart.id), vals: [0.0; 4], pos: *pos });
+            out.push(CarEffect::Other {
+                tag: "CXGSParticleEffectManager::RemoveEffect(trail)",
+                car: Some(kart.id),
+                vals: [0.0; 4],
+                pos: *pos,
+            });
             self.trail_alive = false;
         }
     }
@@ -342,7 +452,13 @@ impl Ability for MatildaAbility {
     /// `AbilityEnv::progress_value`, the others' `OtherCar::progress_value`).
     fn ai_trigger_chance(&self) -> f32 {
         match self.last_kart.as_ref() {
-            Some(k) => thrown_ai_chance(k, &self.base.env, self.release_delay, self.forward_speed, self.radius2),
+            Some(k) => thrown_ai_chance(
+                k,
+                &self.base.env,
+                self.release_delay,
+                self.forward_speed,
+                self.radius2,
+            ),
             None => 0.0,
         }
     }
@@ -355,7 +471,9 @@ pub struct MatildaBossAbility {
 
 impl MatildaBossAbility {
     pub fn new(level: f32) -> MatildaBossAbility {
-        MatildaBossAbility { base: AbilityBase::new(level) }
+        MatildaBossAbility {
+            base: AbilityBase::new(level),
+        }
     }
 }
 
@@ -379,7 +497,9 @@ mod tests {
     use super::*;
 
     fn matilda() -> Option<MatildaAbility> {
-        let xml = std::fs::read_to_string(format!("{}/xml/characters/charxml/char_007.xml", ASSETS292)).ok()?;
+        let xml =
+            std::fs::read_to_string(format!("{}/xml/characters/charxml/char_007.xml", ASSETS292))
+                .ok()?;
         let p = AbilityParams::from_character_xml(&xml)?;
         let mut a = MatildaAbility::new(0.0);
         a.load_values(&p);
@@ -429,8 +549,18 @@ mod tests {
     #[test]
     fn egg_is_held_thrown_and_explodes() {
         let Some(mut a) = matilda() else { return };
-        let kart = KartState { id: 1, is_player: true, pos: Vec3::new(0.0, 0.5, 0.0), velocity: Vec3::new(0.0, 0.0, 25.0), speed: 25.0, ..Default::default() };
-        a.base.env.others = vec![other(2, Vec3::new(5.0, 0.0, 30.0)), other(3, Vec3::new(5.0, 0.0, 100.0))];
+        let kart = KartState {
+            id: 1,
+            is_player: true,
+            pos: Vec3::new(0.0, 0.5, 0.0),
+            velocity: Vec3::new(0.0, 0.0, 25.0),
+            speed: 25.0,
+            ..Default::default()
+        };
+        a.base.env.others = vec![
+            other(2, Vec3::new(5.0, 0.0, 30.0)),
+            other(3, Vec3::new(5.0, 0.0, 100.0)),
+        ];
         let mut out = Vec::new();
         assert!(a.can_trigger(&kart));
         a.trigger_player(&kart, &mut out);
@@ -439,7 +569,16 @@ mod tests {
         // the egg was requested: type 0x5b above the car, no gravity, owner ignores its explosion, ExplosiveForce 600
         let reqs = a.drain_requests();
         let (handle, pos) = match &reqs[0] {
-            WorldRequest::SpawnSmackable { handle, type_id, pos, gravity, ignore_owner_explode, explode_power, owner, .. } => {
+            WorldRequest::SpawnSmackable {
+                handle,
+                type_id,
+                pos,
+                gravity,
+                ignore_owner_explode,
+                explode_power,
+                owner,
+                ..
+            } => {
                 assert_eq!(*type_id, 0x5b);
                 assert!(!*gravity && *ignore_owner_explode);
                 assert_eq!(*explode_power, 600.0);
@@ -450,18 +589,29 @@ mod tests {
         };
         assert!((pos - Vec3::new(0.0, 3.7, 0.0)).length() < 1e-5);
         assert!(a.base.fx_alive); // WhiteAbility start effect
-        // held: the egg follows the car each integrate step
-        let moved = KartState { pos: Vec3::new(0.0, 0.5, 2.0), ..kart.clone() };
+                                  // held: the egg follows the car each integrate step
+        let moved = KartState {
+            pos: Vec3::new(0.0, 0.5, 2.0),
+            ..kart.clone()
+        };
         a.on_integrate(&moved, &mut out);
         let reqs = a.drain_requests();
-        assert!(matches!(&reqs[0], WorldRequest::UpdateSmackable { handle: h, pos: Some(p), gravity: Some(false), .. } if *h == handle && (*p - Vec3::new(0.0, 3.7, 2.0)).length() < 1e-5));
+        assert!(
+            matches!(&reqs[0], WorldRequest::UpdateSmackable { handle: h, pos: Some(p), gravity: Some(false), .. } if *h == handle && (*p - Vec3::new(0.0, 3.7, 2.0)).length() < 1e-5)
+        );
         // before the release delay nothing is thrown
         tick_ability(&mut a, 0.4, &kart, &mut out);
         assert!(a.drain_requests().is_empty());
         tick_ability(&mut a, 0.2, &kart, &mut out); // timer < 0: throw
         let reqs = a.drain_requests();
         match &reqs[0] {
-            WorldRequest::UpdateSmackable { handle: h, vel: Some(v), ang_vel: Some(w), gravity: Some(true), .. } => {
+            WorldRequest::UpdateSmackable {
+                handle: h,
+                vel: Some(v),
+                ang_vel: Some(w),
+                gravity: Some(true),
+                ..
+            } => {
                 assert_eq!(*h, handle);
                 assert!((*v - Vec3::new(0.0, 9.05, 45.0)).length() < 1e-4); // car velocity + 20 forward + 9.05 up
                 assert!((w.length() - 20.0).abs() < 1e-3);
@@ -472,14 +622,41 @@ mod tests {
         assert!(a.trail_alive);
         assert!(out.iter().any(|e| matches!(e, CarEffect::Sound { name, .. } if name == "ABY_abilities_white_launch_Human")));
         assert!(!a.can_trigger(&kart)); // egg still alive
-        // smashed: car 2 within 15 m takes damage + spin, car 3 does not, the owner never
+                                        // smashed: car 2 within 15 m takes damage + spin, car 3 does not, the owner never
         let mut out2 = Vec::new();
-        a.on_world_event(&WorldEvent::SmackableSmashed { handle: 999, pos: Vec3::ZERO }, &kart, &mut out2);
+        a.on_world_event(
+            &WorldEvent::SmackableSmashed {
+                handle: 999,
+                pos: Vec3::ZERO,
+            },
+            &kart,
+            &mut out2,
+        );
         assert!(out2.is_empty() && a.object.is_some());
-        a.on_world_event(&WorldEvent::SmackableSmashed { handle, pos: Vec3::new(5.0, 0.0, 25.0) }, &kart, &mut out2);
-        assert!(out2.contains(&CarEffect::Damage { car: 2, amount: 15.0, source: Some(1) }));
-        assert!(out2.contains(&CarEffect::SpinOut { car: 2, time: 3.0, spins: 3.0 }));
-        assert_eq!(out2.iter().filter(|e| matches!(e, CarEffect::Damage { .. })).count(), 1);
+        a.on_world_event(
+            &WorldEvent::SmackableSmashed {
+                handle,
+                pos: Vec3::new(5.0, 0.0, 25.0),
+            },
+            &kart,
+            &mut out2,
+        );
+        assert!(out2.contains(&CarEffect::Damage {
+            car: 2,
+            amount: 15.0,
+            source: Some(1)
+        }));
+        assert!(out2.contains(&CarEffect::SpinOut {
+            car: 2,
+            time: 3.0,
+            spins: 3.0
+        }));
+        assert_eq!(
+            out2.iter()
+                .filter(|e| matches!(e, CarEffect::Damage { .. }))
+                .count(),
+            1
+        );
         assert!(a.object.is_none() && !a.trail_alive);
         // finish resets the release timer
         a.finish(&kart, &mut out2);
@@ -490,7 +667,13 @@ mod tests {
     #[test]
     fn ai_chance_counts_cars_ahead_inside_radius() {
         let Some(mut a) = matilda() else { return };
-        let kart = KartState { id: 1, pos: Vec3::ZERO, velocity: Vec3::new(0.0, 0.0, 20.0), forward: Vec3::Z, ..Default::default() };
+        let kart = KartState {
+            id: 1,
+            pos: Vec3::ZERO,
+            velocity: Vec3::new(0.0, 0.0, 20.0),
+            forward: Vec3::Z,
+            ..Default::default()
+        };
         // target = 0 + v*(0.5+0.5) + fwd*20*0.5 = (0,0,30)
         let mut near = other(2, Vec3::new(0.0, 0.0, 20.0));
         near.vel = Vec3::new(0.0, 0.0, 10.0); // + 10 -> (0,0,30)

@@ -2,7 +2,7 @@ mod cli_anim;
 mod cli_stm;
 mod cli_tex;
 mod cli_xgm;
-use abgtool::{atlas, kpx, png, stm, xgm, xgt, xox};
+use abgtool::{atlas, kpx, png, xgm, xgt, xox};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -36,7 +36,11 @@ fn files_with_extension(root: &Path, ext: &str) -> Result<Vec<PathBuf>, String> 
             let path = item.map_err(|e| e.to_string())?.path();
             if path.is_dir() {
                 pending.push(path);
-            } else if path.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case(ext)) {
+            } else if path
+                .extension()
+                .and_then(|e| e.to_str())
+                .is_some_and(|e| e.eq_ignore_ascii_case(ext))
+            {
                 found.push(path);
             }
         }
@@ -58,7 +62,9 @@ fn texture_files(root: &Path) -> Result<Vec<PathBuf>, String> {
                 pending.push(path);
                 continue;
             }
-            let Some(ext) = path.extension().and_then(|e| e.to_str()) else { continue };
+            let Some(ext) = path.extension().and_then(|e| e.to_str()) else {
+                continue;
+            };
             let rank = match ext.to_ascii_lowercase().as_str() {
                 "xgt" => 0,
                 "xgt_dxt" => 1,
@@ -115,7 +121,13 @@ fn run() -> Result<(), String> {
         ("list", 2) => {
             let data = fs::read(&args[1]).map_err(|e| e.to_string())?;
             for e in kpx::parse(&data)? {
-                println!("{:>9} {:>9} {} {}", e.size, e.offset, if e.compressed { "z" } else { "-" }, e.name);
+                println!(
+                    "{:>9} {:>9} {} {}",
+                    e.size,
+                    e.offset,
+                    if e.compressed { "z" } else { "-" },
+                    e.name
+                );
             }
             Ok(())
         }
@@ -141,7 +153,13 @@ fn run() -> Result<(), String> {
             let x = xgt::parse(&data)?;
             println!(
                 "{}x{} (used {}x{}) mips={} format=0x{:02X} payload={}",
-                x.width, x.height, x.used_width, x.used_height, x.mips, x.format, x.payload.len()
+                x.width,
+                x.height,
+                x.used_width,
+                x.used_height,
+                x.mips,
+                x.format,
+                x.payload.len()
             );
             Ok(())
         }
@@ -149,16 +167,27 @@ fn run() -> Result<(), String> {
             let data = fs::read(&args[1]).map_err(|e| format!("{}: {e}", args[1]))?;
             let model = xgm::parse(&data)?;
             for c in &model.chunks {
-                println!("chunk id 0x{:02X} at 0x{:X} size {}", c.id, c.offset, c.size);
+                println!(
+                    "chunk id 0x{:02X} at 0x{:X} size {}",
+                    c.id, c.offset, c.size
+                );
             }
             for (i, m) in model.meshes.iter().enumerate() {
                 println!(
                     "mesh {i}: {} vertices (stride {}), {} indices, bbox {:?} .. {:?}, valid: {:?}",
-                    m.positions.len(), m.stride, m.indices.len(), m.bbox_min, m.bbox_max, m.validate()
+                    m.positions.len(),
+                    m.stride,
+                    m.indices.len(),
+                    m.bbox_min,
+                    m.bbox_max,
+                    m.validate()
                 );
             }
             for n in &model.nodes {
-                println!("node {:<22} pos {:?} rot {:?} scale {:?}", n.name, n.position, n.rotation, n.scale);
+                println!(
+                    "node {:<22} pos {:?} rot {:?} scale {:?}",
+                    n.name, n.position, n.rotation, n.scale
+                );
             }
             Ok(())
         }
@@ -171,7 +200,8 @@ fn run() -> Result<(), String> {
         ("xgm-preview", 3) => {
             let data = fs::read(&args[1]).map_err(|e| format!("{}: {e}", args[1]))?;
             let (w, h, rgba) = xgm::preview(&xgm::parse(&data)?, 420);
-            fs::write(&args[2], png::encode_rgba(w as u32, h as u32, &rgba)).map_err(|e| e.to_string())?;
+            fs::write(&args[2], png::encode_rgba(w as u32, h as u32, &rgba))
+                .map_err(|e| e.to_string())?;
             println!("wrote {}", args[2]);
             Ok(())
         }
@@ -210,7 +240,14 @@ fn run() -> Result<(), String> {
             }
             println!("parsed {ok}, failed {failed}, without a mesh chunk {no_mesh}, meshes failing validation {invalid}");
             println!("vertex strides (stride: meshes): {strides:?}");
-            println!("chunk ids (id: count): {}", chunk_ids.iter().map(|(k, v)| format!("0x{k:02X}:{v}")).collect::<Vec<_>>().join(" "));
+            println!(
+                "chunk ids (id: count): {}",
+                chunk_ids
+                    .iter()
+                    .map(|(k, v)| format!("0x{k:02X}:{v}"))
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            );
             Ok(())
         }
         ("xox", 2) => {
@@ -222,19 +259,31 @@ fn run() -> Result<(), String> {
             // XGSL string database: dump `KEY=value` for the block starting at the given byte offset
             let data = fs::read(&args[1]).map_err(|e| format!("{}: {e}", args[1]))?;
             let start: usize = args[2].parse().map_err(|_| "offset must be a number")?;
-            let count = u32::from_le_bytes([data[0x10], data[0x11], data[0x12], data[0x13]]) as usize;
+            let count =
+                u32::from_le_bytes([data[0x10], data[0x11], data[0x12], data[0x13]]) as usize;
             let mut at = 0x78usize;
             let mut keys = Vec::new();
             for _ in 0..count {
-                let end = at + data[at..].iter().position(|&b| b == 0).ok_or("unterminated key")?;
+                let end = at
+                    + data[at..]
+                        .iter()
+                        .position(|&b| b == 0)
+                        .ok_or("unterminated key")?;
                 keys.push(String::from_utf8_lossy(&data[at..end]).into_owned());
                 at = end + 1;
             }
             eprintln!("{} keys, key table ends at 0x{at:X}", keys.len());
             let mut at = if start == 0 { at } else { start };
             for key in &keys {
-                let end = at + data[at..].iter().position(|&b| b == 0).unwrap_or(data.len() - at);
-                println!("{key}={}", String::from_utf8_lossy(&data[at..end]).replace('\n', "\n"));
+                let end = at
+                    + data[at..]
+                        .iter()
+                        .position(|&b| b == 0)
+                        .unwrap_or(data.len() - at);
+                println!(
+                    "{key}={}",
+                    String::from_utf8_lossy(&data[at..end]).replace('\n', "\n")
+                );
                 at = end + 1;
                 if at >= data.len() {
                     break;
@@ -263,7 +312,9 @@ fn run() -> Result<(), String> {
                     }
                 }
             }
-            println!("decoded {decoded} xml files, {failed} failed, {skipped} were already plain text");
+            println!(
+                "decoded {decoded} xml files, {failed} failed, {skipped} were already plain text"
+            );
             Ok(())
         }
         ("atlas", 4) => {
@@ -299,7 +350,10 @@ fn run() -> Result<(), String> {
                     }
                 }
             }
-            println!("converted {converted} textures ({:.1} MB of PNG), {failed} failed", bytes as f64 / 1048576.0);
+            println!(
+                "converted {converted} textures ({:.1} MB of PNG), {failed} failed",
+                bytes as f64 / 1048576.0
+            );
             Ok(())
         }
         ("copy-ext", 4) => {
@@ -307,9 +361,15 @@ fn run() -> Result<(), String> {
             let files = files_with_extension(root, &args[3])?;
             let mut bytes = 0u64;
             for file in &files {
-                bytes += fs::copy(file, relative_target(root, file, out_dir)?).map_err(|e| e.to_string())?;
+                bytes += fs::copy(file, relative_target(root, file, out_dir)?)
+                    .map_err(|e| e.to_string())?;
             }
-            println!("copied {} .{} files ({:.1} MB)", files.len(), args[3], bytes as f64 / 1048576.0);
+            println!(
+                "copied {} .{} files ({:.1} MB)",
+                files.len(),
+                args[3],
+                bytes as f64 / 1048576.0
+            );
             Ok(())
         }
         ("xgt", 3) | ("xgt", 4) => {

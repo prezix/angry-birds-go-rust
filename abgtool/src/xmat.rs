@@ -100,24 +100,37 @@ struct Reader<'a> {
 
 impl<'a> Reader<'a> {
     fn u32(&mut self) -> Result<u32, String> {
-        let b = self.d.get(self.p..self.p + 4).ok_or_else(|| format!("xmat: read past end at 0x{:X}", self.p))?;
+        let b = self
+            .d
+            .get(self.p..self.p + 4)
+            .ok_or_else(|| format!("xmat: read past end at 0x{:X}", self.p))?;
         self.p += 4;
         Ok(u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
     }
     fn bytes(&mut self, n: usize) -> Result<&'a [u8], String> {
-        let b = self.d.get(self.p..self.p.checked_add(n).ok_or("xmat: size overflow")?).ok_or_else(|| format!("xmat: {n} bytes past end at 0x{:X}", self.p))?;
+        let b = self
+            .d
+            .get(self.p..self.p.checked_add(n).ok_or("xmat: size overflow")?)
+            .ok_or_else(|| format!("xmat: {n} bytes past end at 0x{:X}", self.p))?;
         self.p += n;
         Ok(b)
     }
 }
 
 fn word(b: &[u8], at: usize) -> Result<u32, String> {
-    b.get(at..at + 4).map(|x| u32::from_le_bytes([x[0], x[1], x[2], x[3]])).ok_or_else(|| format!("xmat: record read past end at +0x{at:X}"))
+    b.get(at..at + 4)
+        .map(|x| u32::from_le_bytes([x[0], x[1], x[2], x[3]]))
+        .ok_or_else(|| format!("xmat: record read past end at +0x{at:X}"))
 }
 
 fn cstr(b: &[u8], at: usize) -> Result<String, String> {
-    let s = b.get(at..).ok_or_else(|| format!("xmat: string offset 0x{at:X} outside record"))?;
-    let n = s.iter().position(|&c| c == 0).ok_or("xmat: unterminated string")?;
+    let s = b
+        .get(at..)
+        .ok_or_else(|| format!("xmat: string offset 0x{at:X} outside record"))?;
+    let n = s
+        .iter()
+        .position(|&c| c == 0)
+        .ok_or("xmat: unterminated string")?;
     Ok(String::from_utf8_lossy(&s[..n]).into_owned())
 }
 
@@ -125,7 +138,9 @@ pub fn parse(data: &[u8]) -> Result<XMat, String> {
     let mut r = Reader { d: data, p: 0 };
     let version = r.u32()?;
     if version != VERSION {
-        return Err(format!("xmat: version 0x{version:X}, expected 0x{VERSION:X}"));
+        return Err(format!(
+            "xmat: version 0x{version:X}, expected 0x{VERSION:X}"
+        ));
     }
     let _two = r.u32()?;
     let _four = r.u32()?;
@@ -160,9 +175,15 @@ pub fn parse(data: &[u8]) -> Result<XMat, String> {
             *h = word(blob, 4 * i)?;
         }
         let (len, off) = (header[1] as usize, header[2] as usize);
-        let text = blob.get(off..off + len).ok_or("xmat: shader source out of range")?;
+        let text = blob
+            .get(off..off + len)
+            .ok_or("xmat: shader source out of range")?;
         let text = text.strip_suffix(&[0]).unwrap_or(text);
-        shaders.push(Shader { scene_mask, header, source: String::from_utf8_lossy(text).into_owned() });
+        shaders.push(Shader {
+            scene_mask,
+            header,
+            source: String::from_utf8_lossy(text).into_owned(),
+        });
     }
     let material_count = r.u32()? as usize;
     let _unknown = r.u32()?; // 0x48
@@ -176,12 +197,27 @@ pub fn parse(data: &[u8]) -> Result<XMat, String> {
         for _ in 0..scene_count {
             per_scene.push(r.u32()?);
         }
-        let name = cstr(rec, word(rec, 0)? as usize).map_err(|e| format!("{e} (material name, record size 0x{size:X} at item {})", materials.len()))?;
+        let name = cstr(rec, word(rec, 0)? as usize).map_err(|e| {
+            format!(
+                "{e} (material name, record size 0x{size:X} at item {})",
+                materials.len()
+            )
+        })?;
         let hash = word(rec, 8)?;
-        let (consts_off, samplers_off, passes_off) = (word(rec, 0x20)? as usize, word(rec, 0x30)? as usize, word(rec, 0x38)? as usize);
-        let (nc, ns, np) = (word(rec, 0x1B8)? as usize, word(rec, 0x1BC)? as usize, word(rec, 0x1C0)? as usize);
+        let (consts_off, samplers_off, passes_off) = (
+            word(rec, 0x20)? as usize,
+            word(rec, 0x30)? as usize,
+            word(rec, 0x38)? as usize,
+        );
+        let (nc, ns, np) = (
+            word(rec, 0x1B8)? as usize,
+            word(rec, 0x1BC)? as usize,
+            word(rec, 0x1C0)? as usize,
+        );
         if nc > 1024 || ns > 1024 || np > 1024 {
-            return Err(format!("xmat: material {name}: implausible counts {nc}/{ns}/{np}"));
+            return Err(format!(
+                "xmat: material {name}: implausible counts {nc}/{ns}/{np}"
+            ));
         }
         let mut constants = Vec::new();
         for i in 0..nc {
@@ -191,7 +227,8 @@ pub fn parse(data: &[u8]) -> Result<XMat, String> {
                 *d = f32::from_bits(word(rec, e + 0x18 + 4 * k)?);
             }
             constants.push(Constant {
-                name: cstr(rec, word(rec, e)? as usize).map_err(|e| format!("{e} (constant {i} of {name})"))?,
+                name: cstr(rec, word(rec, e)? as usize)
+                    .map_err(|e| format!("{e} (constant {i} of {name})"))?,
                 hash: word(rec, e + 8)?,
                 engine_id: word(rec, e + 0x10)?,
                 type_word: word(rec, e + 0x14)?,
@@ -205,22 +242,51 @@ pub fn parse(data: &[u8]) -> Result<XMat, String> {
             for (k, w) in words.iter_mut().enumerate() {
                 *w = word(rec, e + 4 * k)?;
             }
-            samplers.push(Sampler { name: cstr(rec, words[0] as usize).ok().filter(|n| n.bytes().all(|c| c.is_ascii_graphic() || c == b' ')).unwrap_or_default(), hash: words[2], words });
+            samplers.push(Sampler {
+                name: cstr(rec, words[0] as usize)
+                    .ok()
+                    .filter(|n| n.bytes().all(|c| c.is_ascii_graphic() || c == b' '))
+                    .unwrap_or_default(),
+                hash: words[2],
+                words,
+            });
         }
         let mut passes = Vec::new();
         for i in 0..np {
             let e = passes_off + i * 0x10;
-            passes.push(Pass { name: cstr(rec, word(rec, e)? as usize).map_err(|e| format!("{e} (pass {i} of {name})"))?, hash: word(rec, e + 8)? });
+            passes.push(Pass {
+                name: cstr(rec, word(rec, e)? as usize)
+                    .map_err(|e| format!("{e} (pass {i} of {name})"))?,
+                hash: word(rec, e + 8)?,
+            });
         }
-        let header = (0..0x1E0 / 4).map(|k| word(rec, 4 * k)).collect::<Result<Vec<_>, _>>()?;
-        materials.push(Material { name, hash, scene_mask, constants, samplers, passes, per_scene, header });
+        let header = (0..0x1E0 / 4)
+            .map(|k| word(rec, 4 * k))
+            .collect::<Result<Vec<_>, _>>()?;
+        materials.push(Material {
+            name,
+            hash,
+            scene_mask,
+            constants,
+            samplers,
+            passes,
+            per_scene,
+            header,
+        });
     }
-    Ok(XMat { scenes, shaders, materials, end: r.p })
+    Ok(XMat {
+        scenes,
+        shaders,
+        materials,
+        end: r.p,
+    })
 }
 
 impl XMat {
     pub fn material(&self, name: &str) -> Option<&Material> {
-        self.materials.iter().find(|m| m.name.eq_ignore_ascii_case(name))
+        self.materials
+            .iter()
+            .find(|m| m.name.eq_ignore_ascii_case(name))
     }
 }
 
@@ -236,7 +302,14 @@ pub fn describe(x: &XMat, verbose: bool) -> String {
         x.materials.len(),
         x.end
     ));
-    s.push_str(&format!("scenes: {}\n", x.scenes.iter().map(|s| s.name.as_str()).collect::<Vec<_>>().join(", ")));
+    s.push_str(&format!(
+        "scenes: {}\n",
+        x.scenes
+            .iter()
+            .map(|s| s.name.as_str())
+            .collect::<Vec<_>>()
+            .join(", ")
+    ));
     for m in &x.materials {
         s.push_str(&format!(
             "{} (hash {:08X}, scenes {:05X}): {} constants, {} samplers, passes [{}]\n",
@@ -245,14 +318,28 @@ pub fn describe(x: &XMat, verbose: bool) -> String {
             m.scene_mask,
             m.constants.len(),
             m.samplers.len(),
-            m.passes.iter().map(|p| p.name.as_str()).collect::<Vec<_>>().join(", ")
+            m.passes
+                .iter()
+                .map(|p| p.name.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
         ));
         if verbose {
             for c in &m.constants {
-                s.push_str(&format!("    const {:<24} engine_id {:08X} type {:08X} default {:?}\n", c.name, c.engine_id, c.type_word, &c.default[..4]));
+                s.push_str(&format!(
+                    "    const {:<24} engine_id {:08X} type {:08X} default {:?}\n",
+                    c.name,
+                    c.engine_id,
+                    c.type_word,
+                    &c.default[..4]
+                ));
             }
             for sm in &m.samplers {
-                s.push_str(&format!("    sampler {:<22} words {:X?}\n", format!("{:?}", sm.name), &sm.words[3..]));
+                s.push_str(&format!(
+                    "    sampler {:<22} words {:X?}\n",
+                    format!("{:?}", sm.name),
+                    &sm.words[3..]
+                ));
             }
         }
     }
@@ -270,11 +357,25 @@ mod tests {
 
     #[test]
     fn parses_shipped_file_when_present() {
-        let path = std::path::Path::new(r"C:\Users\Brady\Desktop\AngryBirdsGo\apk292\ex\assets\data\shaders.xmat");
-        let Ok(data) = std::fs::read(path) else { return };
+        let path = std::path::Path::new(
+            r"C:\Users\Brady\Desktop\AngryBirdsGo\apk292\ex\assets\data\shaders.xmat",
+        );
+        let Ok(data) = std::fs::read(path) else {
+            return;
+        };
         let x = parse(&data).unwrap();
-        assert_eq!((x.scenes.len(), x.shaders.len(), x.materials.len()), (19, 1585, 272));
+        assert_eq!(
+            (x.scenes.len(), x.shaders.len(), x.materials.len()),
+            (19, 1585, 272)
+        );
         let m = x.material("ABG_ENV1_Track").unwrap();
-        assert_eq!(m.constants.iter().find(|c| c.name == "Tex0_OffsetScale").unwrap().engine_id, 0x25);
+        assert_eq!(
+            m.constants
+                .iter()
+                .find(|c| c.name == "Tex0_OffsetScale")
+                .unwrap()
+                .engine_id,
+            0x25
+        );
     }
 }

@@ -228,3 +228,10 @@ the full gameplay playtest/fix pass, chassis/wall/kart-kart collision (`carsim.r
 Bomb, Terence and King Pig are ported as modules, Hal/Matilda/Moustache/Stella/Bubbles/Minion/ObjectSpawn are still stubs).
 `abilityrun.rs` (in-race ability glue) was left partly integrated; `ABILITY_OBJECT_MODELS` is empty and boss/ability objects are not spawned.
 Build is clean, 262 tests pass, and a headless event capture runs. See README.md for the overall completeness table.
+
+## Update 15: gestures, placed effects, and the stop-point corrections
+Update 14 is the historical stop. The four streams named there moved on afterwards: the driver sits and plays race clips; Stella, Bubbles, Minion and boss `ObjectSpawn` run from their XML; kart-kart and the wall shoulder are stand-in contacts; `ABILITY_OBJECT_MODELS` is filled and smackables spawn. This update adds the rest that the dumped code and the files actually support.
+
+* Driver gestures (`pilotanim.rs`): `garage1`, `raceintro`, `powerup`, `dizzy`, `raceoutrowin` and `raceoutrolose` play on the garage screens, the countdown, an active ability, `Spin360`, and the results place. `*_taunt.xga` loads. Its `SetAnimState` id is not in the dump, so it is not selected.
+* Placed effects (`LoadSceneEffects`): a vfxlist entry with `Helper` and no `PositionXYZ` is anchored on that track helper. A placement-level `PositionDelta` is not read by that function, so it stays unused.
+* Still not ported, because the body or the data is missing: the sequential-impulse chassis solver, airborne spline steer (the bank-roll multiply order is unverified), slingshot spin-out, spline wind ids 0x25/0x26 (absent on the 2.9.2 tracks), `shaders.xmat` blend flags, `AnimFramesSet` / `ShaderConstant` (no effect XML), ribbons and `ColourCurve` (no effect XML), `ShieldInvulnTime`, the minion contact callback and `ShieldSpeed`, `RedShieldEgg.xgm` (not in the pak), the intro fly-in camera, versus / the intro movie / multiplayer.

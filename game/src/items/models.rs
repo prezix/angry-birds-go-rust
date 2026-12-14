@@ -42,10 +42,19 @@ fn case_insensitive_file(dir: &Path, name: &str) -> Option<PathBuf> {
 
 /// Loads `pak/<sub>/<file>` (case-insensitive file name) and collects bounds + textures.
 pub fn load_model_info(assets: &Path, sub: &str, file: &str) -> ModelInfo {
-    let mut info = ModelInfo { rel_path: format!("{sub}/{}", file.to_ascii_lowercase()), ..Default::default() };
-    let Some(p) = case_insensitive_file(&assets.join("pak").join(sub), file) else { return info };
-    let Ok(data) = std::fs::read(&p) else { return info };
-    let Ok(m) = xgm::parse(&data) else { return info };
+    let mut info = ModelInfo {
+        rel_path: format!("{sub}/{}", file.to_ascii_lowercase()),
+        ..Default::default()
+    };
+    let Some(p) = case_insensitive_file(&assets.join("pak").join(sub), file) else {
+        return info;
+    };
+    let Ok(data) = std::fs::read(&p) else {
+        return info;
+    };
+    let Ok(m) = xgm::parse(&data) else {
+        return info;
+    };
     let (mut lo, mut hi) = (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN));
     for mesh in &m.meshes {
         if mesh.positions.is_empty() {

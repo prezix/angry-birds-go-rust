@@ -27,23 +27,64 @@ pub struct Textures {
     /// Heading font (large, outlined, drop shadow) and body font.
     pub title_font: Font,
     pub body_font: Font,
+    /// 2.9.2 HUD atlases, sprites by name (`crate::hud`).
+    pub hud: crate::hud::HudSprites,
 }
 
 impl Textures {
     pub fn load(renderer: &mut SpriteRenderer, assets: &Path) -> Result<Self, String> {
-        let mut load = |relative: &str| -> Result<Tex, String> {
-            let (id, w, h) = renderer.load_png(&assets.join(relative))?;
-            Ok(Tex { id, w: w as f32, h: h as f32 })
-        };
-        let rovio = load("textures/core/rovio_unc_alpha_16_1_of_1.png")?;
-        let splash = load("textures/screens/splash_cmp_noalpha_1_of_1.png")?;
-        let landing = load("textures/screens/landing_unc_alpha_16_1_of_1.png")?;
-        let trackselect = load("textures/screens/trackselect_unc_alpha_16_1_of_1.png")?;
-        let ingame = load("textures/screens/ingame_unc_alpha_16_1_of_1.png")?;
+        // NOT original: the 1.0.1 menu art/fonts are optional. With only 2.9.x data (where the real screens come from
+        // `uix`/`flow`), each texture falls back to its 2.9.2 counterpart, then to a white pixel, instead of aborting start-up.
         let white = renderer.white_pixel();
-        let title_font = Font::load(renderer, assets, "bold_outline_dropshadow_72")?;
-        let body_font = Font::load(renderer, assets, "bold_32")?;
-        Ok(Textures { rovio, splash, landing, trackselect, ingame, white, title_font, body_font })
+        let mut load = |candidates: &[&str]| -> Tex {
+            for relative in candidates {
+                if let Ok((id, w, h)) = renderer.load_png(&assets.join(relative)) {
+                    return Tex {
+                        id,
+                        w: w as f32,
+                        h: h as f32,
+                    };
+                }
+            }
+            eprintln!(
+                "legacy texture missing ({}), using a placeholder",
+                candidates[0]
+            );
+            Tex {
+                id: white,
+                w: 1.0,
+                h: 1.0,
+            }
+        };
+        let rovio = load(&["textures/core/rovio_unc_alpha_16_1_of_1.png"]);
+        let splash = load(&[
+            "textures/screens/splash_cmp_noalpha_1_of_1.png",
+            "textures/core/splash_unc_alpha_16_1_of_1.png",
+        ]);
+        let landing = load(&["textures/screens/landing_unc_alpha_16_1_of_1.png"]);
+        let trackselect = load(&[
+            "textures/screens/trackselect_unc_alpha_16_1_of_1.png",
+            "textures/screens/landing_unc_alpha_16_1_of_1.png",
+        ]);
+        let ingame = load(&["textures/screens/ingame_unc_alpha_16_1_of_1.png"]);
+        let title_font = Font::load(renderer, assets, "bold_outline_dropshadow_72")
+            .or_else(|_| Font::sdf_fallback(renderer, assets, "bold_ab_sdf_32", 72.0))
+            .unwrap_or_else(|e| Font::empty(white, &e));
+        let body_font = Font::load(renderer, assets, "bold_32")
+            .or_else(|_| Font::sdf_fallback(renderer, assets, "bold_ab_sdf_32", 32.0))
+            .unwrap_or_else(|e| Font::empty(white, &e));
+        let hud = crate::hud::HudSprites::load(renderer, assets);
+        Ok(Textures {
+            rovio,
+            splash,
+            landing,
+            trackselect,
+            ingame,
+            white,
+            title_font,
+            body_font,
+            hud,
+        })
     }
 }
 
@@ -55,14 +96,33 @@ pub fn sprite(tex: &Tex, src: Rect, dst: Rect, alpha: f32) -> Draw {
 /// Same, with a PREMULTIPLIED rgba tint (e.g. `[0, 0, 0, a]` draws the sprite as a black silhouette).
 pub fn tinted(tex: &Tex, src: Rect, dst: Rect, tint: [f32; 4]) -> Draw {
     // half-texel inset keeps neighbouring atlas sprites from bleeding in
-    let uv = [(src[0] + 0.5) / tex.w, (src[1] + 0.5) / tex.h, (src[0] + src[2] - 0.5) / tex.w, (src[1] + src[3] - 0.5) / tex.h];
-    Draw { tex: tex.id, inst: Instance { rect: dst, uv, tint } }
+    let uv = [
+        (src[0] + 0.5) / tex.w,
+        (src[1] + 0.5) / tex.h,
+        (src[0] + src[2] - 0.5) / tex.w,
+        (src[1] + src[3] - 0.5) / tex.h,
+    ];
+    Draw {
+        tex: tex.id,
+        inst: Instance {
+            rect: dst,
+            uv,
+            tint,
+        },
+    }
 }
 
 /// A solid colour rectangle.
 pub fn solid(white: TextureId, dst: Rect, rgb: [f32; 3], alpha: f32) -> Draw {
     let tint = [rgb[0] * alpha, rgb[1] * alpha, rgb[2] * alpha, alpha];
-    Draw { tex: white, inst: Instance { rect: dst, uv: [0.5, 0.5, 0.5, 0.5], tint } }
+    Draw {
+        tex: white,
+        inst: Instance {
+            rect: dst,
+            uv: [0.5, 0.5, 0.5, 0.5],
+            tint,
+        },
+    }
 }
 
 pub fn contains(r: Rect, x: f32, y: f32) -> bool {

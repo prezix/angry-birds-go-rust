@@ -142,9 +142,21 @@ impl CamTweaks {
     /// Reads the `<Camera>` block; missing keys keep the shipped values.
     pub fn from_xml(xml: &str) -> CamTweaks {
         let mut t = CamTweaks::default();
-        let Ok(doc) = roxmltree::Document::parse(xml) else { return t };
-        let Some(sec) = doc.descendants().find(|n| n.is_element() && n.has_tag_name("Camera")) else { return t };
-        let get = |name: &str| sec.children().find(|n| n.is_element() && n.has_tag_name(name)).and_then(|n| n.text()).map(|s| s.trim().to_string());
+        let Ok(doc) = roxmltree::Document::parse(xml) else {
+            return t;
+        };
+        let Some(sec) = doc
+            .descendants()
+            .find(|n| n.is_element() && n.has_tag_name("Camera"))
+        else {
+            return t;
+        };
+        let get = |name: &str| {
+            sec.children()
+                .find(|n| n.is_element() && n.has_tag_name(name))
+                .and_then(|n| n.text())
+                .map(|s| s.trim().to_string())
+        };
         let f = |name: &str, out: &mut f32| {
             if let Some(v) = get(name).and_then(|s| s.trim_end_matches('f').parse::<f32>().ok()) {
                 *out = v;
@@ -186,7 +198,10 @@ impl CamTweaks {
 
     /// Loads `xml_gameplay/misc/debugtweakables.xml` (or `xml/gameplay/misc/`) below the assets292 folder.
     pub fn load(root: &std::path::Path) -> CamTweaks {
-        for rel in ["xml_gameplay/misc/debugtweakables.xml", "xml/gameplay/misc/debugtweakables.xml"] {
+        for rel in [
+            "xml_gameplay/misc/debugtweakables.xml",
+            "xml/gameplay/misc/debugtweakables.xml",
+        ] {
             if let Ok(s) = std::fs::read_to_string(root.join(rel)) {
                 return CamTweaks::from_xml(&s);
             }
@@ -235,7 +250,20 @@ pub struct CamCar {
 
 impl CamCar {
     pub fn simple(pos: Vec3, rot: Quat) -> CamCar {
-        CamCar { pos, vel: Vec3::ZERO, rot, speed: 0.0, com_z: 0.0, wheels_on_ground: 4, accel: 0.0, behind_boost: None, impact_shake: 0.0, track_up: None, sling_pull: 0.0, sling_frame: None }
+        CamCar {
+            pos,
+            vel: Vec3::ZERO,
+            rot,
+            speed: 0.0,
+            com_z: 0.0,
+            wheels_on_ground: 4,
+            accel: 0.0,
+            behind_boost: None,
+            impact_shake: 0.0,
+            track_up: None,
+            sling_pull: 0.0,
+            sling_frame: None,
+        }
     }
 }
 
@@ -306,7 +334,12 @@ impl ChaseCam {
         ChaseCam {
             tw,
             mode: CamMode::Rear,
-            prev: Settings { pos: Vec3::ZERO, tgt: Vec3::ZERO, up: Vec3::Y, fov: FOV_DEFAULT },
+            prev: Settings {
+                pos: Vec3::ZERO,
+                tgt: Vec3::ZERO,
+                up: Vec3::Y,
+                fov: FOV_DEFAULT,
+            },
             snap: true,
             mode_time: 0.0,
             flip_timer: 0.0,
@@ -360,13 +393,18 @@ impl ChaseCam {
         let t = &self.tw;
         let v = t.height_speed_scale * (car.speed - t.height_min_speed);
         let up = car.rot * Vec3::Y;
-        clamp_min_max(v, t.height_min_dist, t.height_max_dist) + t.height_lag_scale * car.vel.dot(up)
+        clamp_min_max(v, t.height_min_dist, t.height_max_dist)
+            + t.height_lag_scale * car.vel.dot(up)
     }
 
     /// `CCar::GetCamZoomMod @ 001a4070` (without the ability hook).
     pub fn zoom_mod(&self, car: &CamCar) -> f32 {
         let t = &self.tw;
-        clamp_min_max(t.zoom_min + t.zoom_speed_scale * (car.speed - t.zoom_min_speed), t.zoom_min, t.zoom_max)
+        clamp_min_max(
+            t.zoom_min + t.zoom_speed_scale * (car.speed - t.zoom_min_speed),
+            t.zoom_min,
+            t.zoom_max,
+        )
     }
 
     /// `CCar::GetCamBehindMod @ 001a4210` (without the ability hook).
@@ -375,7 +413,11 @@ impl ChaseCam {
         let accel = clamp_min_max(car.accel, t.behind_accel_min, t.behind_accel_max);
         let second = match car.behind_boost {
             Some(b) => b,
-            None => clamp_min_max(t.behind_speed_scale * (car.speed - t.behind_min_speed), t.behind_speed_min, t.behind_speed_max),
+            None => clamp_min_max(
+                t.behind_speed_scale * (car.speed - t.behind_min_speed),
+                t.behind_speed_min,
+                t.behind_speed_max,
+            ),
         };
         t.behind_accel_scale * accel + second
     }
@@ -403,13 +445,22 @@ impl ChaseCam {
             pos.x += s;
             tgt.x += s;
             let f2 = fwd + (vd - fwd) * t.blend_to_move_dir;
-            fwd = if f2.length_squared() > FWD_EPS { f2 / f2.length() } else { vd };
+            fwd = if f2.length_squared() > FWD_EPS {
+                f2 / f2.length()
+            } else {
+                vd
+            };
         }
         if up.dot(fwd) < RIGHT_REDERIVE {
             right = fwd.cross(up);
         }
         let to_world = |v: Vec3| right * v.x + up * v.y + fwd * v.z;
-        Settings { pos: to_world(pos), tgt: to_world(tgt), up: to_world(Vec3::Y), fov }
+        Settings {
+            pos: to_world(pos),
+            tgt: to_world(tgt),
+            up: to_world(Vec3::Y),
+            fov,
+        }
     }
 
     /// `CCamera::SetSlingshotCam @ 000e3050`.
@@ -418,7 +469,11 @@ impl ChaseCam {
             let (x, y, z) = axes_of(car.rot);
             [x, y, -z]
         });
-        let (r, u, b) = (r.normalize_or_zero(), u.normalize_or_zero(), b.normalize_or_zero());
+        let (r, u, b) = (
+            r.normalize_or_zero(),
+            u.normalize_or_zero(),
+            b.normalize_or_zero(),
+        );
         let [a0, a1, a2] = self.sling_angles;
         let (s0, s1, s2) = (a0.sin(), a1.sin(), a2.sin());
         let (c0, c1, c2) = (a0.cos(), a1.cos(), a2.cos());
@@ -429,7 +484,12 @@ impl ChaseCam {
         let up = comb(ww);
         let dist = SLING_DIST + car.sling_pull * SLING_PULL_DIST;
         // game mode 10 uses 0.75 x the field of view; no other mode is modelled
-        Settings { pos: up + dir * dist, tgt: dir * 10.0, up, fov: FOV_DEFAULT * self.tw.fov }
+        Settings {
+            pos: up + dir * dist,
+            tgt: dir * 10.0,
+            up,
+            fov: FOV_DEFAULT * self.tw.fov,
+        }
     }
 
     // ------------------------------------------------------------------------------------------------ per frame
@@ -445,7 +505,11 @@ impl ChaseCam {
         };
         if self.mode == CamMode::Slingshot {
             // `Process` case 9 stores the world positions every frame for the hand-over
-            self.sling_store = Some(SlingStore { pos: s.pos + car.pos, tgt: s.tgt + car.pos, fov: s.fov });
+            self.sling_store = Some(SlingStore {
+                pos: s.pos + car.pos,
+                tgt: s.tgt + car.pos,
+                fov: s.fov,
+            });
         }
         let mut no_smooth = false;
         if self.mode == CamMode::Rear {
@@ -481,7 +545,11 @@ impl ChaseCam {
         self.shake = Vec3::ZERO;
         if self.mode == CamMode::Rear && car.impact_shake > 0.0 {
             let ph = (self.time_ms as f32).sin();
-            let local = Vec3::new(car.impact_shake * SHAKE_X * ph, car.impact_shake * SHAKE_Y * ph, 0.0);
+            let local = Vec3::new(
+                car.impact_shake * SHAKE_X * ph,
+                car.impact_shake * SHAKE_Y * ph,
+                0.0,
+            );
             self.shake = car.rot * local;
         }
         self.prev = s;
@@ -507,7 +575,13 @@ impl ChaseCam {
                 };
                 self.flip_timer = timer;
                 let x = (d + 0.5) / 0.6;
-                let sc = if x < 0.0 { 0.2 } else if x > 1.0 { 1.0 } else { x + (1.0 - x) * 0.2 };
+                let sc = if x < 0.0 {
+                    0.2
+                } else if x > 1.0 {
+                    1.0
+                } else {
+                    x + (1.0 - x) * 0.2
+                };
                 let lift = sc - pos.dot(tu);
                 if lift > 0.0 {
                     pos = (pos + tu * lift) * w + pos * (1.0 - w);
@@ -633,7 +707,12 @@ mod tests {
         let target = c.rear_settings(&car).pos;
         c.update(dt, &car, None);
         let want = (target + before * 15.0) / 16.0;
-        assert!((c.prev.pos - want).length() < 1e-4, "{:?} vs {:?}", c.prev.pos, want);
+        assert!(
+            (c.prev.pos - want).length() < 1e-4,
+            "{:?} vs {:?}",
+            c.prev.pos,
+            want
+        );
     }
 
     #[test]
@@ -671,7 +750,10 @@ mod tests {
         fn cam_sphere(&self, c: Vec3, r: f32) -> Option<(Vec3, Vec3)> {
             let d = self.x - c.x;
             if d.abs() < r {
-                Some((Vec3::new(self.x, c.y, c.z), if d > 0.0 { -Vec3::X } else { Vec3::X }))
+                Some((
+                    Vec3::new(self.x, c.y, c.z),
+                    if d > 0.0 { -Vec3::X } else { Vec3::X },
+                ))
             } else {
                 None
             }
@@ -682,7 +764,10 @@ mod tests {
     fn collision_keeps_the_camera_in_front_of_the_wall() {
         // car yawed to look along +x, wall 3 m behind the car: the camera (8 m behind) would be inside it
         let mut c = cam();
-        let car = CamCar::simple(Vec3::ZERO, Quat::from_rotation_y(std::f32::consts::FRAC_PI_2));
+        let car = CamCar::simple(
+            Vec3::ZERO,
+            Quat::from_rotation_y(std::f32::consts::FRAC_PI_2),
+        );
         let wall = Wall { x: -3.0 };
         c.update(1.0 / 60.0, &car, Some(&wall));
         assert!(c.eye.x > -3.0, "camera went through the wall: {:?}", c.eye);
@@ -705,7 +790,11 @@ mod tests {
         car.sling_frame = Some([Vec3::X, Vec3::Y, -Vec3::Z]); // back = -z, so the launch direction is +z
         c.update(1.0 / 60.0, &car, None);
         // up 1 m, 10 m behind; look 10 m ahead
-        assert!((c.eye - (car.pos + Vec3::new(0.0, 1.0, -10.0))).length() < 1e-4, "{:?}", c.eye);
+        assert!(
+            (c.eye - (car.pos + Vec3::new(0.0, 1.0, -10.0))).length() < 1e-4,
+            "{:?}",
+            c.eye
+        );
         assert!((c.look - (car.pos + Vec3::new(0.0, 0.0, 10.0))).length() < 1e-4);
         car.sling_pull = 1.0;
         c.update(1.0 / 60.0, &car, None);
@@ -722,7 +811,10 @@ mod tests {
         let sling_eye = c.eye;
         c.set_mode(CamMode::Rear);
         c.update(1.0 / 60.0, &car, None);
-        assert!((c.eye - sling_eye).length() < 1e-3, "first frame still at the slingshot camera");
+        assert!(
+            (c.eye - sling_eye).length() < 1e-3,
+            "first frame still at the slingshot camera"
+        );
         for _ in 0..180 {
             c.update(1.0 / 60.0, &car, None);
         }

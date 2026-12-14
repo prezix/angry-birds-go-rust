@@ -87,13 +87,21 @@ const INSTANCE_STRIDE: u64 = std::mem::size_of::<Instance>() as u64;
 
 impl SpriteRenderer {
     /// `target_format` must be non-sRGB: all compositing happens in gamma space, like the original game.
-    pub fn new(device: wgpu::Device, queue: wgpu::Queue, target_format: wgpu::TextureFormat) -> Self {
+    pub fn new(
+        device: wgpu::Device,
+        queue: wgpu::Queue,
+        target_format: wgpu::TextureFormat,
+    ) -> Self {
         let frame_bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("frame bgl"),
             entries: &[wgpu::BindGroupLayoutEntry {
                 binding: 0,
                 visibility: wgpu::ShaderStages::VERTEX,
-                ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: false, min_binding_size: None },
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Uniform,
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
                 count: None,
             }],
         });
@@ -106,7 +114,10 @@ impl SpriteRenderer {
         let frame_bg = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("frame bg"),
             layout: &frame_bgl,
-            entries: &[wgpu::BindGroupEntry { binding: 0, resource: frame_buf.as_entire_binding() }],
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: frame_buf.as_entire_binding(),
+            }],
         });
         let tex_bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("texture bgl"),
@@ -144,35 +155,41 @@ impl SpriteRenderer {
             shader_location: location,
         };
         let attrs = [attr(0, 0), attr(1, 16), attr(2, 32)];
-        let make_pipeline = |label: &str, fs: &str| device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some(label),
-            layout: Some(&layout),
-            vertex: wgpu::VertexState {
-                module: &module,
-                entry_point: Some("vs_main"),
-                compilation_options: Default::default(),
-                buffers: &[Some(wgpu::VertexBufferLayout {
-                    array_stride: INSTANCE_STRIDE,
-                    step_mode: wgpu::VertexStepMode::Instance,
-                    attributes: &attrs,
-                })],
-            },
-            primitive: wgpu::PrimitiveState { topology: wgpu::PrimitiveTopology::TriangleList, cull_mode: None, ..Default::default() },
-            depth_stencil: None,
-            multisample: wgpu::MultisampleState::default(),
-            fragment: Some(wgpu::FragmentState {
-                module: &module,
-                entry_point: Some(fs),
-                compilation_options: Default::default(),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format: target_format,
-                    blend: Some(premul_blend()),
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
-            }),
-            multiview_mask: None,
-            cache: None,
-        });
+        let make_pipeline = |label: &str, fs: &str| {
+            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some(label),
+                layout: Some(&layout),
+                vertex: wgpu::VertexState {
+                    module: &module,
+                    entry_point: Some("vs_main"),
+                    compilation_options: Default::default(),
+                    buffers: &[Some(wgpu::VertexBufferLayout {
+                        array_stride: INSTANCE_STRIDE,
+                        step_mode: wgpu::VertexStepMode::Instance,
+                        attributes: &attrs,
+                    })],
+                },
+                primitive: wgpu::PrimitiveState {
+                    topology: wgpu::PrimitiveTopology::TriangleList,
+                    cull_mode: None,
+                    ..Default::default()
+                },
+                depth_stencil: None,
+                multisample: wgpu::MultisampleState::default(),
+                fragment: Some(wgpu::FragmentState {
+                    module: &module,
+                    entry_point: Some(fs),
+                    compilation_options: Default::default(),
+                    targets: &[Some(wgpu::ColorTargetState {
+                        format: target_format,
+                        blend: Some(premul_blend()),
+                        write_mask: wgpu::ColorWrites::ALL,
+                    })],
+                }),
+                multiview_mask: None,
+                cache: None,
+            })
+        };
         let pipeline = make_pipeline("sprite pipeline", "fs_main");
         let sdf_pipeline = make_pipeline("sdf pipeline", "fs_sdf");
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
@@ -192,7 +209,19 @@ impl SpriteRenderer {
             usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        SpriteRenderer { device, queue, pipeline, sdf_pipeline, frame_buf, frame_bg, tex_bgl, sampler, textures: Vec::new(), inst_buf, inst_cap }
+        SpriteRenderer {
+            device,
+            queue,
+            pipeline,
+            sdf_pipeline,
+            frame_buf,
+            frame_bg,
+            tex_bgl,
+            sampler,
+            textures: Vec::new(),
+            inst_buf,
+            inst_cap,
+        }
     }
 
     pub fn device(&self) -> &wgpu::Device {
@@ -214,9 +243,35 @@ impl SpriteRenderer {
     }
 
     fn load_png_as(&mut self, path: &Path, sdf: bool) -> Result<(TextureId, u32, u32), String> {
-        let img = image::open(path).map_err(|e| format!("{}: {e}", path.display()))?.to_rgba8();
+        let img = image::open(path)
+            .map_err(|e| format!("{}: {e}", path.display()))?
+            .to_rgba8();
         let (w, h) = img.dimensions();
         let id = self.upload(&path.to_string_lossy(), w, h, img.into_raw(), sdf);
+        Ok((id, w, h))
+    }
+
+    /// The same PNG converted to grey (Rec. 601 luma, alpha kept), for UI states the original draws desaturated.
+    pub fn load_png_greyscale(&mut self, path: &Path) -> Result<(TextureId, u32, u32), String> {
+        let mut img = image::open(path)
+            .map_err(|e| format!("{}: {e}", path.display()))?
+            .to_rgba8();
+        for p in img.pixels_mut() {
+            let l = (0.299 * p[0] as f32 + 0.587 * p[1] as f32 + 0.114 * p[2] as f32)
+                .round()
+                .min(255.0) as u8;
+            p[0] = l;
+            p[1] = l;
+            p[2] = l;
+        }
+        let (w, h) = img.dimensions();
+        let id = self.upload(
+            &format!("{} (grey)", path.display()),
+            w,
+            h,
+            img.into_raw(),
+            false,
+        );
         Ok((id, w, h))
     }
 
@@ -232,7 +287,11 @@ impl SpriteRenderer {
         let mips = 32 - w.max(h).leading_zeros();
         let texture = self.device.create_texture(&wgpu::TextureDescriptor {
             label: Some(label),
-            size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+            size: wgpu::Extent3d {
+                width: w,
+                height: h,
+                depth_or_array_layers: 1,
+            },
             mip_level_count: mips,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
@@ -243,10 +302,23 @@ impl SpriteRenderer {
         let (mut lw, mut lh, mut level_data) = (w, h, rgba);
         for level in 0..mips {
             self.queue.write_texture(
-                wgpu::TexelCopyTextureInfo { texture: &texture, mip_level: level, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
+                wgpu::TexelCopyTextureInfo {
+                    texture: &texture,
+                    mip_level: level,
+                    origin: wgpu::Origin3d::ZERO,
+                    aspect: wgpu::TextureAspect::All,
+                },
                 &level_data,
-                wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(lw * 4), rows_per_image: Some(lh) },
-                wgpu::Extent3d { width: lw, height: lh, depth_or_array_layers: 1 },
+                wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(lw * 4),
+                    rows_per_image: Some(lh),
+                },
+                wgpu::Extent3d {
+                    width: lw,
+                    height: lh,
+                    depth_or_array_layers: 1,
+                },
             );
             if level + 1 < mips {
                 let (nw, nh, next) = downsample(&level_data, lw, lh);
@@ -260,18 +332,39 @@ impl SpriteRenderer {
             label: Some(label),
             layout: &self.tex_bgl,
             entries: &[
-                wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&view) },
-                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&self.sampler) },
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::TextureView(&view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::Sampler(&self.sampler),
+                },
             ],
         });
-        self.textures.push(GpuTexture { sdf, bind_group, _texture: texture });
+        self.textures.push(GpuTexture {
+            sdf,
+            bind_group,
+            _texture: texture,
+        });
         TextureId(self.textures.len() - 1)
     }
 
     /// Draws `draws` in order into `target` (`w` x `h` pixels). `clear` = opaque colour to clear to first;
     /// `None` keeps what is already there (the HUD pass over a 3D scene).
-    pub fn render(&mut self, draws: &[Draw], target: &wgpu::TextureView, w: u32, h: u32, clear: Option<[f64; 3]>) {
-        self.queue.write_buffer(&self.frame_buf, 0, bytemuck::cast_slice(&[w as f32, h as f32, 0.0f32, 0.0f32]));
+    pub fn render(
+        &mut self,
+        draws: &[Draw],
+        target: &wgpu::TextureView,
+        w: u32,
+        h: u32,
+        clear: Option<[f64; 3]>,
+    ) {
+        self.queue.write_buffer(
+            &self.frame_buf,
+            0,
+            bytemuck::cast_slice(&[w as f32, h as f32, 0.0f32, 0.0f32]),
+        );
 
         if draws.len() as u64 > self.inst_cap {
             self.inst_cap = (draws.len() as u64).next_power_of_two();
@@ -284,10 +377,15 @@ impl SpriteRenderer {
         }
         let instances: Vec<Instance> = draws.iter().map(|d| d.inst).collect();
         if !instances.is_empty() {
-            self.queue.write_buffer(&self.inst_buf, 0, bytemuck::cast_slice(&instances));
+            self.queue
+                .write_buffer(&self.inst_buf, 0, bytemuck::cast_slice(&instances));
         }
 
-        let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("sprites") });
+        let mut encoder = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("sprites"),
+            });
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("sprite pass"),
@@ -297,7 +395,12 @@ impl SpriteRenderer {
                     resolve_target: None,
                     ops: wgpu::Operations {
                         load: match clear {
-                            Some(c) => wgpu::LoadOp::Clear(wgpu::Color { r: c[0], g: c[1], b: c[2], a: 1.0 }),
+                            Some(c) => wgpu::LoadOp::Clear(wgpu::Color {
+                                r: c[0],
+                                g: c[1],
+                                b: c[2],
+                                a: 1.0,
+                            }),
                             None => wgpu::LoadOp::Load,
                         },
                         store: wgpu::StoreOp::Store,
@@ -321,7 +424,11 @@ impl SpriteRenderer {
                 }
                 if self.textures[tex.0].sdf != sdf_bound {
                     sdf_bound = !sdf_bound;
-                    pass.set_pipeline(if sdf_bound { &self.sdf_pipeline } else { &self.pipeline });
+                    pass.set_pipeline(if sdf_bound {
+                        &self.sdf_pipeline
+                    } else {
+                        &self.pipeline
+                    });
                 }
                 pass.set_bind_group(1, &self.textures[tex.0].bind_group, &[]);
                 pass.draw(0..6, first as u32..end as u32);
@@ -335,7 +442,11 @@ impl SpriteRenderer {
     pub fn render_to_rgba(&mut self, draws: &[Draw], w: u32, h: u32, clear: [f64; 3]) -> Vec<u8> {
         let texture = self.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("offscreen"),
-            size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+            size: wgpu::Extent3d {
+                width: w,
+                height: h,
+                depth_or_array_layers: 1,
+            },
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
@@ -360,12 +471,25 @@ impl SpriteRenderer {
         });
         let mut encoder = self.device.create_command_encoder(&Default::default());
         encoder.copy_texture_to_buffer(
-            wgpu::TexelCopyTextureInfo { texture, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
+            wgpu::TexelCopyTextureInfo {
+                texture,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
             wgpu::TexelCopyBufferInfo {
                 buffer: &buffer,
-                layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(padded), rows_per_image: Some(h) },
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(padded),
+                    rows_per_image: Some(h),
+                },
             },
-            wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+            wgpu::Extent3d {
+                width: w,
+                height: h,
+                depth_or_array_layers: 1,
+            },
         );
         self.queue.submit([encoder.finish()]);
         let slice = buffer.slice(..);
@@ -373,7 +497,9 @@ impl SpriteRenderer {
         slice.map_async(wgpu::MapMode::Read, move |result| {
             let _ = tx.send(result);
         });
-        self.device.poll(wgpu::PollType::wait_indefinitely()).expect("gpu poll");
+        self.device
+            .poll(wgpu::PollType::wait_indefinitely())
+            .expect("gpu poll");
         rx.recv().expect("map callback").expect("buffer map");
         let data = slice.get_mapped_range().expect("mapped range");
         let mut out = Vec::with_capacity((unpadded * h) as usize);

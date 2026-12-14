@@ -21,7 +21,11 @@ const T0: u64 = 1_700_000_000;
 #[test]
 fn data_loads_and_counts() {
     let m = game();
-    assert!(m.data.warnings.is_empty(), "warnings: {:?}", m.data.warnings);
+    assert!(
+        m.data.warnings.is_empty(),
+        "warnings: {:?}",
+        m.data.warnings
+    );
     assert_eq!(m.data.ranks.len(), 50);
     assert_eq!(m.data.events.campaign.len(), 55);
     assert!(m.data.karts.len() >= 39);
@@ -62,7 +66,11 @@ fn rank_thresholds() {
     assert_eq!(m.max_xp(), 99999);
     // contiguous table
     for i in 1..m.data.ranks.len() {
-        assert_eq!(m.data.ranks[i].min_xp, m.data.ranks[i - 1].max_xp + 1, "gap before rank {i}");
+        assert_eq!(
+            m.data.ranks[i].min_xp,
+            m.data.ranks[i - 1].max_xp + 1,
+            "gap before rank {i}"
+        );
     }
 }
 
@@ -128,7 +136,11 @@ fn xp_rank_up_rewards_and_energy() {
     assert_eq!((r.from, r.to), (0, 1));
     assert_eq!(r.new_max_energy, 23);
     assert_eq!(m.energy_max(), 23);
-    assert_eq!(m.energy_level(T0), 23, "rank up refills the bar to the new maximum");
+    assert_eq!(
+        m.energy_level(T0),
+        23,
+        "rank up refills the bar to the new maximum"
+    );
     assert_eq!(m.profile.coins, 5000, "rank 1 reward = 5000 coins");
     assert!(m.profile.pending_rank_popup);
     m.set_has_seen_rank_popup();
@@ -174,9 +186,15 @@ fn upgrade_cost_lookup_and_upgrade() {
     assert_eq!(coin, 300);
     assert_eq!(Meta::upgrade_token_id("SSKM", lv.rarity), "SSKM0002");
     // without tokens
-    assert!(matches!(m.upgrade_stat("SSKM", Stat::TopSpeed, T0), Err(MetaError::MissingTokens { .. })));
+    assert!(matches!(
+        m.upgrade_stat("SSKM", Stat::TopSpeed, T0),
+        Err(MetaError::MissingTokens { .. })
+    ));
     m.add_tokens("SSKM0002", 2);
-    assert!(matches!(m.upgrade_stat("SSKM", Stat::TopSpeed, T0), Err(MetaError::NotEnoughCoins { .. })));
+    assert!(matches!(
+        m.upgrade_stat("SSKM", Stat::TopSpeed, T0),
+        Err(MetaError::NotEnoughCoins { .. })
+    ));
     m.profile.coins = 1000;
     let r = m.upgrade_stat("SSKM", Stat::TopSpeed, T0).unwrap();
     assert_eq!(r.new_level, 1);
@@ -195,7 +213,10 @@ fn upgrade_cost_lookup_and_upgrade() {
     m.profile.coins = 100_000;
     m.upgrade_stat("SSKM", Stat::TopSpeed, T0).unwrap();
     m.upgrade_stat("SSKM", Stat::TopSpeed, T0).unwrap();
-    assert!(matches!(m.upgrade_stat("SSKM", Stat::TopSpeed, T0), Err(MetaError::MaxLevelForTier)));
+    assert!(matches!(
+        m.upgrade_stat("SSKM", Stat::TopSpeed, T0),
+        Err(MetaError::MaxLevelForTier)
+    ));
     assert_eq!(m.profile.kart_state("SSKM").unwrap().levels[0], 3);
     // modifier at the end of tier 0
     assert!((m.mod_spec("SSKM").drag - 0.97).abs() < 1e-6);
@@ -219,7 +240,10 @@ fn kart_purchase_unlock_rules() {
     let mut m = game();
     // MMKR: unlockRank 3, unlockCost 50
     assert!(!m.kart_rank_unlocked("MMKR"));
-    assert!(matches!(m.purchase_kart("MMKR"), Err(MetaError::MissingTokens { .. })));
+    assert!(matches!(
+        m.purchase_kart("MMKR"),
+        Err(MetaError::MissingTokens { .. })
+    ));
     m.add_tokens("BLUE0001", 60);
     m.purchase_kart("MMKR").unwrap();
     assert!(m.is_kart_owned("MMKR"));
@@ -236,7 +260,10 @@ fn campaign_stars_and_rewards() {
     assert_eq!(m.campaign_energy_cost(0), 1);
     m.start_campaign_event(0, T0).unwrap();
     assert_eq!(m.energy_level(T0), 19);
-    assert!(m.start_campaign_event(1, T0).is_err(), "event 1 is locked until event 0 is completed");
+    assert!(
+        m.start_campaign_event(1, T0).is_err(),
+        "event 1 is locked until event 0 is completed"
+    );
     // C01: OneStar coins 200 + XP 30, TwoStar coins 300, ThreeStar coins 500
     let o = m.complete_campaign_event(0, 3, 20_000, T0).unwrap();
     assert!(o.first_clear);
@@ -289,7 +316,12 @@ fn gacha_weights_and_toolboxes() {
     // every Spin of every toolbox points to a pool
     for t in &m.data.gacha.toolboxes {
         for s in &t.spins {
-            assert!(m.data.gacha.pools.iter().any(|p| p.id == s.pool_id), "toolbox {} -> missing pool {}", t.name, s.pool_id);
+            assert!(
+                m.data.gacha.pools.iter().any(|p| p.id == s.pool_id),
+                "toolbox {} -> missing pool {}",
+                t.name,
+                s.pool_id
+            );
             assert!(s.chance > 0.0 && s.chance <= 1.0);
         }
     }
@@ -323,13 +355,19 @@ fn gacha_roll_follows_weights() {
         }
     }
     let ratio = common as f64 / rare as f64;
-    assert!(ratio > 2.5 && ratio < 6.0, "79:20 expected ~3.95, got {ratio} ({common}/{rare})");
+    assert!(
+        ratio > 2.5 && ratio < 6.0,
+        "79:20 expected ~3.95, got {ratio} ({common}/{rare})"
+    );
 }
 
 #[test]
 fn toolbox_open_with_tickets() {
     let mut m = game();
-    assert!(matches!(m.buy_ticket_spins(1, T0), Err(MetaError::MissingTokens { .. })));
+    assert!(matches!(
+        m.buy_ticket_spins(1, T0),
+        Err(MetaError::MissingTokens { .. })
+    ));
     m.add_tokens("GACH0000", 3);
     let prizes = m.buy_ticket_spins(2, T0).unwrap();
     assert_eq!(m.token_count("GACH0000"), 1);
@@ -342,7 +380,10 @@ fn toolbox_open_with_tickets() {
 fn shop_coin_pack_with_gems() {
     let mut m = game();
     assert!(m.buy_shop_item("HC02", T0).is_err(), "real money item");
-    assert!(matches!(m.buy_shop_item("SC01", T0), Err(MetaError::NotEnoughGems { .. })));
+    assert!(matches!(
+        m.buy_shop_item("SC01", T0),
+        Err(MetaError::NotEnoughGems { .. })
+    ));
     m.profile.gems = 80;
     let r = m.buy_shop_item("SC01", T0).unwrap();
     assert_eq!(m.profile.gems, 5);
@@ -428,10 +469,220 @@ fn save_file_roundtrip() {
 }
 
 #[test]
+fn wallet_rejects_non_positive_operations() {
+    let mut m = game();
+    m.profile.coins = 100;
+    m.profile.gems = 100;
+    m.profile.energy.excess = 2;
+    m.add_tokens("BLUE0001", 10);
+    let before = m.profile.clone();
+    assert!(!m.spend_coins(0));
+    assert!(!m.spend_coins(-50));
+    assert!(!m.spend_gems(0));
+    assert!(!m.spend_gems(-50));
+    assert!(!m.spend_energy(0, T0));
+    assert!(!m.spend_energy(-1, T0));
+    assert!(!m.spend_tokens("BLUE0001", 0));
+    assert!(!m.spend_tokens("BLUE0001", -1));
+    m.add_coins(-100);
+    m.add_gems(-100);
+    m.add_tokens("BLUE0001", -100);
+    assert_eq!(m.profile, before);
+}
+
+#[test]
+fn atomic_purchase_is_idempotent_and_persistent() {
+    let dir = std::env::temp_dir().join(format!("abg_tx_test_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("profile.sav");
+    let _ = std::fs::remove_file(&path);
+    let mut m = Meta::open(&root(), Some(path.clone()), T0).unwrap();
+    m.profile.gems = 100;
+    let request = PurchaseRequest {
+        transaction_id: "tx-sc01-1".into(),
+        sku: "SC01".into(),
+        kind: PurchaseKind::StoreItem,
+    };
+    let first = m.purchase(request.clone(), T0 + 1).unwrap();
+    assert!(!first.replayed);
+    assert_eq!((m.profile.gems, m.profile.coins), (25, 7500));
+    let replay = m.purchase(request, T0 + 2).unwrap();
+    assert!(replay.replayed);
+    assert_eq!((m.profile.gems, m.profile.coins), (25, 7500));
+    let conflict = PurchaseRequest {
+        transaction_id: "tx-sc01-1".into(),
+        sku: "SC02".into(),
+        kind: PurchaseKind::StoreItem,
+    };
+    assert!(matches!(
+        m.purchase(conflict, T0 + 2),
+        Err(MetaError::TransactionConflict(_))
+    ));
+    let reopened = Meta::open(&root(), Some(path), T0 + 3).unwrap();
+    assert_eq!((reopened.profile.gems, reopened.profile.coins), (25, 7500));
+    assert!(reopened
+        .profile
+        .completed_transactions
+        .contains_key("tx-sc01-1"));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn failed_purchase_and_failed_save_roll_back_everything() {
+    let mut m = game();
+    let before = m.profile.clone();
+    let unknown = PurchaseRequest {
+        transaction_id: "tx-bad".into(),
+        sku: "NOPE".into(),
+        kind: PurchaseKind::StoreItem,
+    };
+    assert!(matches!(
+        m.purchase(unknown, T0),
+        Err(MetaError::UnknownSku(_))
+    ));
+    assert_eq!(m.profile, before);
+
+    let dir = std::env::temp_dir().join(format!("abg_tx_fail_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let blocker = dir.join("not-a-directory");
+    std::fs::write(&blocker, b"x").unwrap();
+    m.profile.gems = 100;
+    m.save_path = Some(blocker.join("profile.sav"));
+    let before = m.profile.clone();
+    let request = PurchaseRequest {
+        transaction_id: "tx-save-fail".into(),
+        sku: "SC01".into(),
+        kind: PurchaseKind::StoreItem,
+    };
+    assert!(matches!(
+        m.purchase(request, T0),
+        Err(MetaError::SaveFailed(_))
+    ));
+    assert_eq!(m.profile, before);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn profile_v1_migrates_and_backup_recovers_corruption() {
+    let m = game();
+    let v1 = m
+        .profile
+        .to_text()
+        .replacen("ABGPROFILE=2", "ABGPROFILE=1", 1);
+    let migrated = Profile::from_text(&v1, Profile::new_default(&m.data, T0)).unwrap();
+    assert_eq!(migrated.version, profile::PROFILE_VERSION);
+
+    let dir = std::env::temp_dir().join(format!("abg_recover_test_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("profile.sav");
+    std::fs::write(&path, "ABGPROFILE=2\ncoins=-1\n").unwrap();
+    std::fs::write(dir.join("profile.sav.bak"), m.profile.to_text()).unwrap();
+    let recovered = Meta::open(&root(), Some(path.clone()), T0 + 1).unwrap();
+    assert_eq!(recovered.profile, m.profile);
+    assert!(path.exists());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn repeated_windows_safe_save_keeps_previous_backup() {
+    let dir = std::env::temp_dir().join(format!("abg_save_repeat_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("profile.sav");
+    let mut m = Meta::open(&root(), Some(path.clone()), T0).unwrap();
+    m.profile.coins = 10;
+    m.save(T0 + 1).unwrap();
+    m.profile.coins = 20;
+    m.save(T0 + 2).unwrap();
+    assert_eq!(
+        Meta::open(&root(), Some(path.clone()), T0 + 3)
+            .unwrap()
+            .profile
+            .coins,
+        20
+    );
+    let backup = std::fs::read_to_string(dir.join("profile.sav.bak")).unwrap();
+    assert_eq!(
+        Profile::from_text(&backup, Profile::new_default(&m.data, T0))
+            .unwrap()
+            .coins,
+        10
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn iap_is_unavailable_without_receipt_provider() {
+    struct Provider;
+    impl ReceiptProvider for Provider {
+        fn verify(
+            &self,
+            requested_sku: &str,
+            _opaque_receipt: &[u8],
+        ) -> Result<(String, String), MetaError> {
+            Ok(("provider-receipt-1".into(), requested_sku.into()))
+        }
+    }
+    let mut m = game();
+    assert!(matches!(
+        m.verify_receipt("HC02", b"opaque", None),
+        Err(MetaError::PaymentUnavailable)
+    ));
+    let receipt = m
+        .verify_receipt("HC02", b"opaque", Some(&Provider))
+        .unwrap();
+    let first = m.purchase_verified_receipt(receipt.clone(), T0).unwrap();
+    assert!(!first.replayed);
+    let gems = m.profile.gems;
+    let replay = m.purchase_verified_receipt(receipt, T0 + 1).unwrap();
+    assert!(replay.replayed);
+    assert_eq!(m.profile.gems, gems);
+}
+
+#[test]
+fn store_catalog_separates_ingame_and_receipt_only_items() {
+    let m = game();
+    let gems = m.data.store.catalog("GEMS");
+    let coins = m.data.store.catalog("COINS");
+    assert!(!gems.is_empty() && !coins.is_empty());
+    assert!(gems
+        .iter()
+        .all(|entry| matches!(entry.price, store::CatalogPrice::ReceiptOnly { .. })));
+    assert!(coins.iter().all(|entry| matches!(entry.price, store::CatalogPrice::InGame { ref currency, amount } if currency == "Gems" && amount > 0)));
+    assert!(gems
+        .iter()
+        .chain(coins.iter())
+        .all(|entry| !entry.rewards.is_empty()
+            && entry.rewards.iter().all(|reward| reward.quantity > 0)));
+}
+
+#[test]
+fn tier_upgrade_charges_blueprints_and_500_coins() {
+    let mut m = game();
+    // MMKR has two tiers (0 -> 1); SSKM has only one tier and cannot tier-up.
+    let unlock_cost = m.data.kart("MMKR").unwrap().unlock_cost;
+    let need = m.data.kart("MMKR").unwrap().tiers[0].token_cost;
+    m.add_tokens("BLUE0001", unlock_cost + need);
+    m.purchase_kart("MMKR").unwrap();
+    let levels = Stat::ALL.map(|s| m.max_level_for_tier("MMKR", s, 0) - 1);
+    {
+        let kart = m.profile.kart_state_mut("MMKR").unwrap();
+        kart.tier_levels = levels;
+    }
+    m.profile.coins = 1000;
+    m.upgrade_tier("MMKR", T0).unwrap();
+    assert_eq!(m.profile.coins, 500);
+    assert_eq!(m.token_count("BLUE0001"), 0);
+    assert_eq!(m.profile.kart_state("MMKR").unwrap().tier, 1);
+}
+
+#[test]
 fn topbar_and_views() {
     let mut m = game();
     let tb = m.topbar(T0);
-    assert_eq!((tb.coins, tb.gems, tb.energy, tb.energy_max, tb.rank), (0, 0, 20, 20, 1));
+    assert_eq!(
+        (tb.coins, tb.gems, tb.energy, tb.energy_max, tb.rank),
+        (0, 0, 20, 20, 1)
+    );
     assert_eq!(tb.xp_fraction, 0.0);
     m.add_xp(60, 0, T0);
     let tb = m.topbar(T0);
@@ -459,6 +710,199 @@ fn kart_theme_lists_are_complete() {
     assert_eq!(total, non_power);
     // every non power-up kart has upgrade levels
     for k in m.data.karts.iter().filter(|k| !k.is_power_up_kart) {
-        assert!(m.data.upgrade_levels.contains_key(&k.base_id), "no upgrade levels for {}", k.base_id);
+        assert!(
+            m.data.upgrade_levels.contains_key(&k.base_id),
+            "no upgrade levels for {}",
+            k.base_id
+        );
     }
+}
+
+#[test]
+fn purchase_kart_rejects_already_owned_without_double_charge() {
+    let mut m = game();
+    m.add_tokens("BLUE0001", 200);
+    m.purchase_kart("MMKR").unwrap();
+    let after_first = m.token_count("BLUE0001");
+    assert!(matches!(
+        m.purchase_kart("MMKR"),
+        Err(MetaError::AlreadyOwned)
+    ));
+    assert_eq!(m.token_count("BLUE0001"), after_first);
+}
+
+#[test]
+fn tier_upgrade_rejects_unowned_unmaxed_and_max_tier() {
+    let mut m = game();
+    m.profile.coins = 5000;
+    m.add_tokens("BLUE0001", 500);
+    // Unowned kart rejected without spending
+    assert!(matches!(
+        m.upgrade_tier("MMKR", T0),
+        Err(MetaError::NotOwned)
+    ));
+    assert_eq!(m.profile.coins, 5000);
+    assert_eq!(m.token_count("BLUE0001"), 500);
+    // Single-tier starter kart (SSKM) is already at max tier
+    assert!(matches!(
+        m.upgrade_tier("SSKM", T0),
+        Err(MetaError::MaxLevelForTier)
+    ));
+    assert_eq!(m.profile.coins, 5000);
+    assert_eq!(m.token_count("BLUE0001"), 500);
+    // Owned multi-tier kart (MMKR) with unmaxed stats rejected without spending
+    m.purchase_kart("MMKR").unwrap();
+    let tok_after_buy = m.token_count("BLUE0001");
+    assert!(matches!(
+        m.upgrade_tier("MMKR", T0),
+        Err(MetaError::Locked(_))
+    ));
+    assert_eq!(m.profile.coins, 5000);
+    assert_eq!(m.token_count("BLUE0001"), tok_after_buy);
+    // Max tier on MMKR rejected without spending
+    let last_tier = m.data.kart("MMKR").unwrap().tiers.len() as i32 - 1;
+    m.profile.kart_state_mut("MMKR").unwrap().tier = last_tier;
+    assert!(matches!(
+        m.upgrade_tier("MMKR", T0),
+        Err(MetaError::MaxLevelForTier)
+    ));
+    assert_eq!(m.profile.coins, 5000);
+    assert_eq!(m.token_count("BLUE0001"), tok_after_buy);
+}
+
+#[test]
+fn parts_shop_and_premium_toolbox_transactions_are_atomic_and_idempotent() {
+    let dir = std::env::temp_dir().join(format!("abg_shop_tx_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("profile.sav");
+    let _ = std::fs::remove_file(&path);
+    let mut m = Meta::open(&root(), Some(path.clone()), T0).unwrap();
+    m.profile.coins = 500;
+    m.profile.gems = 500;
+
+    // Parts purchase: Common starts at 100 coins, increments to 105 after first purchase
+    let part_req = PurchaseRequest {
+        transaction_id: "tx-part-1".into(),
+        sku: "SSKM0001".into(),
+        kind: PurchaseKind::PartsItem {
+            rarity: "Common".into(),
+        },
+    };
+    let first = m.purchase(part_req.clone(), T0 + 1).unwrap();
+    assert!(!first.replayed);
+    assert_eq!(m.profile.coins, 400);
+    assert_eq!(m.token_count("SSKM0001"), 1);
+    assert_eq!(m.parts_shop_price("Common"), Some(105));
+    // Replaying same transaction id does not charge again or grant again
+    let replay = m.purchase(part_req, T0 + 2).unwrap();
+    assert!(replay.replayed);
+    assert_eq!(m.profile.coins, 400);
+    assert_eq!(m.token_count("SSKM0001"), 1);
+    assert_eq!(m.parts_shop_price("Common"), Some(105));
+
+    // Premium toolbox single spin (40 gems from gachapools.xml)
+    let prem_idx = m.active_toolbox("Premium").expect("premium toolbox");
+    let prem_cost = m.data.gacha.toolboxes[prem_idx].gem_cost;
+    assert_eq!(prem_cost, 40);
+    let tb_req = PurchaseRequest {
+        transaction_id: "tx-prem-1".into(),
+        sku: format!("toolbox-{prem_idx}-single"),
+        kind: PurchaseKind::Toolbox {
+            toolbox: prem_idx,
+            multi: false,
+        },
+    };
+    let tb_res = m.purchase(tb_req.clone(), T0 + 3).unwrap();
+    assert!(!tb_res.replayed);
+    assert!(!tb_res.rewards.is_empty());
+    assert_eq!(m.profile.gems, 500 - prem_cost);
+    let tb_replay = m.purchase(tb_req, T0 + 4).unwrap();
+    assert!(tb_replay.replayed);
+    assert_eq!(tb_replay.rewards, tb_res.rewards);
+    assert_eq!(m.profile.gems, 500 - prem_cost);
+
+    // Persists across restart
+    let parts_after_spin = m.token_count("SSKM0001");
+    assert!(parts_after_spin >= 1);
+    let reopened = Meta::open(&root(), Some(path), T0 + 5).unwrap();
+    assert_eq!(reopened.profile.gems, 500 - prem_cost);
+    assert_eq!(reopened.token_count("SSKM0001"), parts_after_spin);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn energy_refill_transaction_and_corrupt_save_recovery() {
+    let dir = std::env::temp_dir().join(format!("abg_energy_corrupt_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("profile.sav");
+    let _ = std::fs::remove_file(&path);
+    let mut m = Meta::open(&root(), Some(path.clone()), T0).unwrap();
+    m.profile.gems = 100;
+    assert!(m.spend_energy(5, T0));
+    let req = PurchaseRequest {
+        transaction_id: "tx-energy-1".into(),
+        sku: "ENERGY_REFILL".into(),
+        kind: PurchaseKind::EnergyRefill,
+    };
+    let res = m.purchase(req.clone(), T0 + 1).unwrap();
+    assert!(!res.replayed);
+    assert_eq!(m.profile.gems, 70);
+    assert_eq!(m.energy_level(T0 + 1), 20);
+    let replay = m.purchase(req, T0 + 2).unwrap();
+    assert!(replay.replayed);
+    assert_eq!(m.profile.gems, 70);
+
+    // Corrupt primary save (non-numeric token & negative energy timestamp) recovers from .bak
+    let valid_text = m.profile.to_text();
+    std::fs::write(dir.join("profile.sav.bak"), &valid_text).unwrap();
+    std::fs::write(&path, "ABGPROFILE=2\ntok.BLUE0001=notanumber\n").unwrap();
+    let recovered = Meta::open(&root(), Some(path.clone()), T0 + 3).unwrap();
+    assert_eq!(recovered.profile.gems, 70);
+
+    assert!(Profile::from_text(
+        "ABGPROFILE=2\nenergy=-1,0,0,0,0,0\n",
+        Profile::new_default(&m.data, T0)
+    )
+    .is_err());
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn campaign_chapter_boss_unlocks_racer_and_persists_progress() {
+    let dir = std::env::temp_dir().join(format!("abg_story_prog_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("profile.sav");
+    let _ = std::fs::remove_file(&path);
+    let mut m = Meta::open(&root(), Some(path.clone()), T0).unwrap();
+    assert_eq!(m.next_campaign_level(), 0);
+    assert!(!m.profile.characters.get("black").map(|c| c.unlocked).unwrap_or(false));
+
+    // Clear Chapter 1 (events 0..=4; event 4 is the Bomb boss race)
+    for ev in 0..=4 {
+        let res = m.complete_campaign_event(ev, 3, 1500, T0 + ev as u64).unwrap();
+        assert!(!res.rewards.is_empty());
+    }
+    assert_eq!(m.next_campaign_level(), 5);
+    assert!(
+        m.profile.characters.get("black").map(|c| c.unlocked).unwrap_or(false),
+        "defeating chapter 1 boss must unlock Bomb (black)"
+    );
+
+    // Character XP + settings persistence
+    let prev_lvl = m.profile.characters.get("red").map(|c| c.level).unwrap_or(1);
+    m.add_character_xp("red", 250);
+    let red_lvl = m.profile.characters.get("red").unwrap().level;
+    assert!(red_lvl > prev_lvl, "250 XP should level Red up from level 1");
+    m.profile.settings.music_volume = 0.0;
+    m.profile.settings.sfx_volume = 0.0;
+    m.save(T0 + 20).unwrap();
+
+    let reloaded = Meta::open(&root(), Some(path), T0 + 25).unwrap();
+    assert_eq!(reloaded.next_campaign_level(), 5);
+    assert!(reloaded.profile.characters.get("black").unwrap().unlocked);
+    assert_eq!(reloaded.profile.characters.get("red").unwrap().level, red_lvl);
+    assert_eq!(reloaded.profile.settings.music_volume, 0.0);
+    assert_eq!(reloaded.profile.settings.sfx_volume, 0.0);
+    let _ = std::fs::remove_dir_all(&dir);
 }

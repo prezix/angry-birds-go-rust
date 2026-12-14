@@ -15,7 +15,9 @@
 //!
 //! UNRESOLVED: see matilda.rs (`Spin360` arguments, `smackable+0x116c/0x1174`, `rb+0x300`).
 
-use super::matilda::{area_hit, hold_request, hold_point, spawn_held, thrown_ai_chance, throw_request};
+use super::matilda::{
+    area_hit, hold_point, hold_request, spawn_held, throw_request, thrown_ai_chance,
+};
 use super::*;
 
 /// Smackable type of the thrown object (`AddSmackable(0x5c, ..)`; `smackdefs` "moustachepig_tnt").
@@ -89,7 +91,12 @@ impl MoustacheAbility {
         let slot = match free {
             Some(i) => {
                 if self.trail_alive[i] {
-                    out.push(CarEffect::Other { tag: "CXGSParticleEffectManager::RemoveEffect(trail)", car: Some(kart.id), vals: [0.0; 4], pos: kart.pos });
+                    out.push(CarEffect::Other {
+                        tag: "CXGSParticleEffectManager::RemoveEffect(trail)",
+                        car: Some(kart.id),
+                        vals: [0.0; 4],
+                        pos: kart.pos,
+                    });
                     self.trail_alive[i] = false;
                 }
                 i
@@ -98,7 +105,14 @@ impl MoustacheAbility {
             None => ((self.base.env.rand01() * 3.0) as usize).min(2),
         };
         self.slot = slot;
-        let h = spawn_held(&mut self.base, kart, MOUSTACHE_TNT_TYPE, self.spawn_above, self.spawn_behind, self.explosive_force);
+        let h = spawn_held(
+            &mut self.base,
+            kart,
+            MOUSTACHE_TNT_TYPE,
+            self.spawn_above,
+            self.spawn_behind,
+            self.explosive_force,
+        );
         self.objects[slot] = Some(h);
     }
 
@@ -106,22 +120,48 @@ impl MoustacheAbility {
     /// effect for the slot, launches the slot's object (see [`throw_request`]) and fires `ABKSound::CAbilityController::OnEvent(0, car)`.
     pub fn throw_object(&mut self, kart: &KartState, out: &mut Vec<CarEffect>) {
         if self.base.fx_alive {
-            out.push(CarEffect::Other { tag: "CXGSParticleEffectManager::RemoveEffect(ability)", car: Some(kart.id), vals: [0.0; 4], pos: kart.pos });
+            out.push(CarEffect::Other {
+                tag: "CXGSParticleEffectManager::RemoveEffect(ability)",
+                car: Some(kart.id),
+                vals: [0.0; 4],
+                pos: kart.pos,
+            });
             self.base.fx_alive = false;
         }
         let s = self.slot;
         if self.trail_alive[s] {
-            out.push(CarEffect::Other { tag: "CXGSParticleEffectManager::RemoveEffect(trail)", car: Some(kart.id), vals: [0.0; 4], pos: kart.pos });
+            out.push(CarEffect::Other {
+                tag: "CXGSParticleEffectManager::RemoveEffect(trail)",
+                car: Some(kart.id),
+                vals: [0.0; 4],
+                pos: kart.pos,
+            });
             self.trail_alive[s] = false;
         }
         if !self.trail_name.is_empty() {
-            out.push(CarEffect::Particle { name: self.trail_name.clone(), car: None, pos: kart.pos });
+            out.push(CarEffect::Particle {
+                name: self.trail_name.clone(),
+                car: None,
+                pos: kart.pos,
+            });
             self.trail_alive[s] = true;
         }
         if let Some(h) = self.objects[s] {
-            let req = throw_request(&mut self.base.env, h, kart, self.forward_speed, self.up_speed, self.object_spin_speed);
+            let req = throw_request(
+                &mut self.base.env,
+                h,
+                kart,
+                self.forward_speed,
+                self.up_speed,
+                self.object_spin_speed,
+            );
             self.base.request(req);
-            out.push(CarEffect::Other { tag: "ABKSound::CAbilityController::OnEvent(0)", car: Some(kart.id), vals: [0.0; 4], pos: kart.pos });
+            out.push(CarEffect::Other {
+                tag: "ABKSound::CAbilityController::OnEvent(0)",
+                car: Some(kart.id),
+                vals: [0.0; 4],
+                pos: kart.pos,
+            });
         }
     }
 }
@@ -203,12 +243,18 @@ impl Ability for MoustacheAbility {
                 pos: hold_point(kart, self.spawn_above, self.spawn_behind),
             });
             if let Some(h) = self.objects[self.slot] {
-                self.base.request(hold_request(h, kart, self.spawn_above, self.spawn_behind));
+                self.base
+                    .request(hold_request(h, kart, self.spawn_above, self.spawn_behind));
             }
         }
         for i in 0..3 {
             if self.objects[i].is_some() && self.trail_alive[i] {
-                out.push(CarEffect::Other { tag: "CXGSParticleEffectManager::MoveEffect(Moustache trail -> object)", car: Some(kart.id), vals: [i as f32, 0.0, 0.0, 0.0], pos: kart.pos });
+                out.push(CarEffect::Other {
+                    tag: "CXGSParticleEffectManager::MoveEffect(Moustache trail -> object)",
+                    car: Some(kart.id),
+                    vals: [i as f32, 0.0, 0.0, 0.0],
+                    pos: kart.pos,
+                });
             }
         }
     }
@@ -228,13 +274,29 @@ impl Ability for MoustacheAbility {
     /// `CMoustacheAbility::ObjectSmashedCallback @001cb0b8`: for the slot whose object was smashed, the area damage loop
     /// ([`area_hit`], radius^2 `+0xb0`, `Damage` `+0xb8`, `Spins` `+0xc0`) around the object, then the slot and its trail effect are cleared.
     fn on_world_event(&mut self, ev: &WorldEvent, kart: &KartState, out: &mut Vec<CarEffect>) {
-        let WorldEvent::SmackableSmashed { handle, pos } = ev else { return };
+        let WorldEvent::SmackableSmashed { handle, pos } = ev else {
+            return;
+        };
         for i in 0..3 {
             if self.objects[i] == Some(*handle) {
-                area_hit(&self.base.env, kart.id, *pos, self.radius2, self.damage, self.spin_time, self.spins, out);
+                area_hit(
+                    &self.base.env,
+                    kart.id,
+                    *pos,
+                    self.radius2,
+                    self.damage,
+                    self.spin_time,
+                    self.spins,
+                    out,
+                );
                 self.objects[i] = None;
                 if self.trail_alive[i] {
-                    out.push(CarEffect::Other { tag: "CXGSParticleEffectManager::RemoveEffect(trail)", car: Some(kart.id), vals: [i as f32, 0.0, 0.0, 0.0], pos: *pos });
+                    out.push(CarEffect::Other {
+                        tag: "CXGSParticleEffectManager::RemoveEffect(trail)",
+                        car: Some(kart.id),
+                        vals: [i as f32, 0.0, 0.0, 0.0],
+                        pos: *pos,
+                    });
                     self.trail_alive[i] = false;
                 }
             }
@@ -245,7 +307,13 @@ impl Ability for MoustacheAbility {
     /// `ForwardSpeed` (+0x9c), `ReleaseDelay` (+0xc8) and radius^2 (+0xb0).
     fn ai_trigger_chance(&self) -> f32 {
         match self.last_kart.as_ref() {
-            Some(k) => thrown_ai_chance(k, &self.base.env, self.release_delay, self.forward_speed, self.radius2),
+            Some(k) => thrown_ai_chance(
+                k,
+                &self.base.env,
+                self.release_delay,
+                self.forward_speed,
+                self.radius2,
+            ),
             None => 0.0,
         }
     }
@@ -258,7 +326,9 @@ pub struct MoustacheBossAbility {
 
 impl MoustacheBossAbility {
     pub fn new(level: f32) -> MoustacheBossAbility {
-        MoustacheBossAbility { base: AbilityBase::new(level) }
+        MoustacheBossAbility {
+            base: AbilityBase::new(level),
+        }
     }
 }
 
@@ -282,7 +352,9 @@ mod tests {
     use super::*;
 
     fn moustache() -> Option<MoustacheAbility> {
-        let xml = std::fs::read_to_string(format!("{}/xml/characters/charxml/char_008.xml", ASSETS292)).ok()?;
+        let xml =
+            std::fs::read_to_string(format!("{}/xml/characters/charxml/char_008.xml", ASSETS292))
+                .ok()?;
         let p = AbilityParams::from_character_xml(&xml)?;
         let mut a = MoustacheAbility::new(0.0);
         a.load_values(&p);
@@ -312,7 +384,12 @@ mod tests {
 
     fn handle_of(reqs: &[WorldRequest]) -> u32 {
         match &reqs[0] {
-            WorldRequest::SpawnSmackable { handle, type_id, ignore_owner_explode, .. } => {
+            WorldRequest::SpawnSmackable {
+                handle,
+                type_id,
+                ignore_owner_explode,
+                ..
+            } => {
                 assert_eq!(*type_id, 0x5c);
                 assert!(*ignore_owner_explode);
                 *handle
@@ -342,7 +419,14 @@ mod tests {
     #[test]
     fn three_charges_three_objects() {
         let Some(mut a) = moustache() else { return };
-        let kart = KartState { id: 1, is_player: true, pos: Vec3::new(0.0, 0.0, 0.0), velocity: Vec3::new(0.0, 0.0, 20.0), speed: 20.0, ..Default::default() };
+        let kart = KartState {
+            id: 1,
+            is_player: true,
+            pos: Vec3::new(0.0, 0.0, 0.0),
+            velocity: Vec3::new(0.0, 0.0, 20.0),
+            speed: 20.0,
+            ..Default::default()
+        };
         let mut out = Vec::new();
         let mut handles = Vec::new();
         for n in 0..3 {
@@ -353,7 +437,10 @@ mod tests {
             assert!(!a.can_trigger(&kart)); // release pending
             let reqs = a.drain_requests();
             handles.push(handle_of(&reqs));
-            if let WorldRequest::SpawnSmackable { pos, explode_power, .. } = &reqs[0] {
+            if let WorldRequest::SpawnSmackable {
+                pos, explode_power, ..
+            } = &reqs[0]
+            {
                 assert!((*pos - Vec3::new(0.0, 3.0, 0.0)).length() < 1e-5);
                 assert_eq!(*explode_power, 200.0);
             }
@@ -361,7 +448,12 @@ mod tests {
             tick_ability(&mut a, 0.8, &kart, &mut out);
             let reqs = a.drain_requests();
             match &reqs[0] {
-                WorldRequest::UpdateSmackable { handle, vel: Some(v), gravity: Some(true), .. } => {
+                WorldRequest::UpdateSmackable {
+                    handle,
+                    vel: Some(v),
+                    gravity: Some(true),
+                    ..
+                } => {
                     assert_eq!(*handle, handles[n]);
                     assert!((*v - Vec3::new(0.0, 8.72, 35.0)).length() < 1e-4);
                 }
@@ -376,16 +468,39 @@ mod tests {
         assert!(!a.can_trigger(&kart)); // no charges left
         assert!(a.objects.iter().all(|o| o.is_some()));
         // smash object 1: only that slot clears; owner excluded; car in 15 m takes damage 5 + spin
-        a.base.env.others = vec![other(2, Vec3::new(0.0, 0.0, 10.0)), other(3, Vec3::new(0.0, 0.0, 60.0))];
+        a.base.env.others = vec![
+            other(2, Vec3::new(0.0, 0.0, 10.0)),
+            other(3, Vec3::new(0.0, 0.0, 60.0)),
+        ];
         let mut out2 = Vec::new();
-        a.on_world_event(&WorldEvent::SmackableSmashed { handle: handles[1], pos: Vec3::new(0.0, 0.0, 12.0) }, &kart, &mut out2);
+        a.on_world_event(
+            &WorldEvent::SmackableSmashed {
+                handle: handles[1],
+                pos: Vec3::new(0.0, 0.0, 12.0),
+            },
+            &kart,
+            &mut out2,
+        );
         assert_eq!(a.objects[0], Some(handles[0]));
         assert_eq!(a.objects[1], None);
         assert_eq!(a.objects[2], Some(handles[2]));
         assert!(!a.trail_alive[1] && a.trail_alive[0] && a.trail_alive[2]);
-        assert!(out2.contains(&CarEffect::Damage { car: 2, amount: 5.0, source: Some(1) }));
-        assert!(out2.contains(&CarEffect::SpinOut { car: 2, time: 2.0, spins: 1.0 }));
-        assert_eq!(out2.iter().filter(|e| matches!(e, CarEffect::Damage { .. })).count(), 1);
+        assert!(out2.contains(&CarEffect::Damage {
+            car: 2,
+            amount: 5.0,
+            source: Some(1)
+        }));
+        assert!(out2.contains(&CarEffect::SpinOut {
+            car: 2,
+            time: 2.0,
+            spins: 1.0
+        }));
+        assert_eq!(
+            out2.iter()
+                .filter(|e| matches!(e, CarEffect::Damage { .. }))
+                .count(),
+            1
+        );
         // the freed slot is reused by the next spawn
         a.base.charges = 1;
         a.trigger_player(&kart, &mut out);
@@ -395,7 +510,10 @@ mod tests {
     #[test]
     fn full_slots_pick_a_random_slot() {
         let Some(mut a) = moustache() else { return };
-        let kart = KartState { id: 1, ..Default::default() };
+        let kart = KartState {
+            id: 1,
+            ..Default::default()
+        };
         let mut out = Vec::new();
         a.objects = [Some(10), Some(11), Some(12)];
         a.trail_alive = [true; 3];

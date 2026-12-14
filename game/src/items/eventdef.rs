@@ -132,14 +132,21 @@ fn atoi(s: &str) -> i32 {
     let s = s.trim_start();
     let b = s.as_bytes();
     let mut end = 0;
-    while end < b.len() && (b[end].is_ascii_digit() || (end == 0 && (b[end] == b'-' || b[end] == b'+'))) {
+    while end < b.len()
+        && (b[end].is_ascii_digit() || (end == 0 && (b[end] == b'-' || b[end] == b'+')))
+    {
         end += 1;
     }
     s[..end].parse::<i32>().unwrap_or(0)
 }
 
 pub fn parse(xml: &str) -> Result<EventDef, String> {
-    let mut def = EventDef { environment: None, game_mode: String::new(), difficulty_level: 0.5, defs: Vec::new() };
+    let mut def = EventDef {
+        environment: None,
+        game_mode: String::new(),
+        difficulty_level: 0.5,
+        defs: Vec::new(),
+    };
     for t in scan_tags(xml) {
         match t.name.as_str() {
             "Environment" => {
@@ -166,7 +173,6 @@ pub fn parse(xml: &str) -> Result<EventDef, String> {
     Ok(def)
 }
 
-
 /// Minimal tolerant tag scanner. The shipped event xml contains repeated attributes on one element (`spline` twice), which
 /// strict parsers reject; the original reader returns the first occurrence, so does this.
 struct Tag {
@@ -176,7 +182,10 @@ struct Tag {
 
 impl Tag {
     fn attribute(&self, k: &str) -> Option<&str> {
-        self.attrs.iter().find(|(n, _)| n == k).map(|(_, v)| v.as_str())
+        self.attrs
+            .iter()
+            .find(|(n, _)| n == k)
+            .map(|(_, v)| v.as_str())
     }
 }
 
@@ -197,7 +206,10 @@ fn scan_tags(xml: &str) -> Vec<Tag> {
         while i < b.len() && !b[i].is_ascii_whitespace() && b[i] != b'>' && b[i] != b'/' {
             i += 1;
         }
-        let mut tag = Tag { name: xml[ns..i].to_string(), attrs: Vec::new() };
+        let mut tag = Tag {
+            name: xml[ns..i].to_string(),
+            attrs: Vec::new(),
+        };
         loop {
             while i < b.len() && (b[i].is_ascii_whitespace() || b[i] == b'/') {
                 i += 1;
@@ -363,7 +375,13 @@ pub fn expand(defs: &[ItemDef], difficulty_level: f32) -> Vec<ItemRecord> {
             gate_counter += 1;
         }
         if let Some(st) = &d.structure_type {
-            super::structures::layout_structure(&mut out[base..], st, d.structure_material.as_deref(), difficulty_level, di as u32);
+            super::structures::layout_structure(
+                &mut out[base..],
+                st,
+                d.structure_material.as_deref(),
+                difficulty_level,
+                di as u32,
+            );
         }
     }
     out

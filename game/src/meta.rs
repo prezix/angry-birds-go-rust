@@ -25,11 +25,20 @@ pub mod profile;
 pub mod rng;
 pub mod rules;
 pub mod store;
+pub mod transaction;
 
+#[allow(unused_imports)]
 pub use data::{MetaData, Reward, Stat};
+#[allow(unused_imports)]
 pub use gacha::Prize;
+#[allow(unused_imports)]
 pub use profile::Profile;
+#[allow(unused_imports)]
 pub use rules::{DifficultyAdjust, EventOutcome, MetaError, ModSpec, RankUp, UpgradeResult};
+#[allow(unused_imports)]
+pub use transaction::{
+    PurchaseKind, PurchaseRequest, PurchaseResult, ReceiptProvider, VerifiedReceipt,
+};
 
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
@@ -70,6 +79,10 @@ pub struct TopBar {
     pub tickets: i32,
     pub blueprints: i32,
     pub pending_rank_popup: bool,
+    /// `CTopBar::OnCCChanged @004133f8`: `CKartManager::GetKartCC` of the selected kart (-1 when unknown)
+    pub kart_cc: i32,
+    /// `CKartManager::GetActiveKartTheme` = the selected kart's `EEpisode` (`CKartTintWindow` state)
+    pub kart_theme: i32,
 }
 
 /// A campaign map marker (`campaignmapdefinition.xml` EventMarker campaignIndex).
@@ -89,6 +102,10 @@ pub struct MapEvent {
     pub rewards: Vec<Reward>,
     pub hidden: bool,
     pub difficulty: DifficultyAdjust,
+    /// `eventdefinitiondata.xml` `<Event episode=..>` of the campaign event (`Seedway`, `RockyRoad`, `Air`, `Stunt`, `SubZero`).
+    pub episode: String,
+    /// `<Event gameMode=..>` (`Race`, `TimeAttack`, `FruitRush`, `BossBattle`, `Slalom`).
+    pub game_mode: String,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -132,7 +149,10 @@ pub struct KartView {
 // ---------------------------------------------------------------------------------------------------------------
 
 pub fn now_secs() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
 }
 
 /// Find `assets292`: env `ABG_ASSETS`, else look in the exe dir / current dir and their parents.
@@ -171,7 +191,10 @@ pub fn default_save_path() -> PathBuf {
     if let Some(p) = std::env::var_os("ABG_SAVE") {
         return PathBuf::from(p);
     }
-    std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.join(SAVE_FILE_NAME))).unwrap_or_else(|| PathBuf::from(SAVE_FILE_NAME))
+    std::env::current_exe()
+        .ok()
+        .and_then(|e| e.parent().map(|d| d.join(SAVE_FILE_NAME)))
+        .unwrap_or_else(|| PathBuf::from(SAVE_FILE_NAME))
 }
 
 impl Meta {
@@ -182,16 +205,45 @@ impl Meta {
         let base = Profile::new_default(&data, now);
         let mut profile = base.clone();
         if let Some(p) = &save_path {
-            if let Ok(text) = std::fs::read_to_string(p) {
-                match Profile::from_text(&text, base) {
-                    Ok(pr) => profile = pr,
-                    Err(_) => {
-                        let _ = std::fs::rename(p, p.with_extension("sav.bad"));
+            let backup = sidecar(p, "bak");
+            let temporary = sidecar(p, "tmp");
+            let mut invalid_primary = false;
+            let mut loaded_valid = false;
+            for candidate in [p.as_path(), backup.as_path(), temporary.as_path()] {
+                let Ok(text) = std::fs::read_to_string(candidate) else {
+                    continue;
+                };
+                match Profile::from_text(&text, base.clone()) {
+                    Ok(pr) => {
+                        profile = pr;
+                        loaded_valid = true;
+                        if candidate != p.as_path() {
+                            // Restore the last valid sidecar. Failure is non-fatal: the loaded in-memory profile is still valid.
+                            if invalid_primary && p.exists() {
+                                let bad = sidecar(p, "bad");
+                                let _ = std::fs::remove_file(&bad);
+                                let _ = std::fs::rename(p, bad);
+                            }
+                            let _ = std::fs::copy(candidate, p);
+                        }
+                        break;
                     }
+                    Err(_) if candidate == p.as_path() => invalid_primary = true,
+                    Err(_) => {}
                 }
             }
+            if invalid_primary && !loaded_valid && p.exists() {
+                let bad = sidecar(p, "bad");
+                let _ = std::fs::remove_file(&bad);
+                let _ = std::fs::rename(p, bad);
+            }
         }
-        let mut m = Meta { data, profile, rng: rng::Lrand48::new((now as u32) ^ 0x5eed), save_path };
+        let mut m = Meta {
+            data,
+            profile,
+            rng: rng::Lrand48::new((now as u32) ^ 0x5eed),
+            save_path,
+        };
         m.fix_up(now);
         Ok(m)
     }
@@ -199,22 +251,34 @@ impl Meta {
     /// Fresh profile (first run), no save file.
     pub fn new_game(data: MetaData, now: u64) -> Meta {
         let profile = Profile::new_default(&data, now);
-        Meta { data, profile, rng: rng::Lrand48::new((now as u32) ^ 0x5eed), save_path: None }
+        Meta {
+            data,
+            profile,
+            rng: rng::Lrand48::new((now as u32) ^ 0x5eed),
+            save_path: None,
+        }
     }
 
     /// Keep the profile consistent with the definitions (kart list, campaign length, episode flags).
     fn fix_up(&mut self, now: u64) {
         for k in &self.data.karts {
             if self.profile.kart_state(&k.base_id).is_none() {
-                self.profile.karts.push((k.base_id.clone(), profile::KartState::default()));
+                self.profile
+                    .karts
+                    .push((k.base_id.clone(), profile::KartState::default()));
             }
         }
         while self.profile.campaign.len() < self.data.events.campaign.len() {
             let i = self.profile.campaign.len();
-            self.profile.campaign.push(profile::CampaignState { tag: self.data.events.campaign[i].tag.clone(), ..Default::default() });
+            self.profile.campaign.push(profile::CampaignState {
+                tag: self.data.events.campaign[i].tag.clone(),
+                ..Default::default()
+            });
         }
         if self.profile.unlocked_episodes.len() < 5 {
-            self.profile.unlocked_episodes.resize(5, self.data.economy.unlock_all_episodes);
+            self.profile
+                .unlocked_episodes
+                .resize(5, self.data.economy.unlock_all_episodes);
         }
         if self.data.economy.unlock_all_episodes {
             for e in &mut self.profile.unlocked_episodes {
@@ -232,13 +296,47 @@ impl Meta {
         }
     }
 
-    /// Write the profile (atomic: temp file + rename).
+    /// Write the profile atomically and keep the previous valid save as `.bak`.
+    /// Moving the destination out of the way first makes replacement work on Windows, where `rename(tmp, existing)` fails.
     pub fn save(&mut self, now: u64) -> std::io::Result<()> {
-        let Some(p) = self.save_path.clone() else { return Ok(()) };
+        let Some(p) = self.save_path.clone() else {
+            return Ok(());
+        };
+        let old_last_saved = self.profile.last_saved;
         self.profile.last_saved = now;
-        let tmp = p.with_extension("sav.tmp");
-        std::fs::write(&tmp, self.profile.to_text())?;
-        std::fs::rename(&tmp, &p)
+        if let Err(e) = self.profile.validate() {
+            self.profile.last_saved = old_last_saved;
+            return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, e));
+        }
+        let tmp = sidecar(&p, "tmp");
+        let bak = sidecar(&p, "bak");
+        let result = (|| {
+            if let Some(parent) = p.parent() {
+                std::fs::create_dir_all(parent)?;
+            }
+            let _ = std::fs::remove_file(&tmp);
+            {
+                use std::io::Write;
+                let mut file = std::fs::File::create(&tmp)?;
+                file.write_all(self.profile.to_text().as_bytes())?;
+                file.sync_all()?;
+            }
+            if p.exists() {
+                let _ = std::fs::remove_file(&bak);
+                std::fs::rename(&p, &bak)?;
+            }
+            if let Err(e) = std::fs::rename(&tmp, &p) {
+                if bak.exists() && !p.exists() {
+                    let _ = std::fs::rename(&bak, &p);
+                }
+                return Err(e);
+            }
+            Ok(())
+        })();
+        if result.is_err() {
+            self.profile.last_saved = old_last_saved;
+        }
+        result
     }
 
     // ---------------------------------------------------------------------------------------------------
@@ -263,17 +361,40 @@ impl Meta {
             rank_min_xp: min,
             rank_max_xp: max,
             xp_fraction: ((xp - min) as f32 / span).clamp(0.0, 1.0),
-            tickets: self.profile.token(if self.data.gacha.token_type.is_empty() { "GACH0000" } else { &self.data.gacha.token_type }),
+            tickets: self
+                .profile
+                .token(if self.data.gacha.token_type.is_empty() {
+                    "GACH0000"
+                } else {
+                    &self.data.gacha.token_type
+                }),
             blueprints: self.profile.token("BLUE0001"),
             pending_rank_popup: self.profile.pending_rank_popup,
+            kart_cc: self.kart_cc(&self.profile.selected_kart),
+            kart_theme: self
+                .data
+                .kart(&self.profile.selected_kart)
+                .map(|k| k.theme_index)
+                .unwrap_or(0),
         }
     }
 
     /// One campaign event by campaign index (the `campaignIndex` of the map markers).
     pub fn map_event(&self, index: usize) -> Option<MapEvent> {
         let ev = self.data.events.campaign.get(index)?;
-        let st = self.profile.campaign.get(index).cloned().unwrap_or_default();
+        let st = self
+            .profile
+            .campaign
+            .get(index)
+            .cloned()
+            .unwrap_or_default();
         let kart_cc = self.kart_cc(&self.profile.selected_kart);
+        let def = self
+            .data
+            .events
+            .events
+            .iter()
+            .find(|e| e.index == ev.event_index);
         Some(MapEvent {
             index,
             tag: ev.tag.clone(),
@@ -289,10 +410,14 @@ impl Meta {
             rewards: ev.rewards.clone(),
             hidden: ev.hidden,
             difficulty: self.difficulty_adjust(ev.campaign_cc, kart_cc),
+            episode: def.map(|d| d.episode.clone()).unwrap_or_default(),
+            game_mode: def.map(|d| d.game_mode.clone()).unwrap_or_default(),
         })
     }
     pub fn map_events(&self) -> Vec<MapEvent> {
-        (0..self.campaign_len()).filter_map(|i| self.map_event(i)).collect()
+        (0..self.campaign_len())
+            .filter_map(|i| self.map_event(i))
+            .collect()
     }
 
     /// Kart select / garage data for one kart.
@@ -303,7 +428,9 @@ impl Meta {
         let mut stats = Vec::new();
         for s in Stat::ALL {
             let level = st.levels[s.idx()];
-            let next = self.next_stat_level(id, s).map(|(lv, coin)| (Self::upgrade_token_id(id, lv.rarity), lv.cost_tokens, coin));
+            let next = self
+                .next_stat_level(id, s)
+                .map(|(lv, coin)| (Self::upgrade_token_id(id, lv.rarity), lv.cost_tokens, coin));
             stats.push(KartStatView {
                 stat: s,
                 level,
@@ -323,12 +450,18 @@ impl Meta {
             tier: st.tier,
             tier_count: def.tiers.len() as i32,
             stars: def.tiers.get(tier).map(|t| t.stars).unwrap_or(0),
-            visual_model: def.tiers.get(tier).map(|t| t.visual_model.clone()).unwrap_or_default(),
+            visual_model: def
+                .tiers
+                .get(tier)
+                .map(|t| t.visual_model.clone())
+                .unwrap_or_default(),
             cc: self.kart_cc(id),
             unlock_rank: def.unlock_rank,
             unlock_cost: def.unlock_cost,
             rank_unlocked: self.kart_rank_unlocked(id),
-            can_purchase: st.owned != 1 && self.kart_rank_unlocked(id) && self.profile.token("BLUE0001") >= def.unlock_cost,
+            can_purchase: st.owned != 1
+                && self.kart_rank_unlocked(id)
+                && self.profile.token("BLUE0001") >= def.unlock_cost,
             can_upgrade_tier: self.can_upgrade_tier(id, true),
             tier_token_cost: def.tiers.get(tier).map(|t| t.token_cost).unwrap_or(0),
             stats,
@@ -337,8 +470,19 @@ impl Meta {
     }
     /// All karts of a theme/episode (index 0..4) in definition order; power-up karts (`isPowerUpKart`) excluded.
     pub fn kart_list(&self, theme_index: i32) -> Vec<KartView> {
-        self.data.karts.iter().filter(|k| k.theme_index == theme_index && !k.is_power_up_kart).filter_map(|k| self.kart_view(&k.base_id)).collect()
+        self.data
+            .karts
+            .iter()
+            .filter(|k| k.theme_index == theme_index && !k.is_power_up_kart)
+            .filter_map(|k| self.kart_view(&k.base_id))
+            .collect()
     }
+}
+
+fn sidecar(path: &Path, suffix: &str) -> PathBuf {
+    let mut name = path.file_name().unwrap_or_default().to_os_string();
+    name.push(format!(".{suffix}"));
+    path.with_file_name(name)
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -350,7 +494,8 @@ static GLOBAL: OnceLock<Mutex<Option<Meta>>> = OnceLock::new();
 /// Run `f` on the process wide `Meta` (lazily opened from `find_assets_root()` + `default_save_path()`); `None` if the assets can't be found.
 pub fn with_global<R>(f: impl FnOnce(&mut Meta) -> R) -> Option<R> {
     let cell = GLOBAL.get_or_init(|| {
-        let m = find_assets_root().and_then(|r| Meta::open(&r, Some(default_save_path()), now_secs()).ok());
+        let m = find_assets_root()
+            .and_then(|r| Meta::open(&r, Some(default_save_path()), now_secs()).ok());
         Mutex::new(m)
     });
     let mut g = cell.lock().ok()?;
@@ -365,7 +510,11 @@ pub fn mod_spec_global(kart_id: &str) -> Option<(f32, f32, f32, f32, f32, f32)> 
 
 /// `fn mod_spec(&Profile, kart_id)` of the task: `(grip, fragility, thrust, drag, sliding_ang_vel, min_speed)`; needs the definition data
 /// for the modifier tables.
-pub fn mod_spec(profile: &Profile, data: &MetaData, kart_id: &str) -> (f32, f32, f32, f32, f32, f32) {
+pub fn mod_spec(
+    profile: &Profile,
+    data: &MetaData,
+    kart_id: &str,
+) -> (f32, f32, f32, f32, f32, f32) {
     rules::mod_spec(profile, data, kart_id).tuple()
 }
 

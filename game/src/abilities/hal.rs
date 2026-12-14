@@ -62,7 +62,11 @@ pub fn spline_up_interpolated(s: &CSpline, t: f32) -> Vec3 {
 
 /// Lateral offset in metres of the normalised lateral `lat` at spline index `t`: `lat * (lat <= 0 ? LeftWidth : RightWidth)`.
 fn lateral_offset(s: &CSpline, t: f32, lat: f32) -> f32 {
-    let w = if lat <= 0.0 { s.left_width(t) } else { s.right_width(t) };
+    let w = if lat <= 0.0 {
+        s.left_width(t)
+    } else {
+        s.right_width(t)
+    };
     lat * w
 }
 
@@ -133,7 +137,12 @@ impl HalAbility {
     /// The particle effect move of `OnCarIntegrate @001c2ce4` / `StopEffects @001c2efc`: the matrix is built from the track up vector
     /// (`+0xe0`) with the boomerang position (`+0xc8`); `vals` carry the up vector.
     fn move_effect(&self, tag: &'static str, kart: &KartState, out: &mut Vec<CarEffect>) {
-        out.push(CarEffect::Other { tag, car: Some(kart.id), vals: [self.up.x, self.up.y, self.up.z, 0.0], pos: self.pos });
+        out.push(CarEffect::Other {
+            tag,
+            car: Some(kart.id),
+            vals: [self.up.x, self.up.y, self.up.z, 0.0],
+            pos: self.pos,
+        });
     }
 
     /// The hit-list logic of `OnCarUpdate`: false when the car is already in the list, else it is stored in the first free slot
@@ -197,13 +206,22 @@ impl Ability for HalAbility {
                 let i = sp.clamp_index(t);
                 self.dist = sp.points[i].dist + (t - t.trunc()) * sp.points[i].seg_len;
                 let lat = self.base.env.car_spline_lateral;
-                let w = if lat <= 0.0 { sp.left_width(t) } else { sp.right_width(t) };
+                let w = if lat <= 0.0 {
+                    sp.left_width(t)
+                } else {
+                    sp.right_width(t)
+                };
                 self.lateral = if w > MIN_WIDTH { lat / w } else { 0.0 };
                 self.up = spline_up_interpolated(&sp, t);
-                let on_track = sp.position(t) + sp.points[i].right * lateral_offset(&sp, t, self.lateral);
+                let on_track =
+                    sp.position(t) + sp.points[i].right * lateral_offset(&sp, t, self.lateral);
                 let diff = kart.pos - on_track;
                 let len = diff.length();
-                let sign = if len > 0.0 && (diff / len).dot(self.up) < 0.0 { -1.0 } else { 1.0 };
+                let sign = if len > 0.0 && (diff / len).dot(self.up) < 0.0 {
+                    -1.0
+                } else {
+                    1.0
+                };
                 self.height = sign * len;
             }
         }
@@ -259,16 +277,30 @@ impl Ability for HalAbility {
                 continue;
             }
             // CCar::AddImpactDamage(victim, boomerang pos, Damage); (player owner: victim+0x1b10 = 0.0 bookkeeping not modelled)
-            out.push(CarEffect::Damage { car: o.id, amount: self.damage, source: Some(kart.id) });
+            out.push(CarEffect::Damage {
+                car: o.id,
+                amount: self.damage,
+                source: Some(kart.id),
+            });
             // CCar::Spin360 (skipped by the victim's ability when it ImmuneToSpin)
             if !o.immune_spin {
-                out.push(CarEffect::SpinOut { car: o.id, time: self.spin_time, spins: self.spins });
+                out.push(CarEffect::SpinOut {
+                    car: o.id,
+                    time: self.spin_time,
+                    spins: self.spins,
+                });
             }
             // (player owner: CChallengeManager::Event - not modelled)
             if self.sweep_timer > 0.0 {
                 self.sweep_timer -= dt;
                 if self.sweep_timer <= 0.0 {
-                    out.push(CarEffect::Explosion { center: self.pos, radius: HAL_SWEEP_RADIUS, force: HAL_SWEEP_POWER, damage: 0.0, source: Some(kart.id) });
+                    out.push(CarEffect::Explosion {
+                        center: self.pos,
+                        radius: HAL_SWEEP_RADIUS,
+                        force: HAL_SWEEP_POWER,
+                        damage: 0.0,
+                        source: Some(kart.id),
+                    });
                     self.sweep_timer = HAL_SWEEP_INTERVAL;
                 }
             }
@@ -282,10 +314,18 @@ impl Ability for HalAbility {
         base_on_integrate(self, kart, out);
         if self.base.fx_alive || self.base.end_fx_alive {
             if self.base.fx_alive {
-                self.move_effect("CXGSParticleEffectManager::MoveEffect(Hal start effect -> boomerang)", kart, out);
+                self.move_effect(
+                    "CXGSParticleEffectManager::MoveEffect(Hal start effect -> boomerang)",
+                    kart,
+                    out,
+                );
             }
             if self.base.end_fx_alive {
-                self.move_effect("CXGSParticleEffectManager::MoveEffect(Hal end effect)", kart, out);
+                self.move_effect(
+                    "CXGSParticleEffectManager::MoveEffect(Hal end effect)",
+                    kart,
+                    out,
+                );
             }
         }
     }
@@ -300,7 +340,11 @@ impl Ability for HalAbility {
     fn stop_effects(&mut self, kart: &KartState, out: &mut Vec<CarEffect>) {
         base_stop_effects(self, kart, out);
         if self.base.end_fx_alive {
-            self.move_effect("CXGSParticleEffectManager::MoveEffect(Hal end effect)", kart, out);
+            self.move_effect(
+                "CXGSParticleEffectManager::MoveEffect(Hal end effect)",
+                kart,
+                out,
+            );
         }
         self.sweep_timer = -1.0;
     }
@@ -311,7 +355,9 @@ impl Ability for HalAbility {
     /// (The original also requires `CCar::CheckIfOverlappingSpline` when the other car is on another spline; the host exposes one
     /// distance per car, so cars are assumed on the same spline - UNRESOLVED.)
     fn ai_trigger_chance(&self) -> f32 {
-        let Some(k) = self.last_kart.as_ref() else { return 0.0 };
+        let Some(k) = self.last_kart.as_ref() else {
+            return 0.0;
+        };
         let env = &self.base.env;
         let mine = k.spline_distance;
         let end = mine + (k.speed + self.add_speed) * self.base.duration * AI_LOOKAHEAD_FRACTION;
@@ -336,7 +382,9 @@ pub struct HalBossAbility {
 
 impl HalBossAbility {
     pub fn new(level: f32) -> HalBossAbility {
-        HalBossAbility { base: AbilityBase::new(level) }
+        HalBossAbility {
+            base: AbilityBase::new(level),
+        }
     }
 }
 
@@ -374,11 +422,17 @@ mod tests {
                 right_w: 10.0,
             });
         }
-        CSpline { name: "t".into(), points, length: (n - 1) as f32 * step }
+        CSpline {
+            name: "t".into(),
+            points,
+            length: (n - 1) as f32 * step,
+        }
     }
 
     fn hal() -> Option<HalAbility> {
-        let xml = std::fs::read_to_string(format!("{}/xml/characters/charxml/char_011.xml", ASSETS292)).ok()?;
+        let xml =
+            std::fs::read_to_string(format!("{}/xml/characters/charxml/char_011.xml", ASSETS292))
+                .ok()?;
         let p = AbilityParams::from_character_xml(&xml)?;
         let mut a = HalAbility::new(0.0);
         a.load_values(&p);
@@ -439,8 +493,19 @@ mod tests {
         a.base.env.car_spline = Some(sp.clone());
         a.base.env.car_spline_index = 2.0; // z = 20
         a.base.env.car_spline_lateral = 0.0;
-        let kart = KartState { id: 1, is_player: true, pos: Vec3::new(0.0, 1.5, 20.0), velocity: Vec3::new(0.0, 0.0, 30.0), speed: 30.0, spline_distance: 20.0, ..Default::default() };
-        a.base.env.others = vec![other(2, Vec3::new(0.0, 0.0, 70.0)), other(3, Vec3::new(40.0, 0.0, 70.0))];
+        let kart = KartState {
+            id: 1,
+            is_player: true,
+            pos: Vec3::new(0.0, 1.5, 20.0),
+            velocity: Vec3::new(0.0, 0.0, 30.0),
+            speed: 30.0,
+            spline_distance: 20.0,
+            ..Default::default()
+        };
+        a.base.env.others = vec![
+            other(2, Vec3::new(0.0, 0.0, 70.0)),
+            other(3, Vec3::new(40.0, 0.0, 70.0)),
+        ];
         let mut out = Vec::new();
         assert!(a.can_trigger(&kart));
         a.trigger_player(&kart, &mut out);
@@ -463,13 +528,21 @@ mod tests {
         }
         for e in &out {
             match e {
-                CarEffect::Damage { car, amount, source } => {
+                CarEffect::Damage {
+                    car,
+                    amount,
+                    source,
+                } => {
                     assert_eq!(*car, 2);
                     assert_eq!(*amount, 8.0);
                     assert_eq!(*source, Some(1));
                     dmg += 1;
                 }
-                CarEffect::SpinOut { car, time, spins: s } => {
+                CarEffect::SpinOut {
+                    car,
+                    time,
+                    spins: s,
+                } => {
                     assert_eq!(*car, 2);
                     assert_eq!((*time, *s), (2.0, 1.0));
                     spins += 1;
@@ -479,7 +552,7 @@ mod tests {
             }
         }
         assert_eq!((dmg, spins, sweeps), (1, 1, 1)); // car 2 only, once; car 3 is 40 m off the line
-        // the boomerang ran out after Duration (3 s) or the spline end, whichever first
+                                                     // the boomerang ran out after Duration (3 s) or the spline end, whichever first
         assert!(!a.base.active);
         assert_eq!(a.sweep_timer, -1.0); // StopEffects disarms the sweep
     }
@@ -489,7 +562,12 @@ mod tests {
         let Some(mut a) = hal() else { return };
         a.base.env.car_spline = Some(Arc::new(straight_spline(5, 10.0))); // 40 m long
         a.base.env.car_spline_index = 3.0;
-        let kart = KartState { id: 1, pos: Vec3::new(0.0, 3.0, 30.0), speed: 10.0, ..Default::default() };
+        let kart = KartState {
+            id: 1,
+            pos: Vec3::new(0.0, 3.0, 30.0),
+            speed: 10.0,
+            ..Default::default()
+        };
         let mut out = Vec::new();
         a.trigger(&kart, &mut out);
         assert!((a.height - 3.0).abs() < 1e-5);
@@ -504,8 +582,17 @@ mod tests {
     #[test]
     fn ai_chance_counts_cars_ahead_in_reach() {
         let Some(mut a) = hal() else { return };
-        let kart = KartState { id: 1, speed: 30.0, spline_distance: 100.0, ..Default::default() };
-        a.base.env.others = vec![other(2, Vec3::new(0.0, 0.0, 150.0)), other(3, Vec3::new(0.0, 0.0, 400.0)), other(4, Vec3::new(0.0, 0.0, 50.0))];
+        let kart = KartState {
+            id: 1,
+            speed: 30.0,
+            spline_distance: 100.0,
+            ..Default::default()
+        };
+        a.base.env.others = vec![
+            other(2, Vec3::new(0.0, 0.0, 150.0)),
+            other(3, Vec3::new(0.0, 0.0, 400.0)),
+            other(4, Vec3::new(0.0, 0.0, 50.0)),
+        ];
         let mut out = Vec::new();
         a.always_update(0.0, &kart, &mut out);
         // reach: 100 + (30 + 20) * 3 * 0.9 = 235 -> only car 2 (1 of 3 others)

@@ -50,7 +50,13 @@ pub struct TimeAttackCarData {
 impl TimeAttackCarData {
     /// ctor `@ 00186bc4` / `Reset @ 00186b64`
     pub fn new(duration: f32) -> Self {
-        TimeAttackCarData { base: CarModeData::default(), duration, time_left: duration, unknown_28: 0, warned: false }
+        TimeAttackCarData {
+            base: CarModeData::default(),
+            duration,
+            time_left: duration,
+            unknown_28: 0,
+            warned: false,
+        }
     }
 
     /// `CGameModeTimeAttackData::Update @ 00186ab8`. Returns the UI sound event fired this frame, if any.
@@ -117,7 +123,10 @@ impl TimeAttackMode {
             mode_elapsed: 0.0,
             local_car: Some(0),
             is_player,
-            totals: ScoreTotals { base_score: params.base_score, bonus_raw: 0 },
+            totals: ScoreTotals {
+                base_score: params.base_score,
+                bonus_raw: 0,
+            },
             time_counter_set: false,
             position_counter_raw: None,
             mode_state: ModeState::Running,
@@ -141,7 +150,10 @@ impl TimeAttackMode {
 
     /// `CGameModeTimeAttack::GetTimeLeft @ 00186a74` (the local player's `+0x24`).
     pub fn time_left(&self) -> f32 {
-        self.local_car.and_then(|i| self.cars.get(i)).map(|c| c.time_left).unwrap_or(0.0)
+        self.local_car
+            .and_then(|i| self.cars.get(i))
+            .map(|c| c.time_left)
+            .unwrap_or(0.0)
     }
 
     pub fn set_player(&mut self, car: CarId, is_player: bool) {
@@ -181,9 +193,19 @@ impl TimeAttackMode {
         let won = self.cars[car].event_completed();
         let pos = self.cars[car].base.position;
         let bonus = self.cars[car].bonus_coins();
-        let star_completion = apply_finish(&mut self.cars[car].base, won, is_player, self.params.event_index, pos, bonus);
+        let star_completion = apply_finish(
+            &mut self.cars[car].base,
+            won,
+            is_player,
+            self.params.event_index,
+            pos,
+            bonus,
+        );
         if star_completion {
-            events.push(ModeEvent::Other { tag: "AddCurrentEventStarCompletion", value: 1.0 });
+            events.push(ModeEvent::Other {
+                tag: "AddCurrentEventStarCompletion",
+                value: 1.0,
+            });
         }
         if is_player && self.local_car == Some(car) {
             for c in self.cars.iter_mut() {
@@ -196,15 +218,26 @@ impl TimeAttackMode {
             if !self.time_counter_set {
                 self.time_counter_set = true;
                 let c = &self.cars[car];
-                self.totals.bonus_raw =
-                    finishing_time_score(c.time_left, c.duration, self.params.event_cc, &self.params.score_cfg.time);
+                self.totals.bonus_raw = finishing_time_score(
+                    c.time_left,
+                    c.duration,
+                    self.params.event_cc,
+                    &self.params.score_cfg.time,
+                );
             }
             self.totals.base_score = self.params.base_score;
             let total = self.totals.total();
             self.stars = stars_from_total(total, &self.header.stars);
             self.mode_state = if won { ModeState::Won } else { ModeState::Lost };
-            events.push(ModeEvent::ScoreChanged { car, score: total as i64 });
-            events.push(ModeEvent::Finished { won, score: total as i64, stars: self.stars });
+            events.push(ModeEvent::ScoreChanged {
+                car,
+                score: total as i64,
+            });
+            events.push(ModeEvent::Finished {
+                won,
+                score: total as i64,
+                stars: self.stars,
+            });
         }
     }
 }
@@ -217,7 +250,13 @@ impl GameModeRules for TimeAttackMode {
     /// `CGameModeTimeAttack::Update @ 00186c50` -> `CGameMode::ProcessUpdate`: mode clock, per-car data update. Emits the
     /// HUD countdown (`CXGSFE_TimeAttackTimerDisplay`) as `ModeEvent::Timer` for the local player and the UI sound events
     /// 0x1f / 0x20 as `ModeEvent::Other { tag: "UiSoundEvent" }`.
-    fn update(&mut self, dt: f32, karts: &[KartState], _effects: &mut Vec<CarEffect>, events: &mut Vec<ModeEvent>) {
+    fn update(
+        &mut self,
+        dt: f32,
+        karts: &[KartState],
+        _effects: &mut Vec<CarEffect>,
+        events: &mut Vec<ModeEvent>,
+    ) {
         self.mode_elapsed += dt;
         if let Some(m) = karts.iter().map(|k| k.id).max() {
             self.grow(m + 1);
@@ -231,12 +270,17 @@ impl GameModeRules for TimeAttackMode {
             let s = self.cars[k.id].update(k.race_position as i32, k.race_time > 0.0, dt);
             if local {
                 if let Some(code) = s {
-                    events.push(ModeEvent::Other { tag: "UiSoundEvent", value: code as f32 });
+                    events.push(ModeEvent::Other {
+                        tag: "UiSoundEvent",
+                        value: code as f32,
+                    });
                 }
             }
         }
         if self.mode_state == ModeState::Running {
-            events.push(ModeEvent::Timer { remaining: self.time_left() });
+            events.push(ModeEvent::Timer {
+                remaining: self.time_left(),
+            });
         }
     }
 
@@ -277,7 +321,13 @@ mod tests {
     }
 
     fn kart(clock: f32) -> KartState {
-        KartState { id: 0, is_player: true, race_position: 1, race_time: clock, ..KartState::default() }
+        KartState {
+            id: 0,
+            is_player: true,
+            race_position: 1,
+            race_time: clock,
+            ..KartState::default()
+        }
     }
 
     const REAL: &str = "eventdef_episode01/eventdef_episode01_event01_stage00.xml";
@@ -309,8 +359,13 @@ mod tests {
         }
         assert_eq!(m.time_left(), -2.0);
         assert_eq!(m.state(), ModeState::Running); // the race goes on
-        // warning fired exactly once, at the first frame with timeLeft < 5
-        let warns = ev.iter().filter(|e| matches!(e, ModeEvent::Other { tag: "UiSoundEvent", value } if *value == 31.0)).count();
+                                                   // warning fired exactly once, at the first frame with timeLeft < 5
+        let warns = ev
+            .iter()
+            .filter(
+                |e| matches!(e, ModeEvent::Other { tag: "UiSoundEvent", value } if *value == 31.0),
+            )
+            .count();
         assert_eq!(warns, 1);
         m.on_input(&ModeInput::KartFinished { car: 0, time: 12.0 }, &mut ev);
         assert_eq!(m.state(), ModeState::Lost); // timeLeft < 0 at the finish

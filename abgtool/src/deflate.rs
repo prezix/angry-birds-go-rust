@@ -52,16 +52,24 @@ const WINDOW: usize = 32768;
 const MAX_CHAIN: usize = 48;
 
 fn hash3(data: &[u8], at: usize) -> usize {
-    (((data[at] as u32) << 10) ^ ((data[at + 1] as u32) << 5) ^ data[at + 2] as u32) as usize & 0x7FFF
+    (((data[at] as u32) << 10) ^ ((data[at + 1] as u32) << 5) ^ data[at + 2] as u32) as usize
+        & 0x7FFF
 }
 
 fn bucket(bases: &[u16], value: usize) -> usize {
-    bases.iter().rposition(|&base| base as usize <= value).unwrap()
+    bases
+        .iter()
+        .rposition(|&base| base as usize <= value)
+        .unwrap()
 }
 
 /// Raw DEFLATE stream (a single final fixed-Huffman block).
 pub fn deflate_fixed(data: &[u8]) -> Vec<u8> {
-    let mut writer = BitWriter { out: Vec::with_capacity(data.len() / 2 + 16), buf: 0, cnt: 0 };
+    let mut writer = BitWriter {
+        out: Vec::with_capacity(data.len() / 2 + 16),
+        buf: 0,
+        cnt: 0,
+    };
     writer.put(1, 1); // BFINAL
     writer.put(1, 2); // BTYPE = fixed Huffman
 
@@ -87,7 +95,10 @@ pub fn deflate_fixed(data: &[u8]) -> Vec<u8> {
                     break;
                 }
                 let mut len = 0;
-                while len < 258 && i + len < data.len() && data[candidate as usize + len] == data[i + len] {
+                while len < 258
+                    && i + len < data.len()
+                    && data[candidate as usize + len] == data[i + len]
+                {
                     len += 1;
                 }
                 if len > best_len {
@@ -105,10 +116,16 @@ pub fn deflate_fixed(data: &[u8]) -> Vec<u8> {
         if best_len >= 3 {
             let l = bucket(&LENGTH_BASE, best_len);
             writer.put_symbol(257 + l as u32);
-            writer.put((best_len - LENGTH_BASE[l] as usize) as u32, LENGTH_EXTRA[l] as u32);
+            writer.put(
+                (best_len - LENGTH_BASE[l] as usize) as u32,
+                LENGTH_EXTRA[l] as u32,
+            );
             let d = bucket(&DIST_BASE, best_dist);
             writer.put_code(d as u32, 5);
-            writer.put((best_dist - DIST_BASE[d] as usize) as u32, DIST_EXTRA[d] as u32);
+            writer.put(
+                (best_dist - DIST_BASE[d] as usize) as u32,
+                DIST_EXTRA[d] as u32,
+            );
             for pos in i..i + best_len {
                 insert(&mut head, &mut prev, pos);
             }
@@ -146,7 +163,12 @@ mod tests {
 
     #[test]
     fn round_trips_empty_and_tiny() {
-        for data in [&b""[..], b"a", b"ab", b"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"] {
+        for data in [
+            &b""[..],
+            b"a",
+            b"ab",
+            b"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        ] {
             assert_eq!(inflate(&deflate_fixed(data), data.len()).unwrap(), data);
         }
     }

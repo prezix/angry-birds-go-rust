@@ -35,30 +35,28 @@ Percentages are rough, by feature area, and measure "ported from the original an
 | Asset formats (paks, textures, atlases, fonts, strings, models, tracks, animations decode) | decoded and used | 90% |
 | Front-end menus (UI layout system, SDF text, localisation, landing, map, settings, shop/garage screens) | real layouts rendered; many screens are shells, online features stubbed offline | 60% |
 | Real tracks (15 themed tracks, textured, sky, items placed from event defs) | rendering and item placement work; water/special shaders and effects missing | 65% |
-| Karts (textured chassis, wheels, parts, drivers) | rendering works; driver seating/animation is not right yet | 55% |
-| Car physics (original `CCar` integrator, wheels, steering, slingshot, thermals) | ported; chassis/wall/kart-kart collision missing | 55% |
+| Karts (textured chassis, wheels, parts, drivers) | textured kart, seated driver, race idle / steer / slingshot clips; garage, intro, powerup, dizzy and finish clips play on those states | 75% |
+| Car physics (original `CCar` integrator, wheels, steering, slingshot, thermals) | integrator and wheel rays ported; ground lift, kart-kart cylinder and wall shoulder are stand-ins. The sequential-impulse chassis solver is not ported | 65% |
 | Driving camera | original chase camera ported; intro fly-in and several terms unresolved | 60% |
 | Race rules, positions, finish, stars, rewards | ported and wired | 70% |
 | AI drivers | ported and wired; jump/collision-avoidance parts partial, abilities unused | 55% |
-| Game modes | Race, Time Attack, Fruit Rush, Boss Battle, Slalom run; Jenga/Versus/intro/multiplayer ported as modules but not started from the game | 55% |
-| Abilities | framework + Red/Blue/Yellow/Overtake speed abilities wired; Bomb/Terence/King Pig partly ported, rest are stubs | 20% |
+| Game modes | Race, Time Attack, Fruit Rush, Boss Battle, Slalom run; Jenga blocks spawn from track helpers. Versus, the intro movie and multiplayer are not started from the menu | 60% |
+| Abilities | speed birds, Bomb, Terence, King Pig, Hal, Matilda, Moustache, Stella, Bubbles, Minion and boss ObjectSpawn run from their XML. Several responses are marked approximations where the decompile body was not dumped | 70% |
 | Damage / bodywork | ported as a module; only partly fed by collisions | 35% |
 | Power-ups, pickups, challenges | ported as modules; speed booster/king sling/auto-repair wired behind a test flag, no shop selection | 35% |
 | Meta game (XP, ranks, energy, economy, upgrades, gacha) | ported, drives the map/top bar and rewards | 65% |
 | Audio | music/UI sounds play; race sounds mostly not hooked up | 30% |
-| Effects / particles / post-process | not ported | 5% |
-| 3D front-end scene, driver animation playback, UI animations | not ported | 10% |
+| Effects / particles / post-process | sprite and mesh particles, gravity, spin, a ground bounce for `WorldCollision`; blend states still come from material names, not `shaders.xmat` | 45% |
+| 3D front-end scene, driver animation playback, UI animations | driver clips play in the race and the garage; UI motion is still the screen system as ported | 40% |
 | Online features (multiplayer, tournaments, cloud) | servers are gone; stubbed | n/a |
 
 **Overall: roughly 45–50% of a complete 1:1 port**, with the core "start an event and race it" loop working.
 
 ### Known problems
-- The driver bird is not properly visible in the kart.
-- No chassis, wall or kart-vs-kart collision, so on some tracks the kart falls off or gets stuck; the autopilot finishes about
-  half of the 14 tested events (0, 4, 11, 19 cleanly; theme004 thermal gaps and several long tracks fail).
+- The chassis solver is still a ground lift plus a kart cylinder and a wall shoulder, so hard landings and tight walls are not the original contact.
 - The 3-2-1-GO countdown shows before every event; the original only shows it for multiplayer and the tutorial.
-- AI karts never use abilities; boss weapons have no effects yet.
-- Jenga, tutorial intro and multiplayer modes refuse to start.
+- `ShieldInvulnTime`, the minion contact callback and `ShieldSpeed` are still unresolved. `shaders.xmat` blend flags are not decoded.
+- Versus, the tutorial intro movie and multiplayer are not started from the menu. Jenga blocks spawn from track helpers when that mode runs.
 
 ## Repository layout
 

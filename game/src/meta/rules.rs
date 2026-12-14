@@ -22,6 +22,13 @@ pub struct RankUp {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum MetaError {
+    InvalidAmount { field: String, value: i32 },
+    InvalidTransaction(String),
+    TransactionConflict(String),
+    UnknownSku(String),
+    PaymentUnavailable,
+    ReceiptInvalid(String),
+    SaveFailed(String),
     NotEnoughEnergy,
     NotEnoughCoins { missing: i32 },
     NotEnoughGems { missing: i32 },
@@ -33,6 +40,39 @@ pub enum MetaError {
     UnknownEvent(i32),
     Locked(String),
     NotAvailableOffline(String),
+}
+
+impl std::fmt::Display for MetaError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            MetaError::InvalidAmount { field, value } => {
+                write!(f, "invalid {field} amount: {value}")
+            }
+            MetaError::InvalidTransaction(v) => write!(f, "invalid transaction: {v}"),
+            MetaError::TransactionConflict(v) => write!(f, "transaction conflict: {v}"),
+            MetaError::UnknownSku(v) => write!(f, "unknown item: {v}"),
+            MetaError::PaymentUnavailable => write!(f, "payment service unavailable"),
+            MetaError::ReceiptInvalid(v) => write!(f, "invalid receipt: {v}"),
+            MetaError::SaveFailed(v) => write!(f, "could not save purchase: {v}"),
+            MetaError::NotEnoughEnergy => write!(f, "not enough energy"),
+            MetaError::NotEnoughCoins { missing } => {
+                write!(f, "not enough coins (missing {missing})")
+            }
+            MetaError::NotEnoughGems { missing } => {
+                write!(f, "not enough gems (missing {missing})")
+            }
+            MetaError::MissingTokens { token, have, need } => {
+                write!(f, "not enough {token} ({have}/{need})")
+            }
+            MetaError::MaxLevelForTier => write!(f, "maximum level for tier"),
+            MetaError::NotOwned => write!(f, "not owned"),
+            MetaError::AlreadyOwned => write!(f, "already owned"),
+            MetaError::UnknownKart(v) => write!(f, "unknown kart: {v}"),
+            MetaError::UnknownEvent(v) => write!(f, "unknown event: {v}"),
+            MetaError::Locked(v) => write!(f, "locked: {v}"),
+            MetaError::NotAvailableOffline(v) => write!(f, "not available offline: {v}"),
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -70,7 +110,14 @@ pub struct ModSpec {
 impl ModSpec {
     /// `(grip, fragility, thrust, drag, sliding_ang_vel, min_speed)` in carsim.rs `CModSpec` field order.
     pub fn tuple(&self) -> (f32, f32, f32, f32, f32, f32) {
-        (self.grip, self.fragility, self.thrust, self.drag, self.sliding_ang_vel, self.min_speed)
+        (
+            self.grip,
+            self.fragility,
+            self.thrust,
+            self.drag,
+            self.sliding_ang_vel,
+            self.min_speed,
+        )
     }
 }
 
@@ -100,19 +147,39 @@ impl Meta {
     }
     /// `GetRankMinXP @0012dd90`
     pub fn rank_min_xp(&self, rank: i32) -> i32 {
-        self.data.ranks.get(rank as usize).filter(|_| rank >= 0).map(|r| r.min_xp).unwrap_or(0)
+        self.data
+            .ranks
+            .get(rank as usize)
+            .filter(|_| rank >= 0)
+            .map(|r| r.min_xp)
+            .unwrap_or(0)
     }
     /// `GetRankMaxXP @0012ddc0`
     pub fn rank_max_xp(&self, rank: i32) -> i32 {
-        self.data.ranks.get(rank as usize).filter(|_| rank >= 0).map(|r| r.max_xp).unwrap_or(0)
+        self.data
+            .ranks
+            .get(rank as usize)
+            .filter(|_| rank >= 0)
+            .map(|r| r.max_xp)
+            .unwrap_or(0)
     }
     /// `GetRankMaxEnergy @0012de10`
     pub fn rank_max_energy(&self, rank: i32) -> i32 {
-        self.data.ranks.get(rank as usize).filter(|_| rank >= 0).map(|r| r.max_energy).unwrap_or(0)
+        self.data
+            .ranks
+            .get(rank as usize)
+            .filter(|_| rank >= 0)
+            .map(|r| r.max_energy)
+            .unwrap_or(0)
     }
     /// `GetRankRewards @0012de78` / `GetNoofRankRewards @0012de44`
     pub fn rank_rewards(&self, rank: i32) -> Vec<Reward> {
-        self.data.ranks.get(rank as usize).filter(|_| rank >= 0).map(|r| r.rewards.clone()).unwrap_or_default()
+        self.data
+            .ranks
+            .get(rank as usize)
+            .filter(|_| rank >= 0)
+            .map(|r| r.rewards.clone())
+            .unwrap_or_default()
     }
     /// `GetMaxXP @0012ddf4`: max xp of the last rank
     pub fn max_xp(&self) -> i32 {
@@ -133,6 +200,9 @@ impl Meta {
     // UNRESOLVED: the reward visitor object (IVisitor at DAT_00151f88+8) that `AddXP` runs over each rank reward was not identified; it is
     // assumed to grant the reward (as `Type::IVisitor::Visit` of the other award paths does).
     pub fn add_xp(&mut self, amount: i32, source: i32, now: u64) -> Option<RankUp> {
+        if amount <= 0 {
+            return None;
+        }
         let total = self.profile.xp_total();
         let old_rank = self.rank_for_xp(total);
         let room = (self.max_xp() - total).max(0);
@@ -159,8 +229,20 @@ impl Meta {
         for r in &rewards {
             self.apply_reward(r, now);
         }
-        let karts_unlocked = self.data.karts.iter().filter(|k| k.unlock_rank == new_rank + 1).map(|k| k.base_id.clone()).collect();
-        Some(RankUp { from: old_rank, to: new_rank, new_max_energy: max_e, rewards, karts_unlocked })
+        let karts_unlocked = self
+            .data
+            .karts
+            .iter()
+            .filter(|k| k.unlock_rank == new_rank + 1)
+            .map(|k| k.base_id.clone())
+            .collect();
+        Some(RankUp {
+            from: old_rank,
+            to: new_rank,
+            new_max_energy: max_e,
+            rewards,
+            karts_unlocked,
+        })
     }
 
     /// `CPlayerInfo::SetHasSeenRankPopup @00151d88`
@@ -183,7 +265,10 @@ impl Meta {
 
     fn energy_cfg(&self) -> (i32, i64) {
         let e = self.data.energy.as_ref();
-        (e.map(|e| e.starting_amount).unwrap_or(20), e.map(|e| e.recharge_secs).unwrap_or(300).max(1))
+        (
+            e.map(|e| e.starting_amount).unwrap_or(20),
+            e.map(|e| e.recharge_secs).unwrap_or(300).max(1),
+        )
     }
     /// `CABKEnergyGameState::GetMaxEnergy @000d8bf0`: base (`StartingAmount`, +4) + max increase (+0xc)
     pub fn energy_max(&self) -> i32 {
@@ -211,6 +296,9 @@ impl Meta {
     /// `CEnergySystem::SpendEnergy(int) @000f46a8`: fails if the level is below `n`; the excess energy is spent first, the rest moves the
     /// full timestamp forward by `R * (n - spentFromExcess)` (starting from `now` if the bar was full).
     pub fn spend_energy(&mut self, n: i32, now: u64) -> bool {
+        if n <= 0 {
+            return false;
+        }
         let (_, r) = self.energy_cfg();
         if n > self.energy_level(now) {
             return false;
@@ -223,7 +311,11 @@ impl Meta {
             e.excess -= s; // SpendExcessEnergy @000d8c20
             s
         };
-        let base = if now >= e.full_timestamp { now } else { e.full_timestamp };
+        let base = if now >= e.full_timestamp {
+            now
+        } else {
+            e.full_timestamp
+        };
         e.full_timestamp = base + (r as u64) * (n - spent_excess) as u64;
         true
     }
@@ -235,7 +327,11 @@ impl Meta {
             return false;
         }
         let e = &mut self.profile.energy;
-        let base = if now >= e.full_timestamp { now } else { e.full_timestamp };
+        let base = if now >= e.full_timestamp {
+            now
+        } else {
+            e.full_timestamp
+        };
         e.full_timestamp = base.saturating_sub(r as u64);
         true
     }
@@ -260,17 +356,29 @@ impl Meta {
         if self.energy_level(now) >= self.energy_max() {
             return 0;
         }
-        self.data.energy.as_ref().map(|e| e.gem_refill_cost).unwrap_or(0)
+        self.data
+            .energy
+            .as_ref()
+            .map(|e| e.gem_refill_cost)
+            .unwrap_or(0)
     }
     /// Buy a full refill with gems: `CEnergySystem::RechargeEnergy @000f4464` (count++ , `rechargeCostReset = now + 86400` on the first,
     /// `energyFullTimeStamp = now`) after paying `GetRechargeCost` with `SpendHardCurrency`.
     pub fn refill_energy_with_gems(&mut self, now: u64) -> Result<(), MetaError> {
         let cost = self.energy_refill_cost(now);
+        if cost < 0 {
+            return Err(MetaError::InvalidAmount {
+                field: "energy refill".into(),
+                value: cost,
+            });
+        }
         if cost == 0 {
             return Ok(());
         }
         if !self.spend_gems(cost) {
-            return Err(MetaError::NotEnoughGems { missing: cost - self.profile.gems });
+            return Err(MetaError::NotEnoughGems {
+                missing: cost - self.profile.gems,
+            });
         }
         let e = &mut self.profile.energy;
         if e.recharges_today < 1 {
@@ -298,12 +406,18 @@ impl Meta {
     // ======================================================================================================
 
     pub fn add_coins(&mut self, n: i32) {
+        if n <= 0 {
+            return;
+        }
         let p = &mut self.profile;
         // AddSoftCurrency @0014c6ac: clamp at 999999999 (also lifetime counter)
         p.coins = (p.coins as i64 + n as i64).clamp(0, WALLET_MAX as i64) as i32;
         p.lifetime_coins = (p.lifetime_coins as i64 + n as i64).clamp(0, WALLET_MAX as i64) as i32;
     }
     pub fn add_gems(&mut self, n: i32) {
+        if n <= 0 {
+            return;
+        }
         let p = &mut self.profile;
         let v = p.gems as i64 + n as i64;
         p.gems = v.clamp(0, WALLET_MAX as i64) as i32;
@@ -312,11 +426,11 @@ impl Meta {
     }
     /// `HasEnoughSoftCurrency @0014c9d0`
     pub fn has_enough_coins(&self, n: i32) -> bool {
-        self.profile.coins - n >= 0
+        n > 0 && self.profile.coins >= n
     }
     /// `SpendSoftCurrency @0014c9f0`
     pub fn spend_coins(&mut self, n: i32) -> bool {
-        if self.profile.coins - n < 0 {
+        if n <= 0 || self.profile.coins < n {
             return false;
         }
         self.profile.coins -= n;
@@ -324,7 +438,7 @@ impl Meta {
     }
     /// `SpendHardCurrency @0014ca38`
     pub fn spend_gems(&mut self, n: i32) -> bool {
-        if self.profile.gems - n < 0 {
+        if n <= 0 || self.profile.gems < n {
             return false;
         }
         self.profile.gems -= n;
@@ -336,8 +450,22 @@ impl Meta {
     // ======================================================================================================
 
     pub fn add_tokens(&mut self, id: &str, n: i32) {
+        if id.is_empty() || n <= 0 {
+            return;
+        }
         let e = self.profile.tokens.entry(id.to_string()).or_insert(0);
-        *e = (*e + n).max(0);
+        *e = (*e as i64 + n as i64).min(WALLET_MAX as i64) as i32;
+    }
+    pub fn spend_tokens(&mut self, id: &str, n: i32) -> bool {
+        if id.is_empty() || n <= 0 {
+            return false;
+        }
+        let have = self.profile.token(id);
+        if have < n {
+            return false;
+        }
+        self.profile.tokens.insert(id.to_string(), have - n);
+        true
     }
     pub fn token_count(&self, id: &str) -> i32 {
         self.profile.token(id)
@@ -346,6 +474,9 @@ impl Meta {
     /// Grant one reward entry (`Type::CType` visited by the award visitor): Currency Coins/Gems/Energy, Token, Statistic XP, Character,
     /// Kart, Powerup, Feature/Durable.
     pub fn apply_reward(&mut self, r: &Reward, now: u64) {
+        if r.quantity <= 0 {
+            return;
+        }
         match (r.kind.as_str(), r.sub.as_str()) {
             ("Currency", "Coins") => self.add_coins(r.quantity),
             ("Currency", "Gems") => self.add_gems(r.quantity),
@@ -372,7 +503,11 @@ impl Meta {
     /// `CPlayerInfo::UnlockCharacter(char*) @0014eeac`
     pub fn unlock_character(&mut self, name: &str) {
         let key = name.to_ascii_lowercase();
-        let c = self.profile.characters.entry(key).or_insert(CharState { unlocked: false, xp: 0, level: 1 });
+        let c = self.profile.characters.entry(key).or_insert(CharState {
+            unlocked: false,
+            xp: 0,
+            level: 1,
+        });
         c.unlocked = true;
         if c.level < 1 {
             c.level = 1;
@@ -395,9 +530,20 @@ impl Meta {
     }
     /// `CPlayerInfo::AddCharacterXP @0014c5b4`
     pub fn add_character_xp(&mut self, name: &str, xp: i32) {
+        if xp <= 0 {
+            return;
+        }
         let key = name.to_ascii_lowercase();
         let lvl_xp = {
-            let c = self.profile.characters.entry(key.clone()).or_insert(CharState { unlocked: false, xp: 0, level: 1 });
+            let c = self
+                .profile
+                .characters
+                .entry(key.clone())
+                .or_insert(CharState {
+                    unlocked: false,
+                    xp: 0,
+                    level: 1,
+                });
             c.xp += xp;
             c.xp
         };
@@ -408,7 +554,12 @@ impl Meta {
     }
     /// `(level - 1) / 11` : `CModSpec +0xc` (`CGame::AddCar @0011a6c4`; 11 = max level 12 - 1)
     pub fn character_level_ratio(&self) -> f32 {
-        let lvl = self.profile.characters.get(&self.profile.selected_character).map(|c| c.level.max(1)).unwrap_or(1);
+        let lvl = self
+            .profile
+            .characters
+            .get(&self.profile.selected_character)
+            .map(|c| c.level.max(1))
+            .unwrap_or(1);
         (lvl - 1) as f32 / 11.0
     }
 
@@ -418,7 +569,12 @@ impl Meta {
 
     /// Number of levels of `stat` inside `tier` (`CKartManager::GetMaxLevelForTier @001265e8`: tier +0x30 + stat*0x14).
     pub fn max_level_for_tier(&self, kart: &str, stat: Stat, tier: usize) -> i32 {
-        self.data.upgrade_levels.get(kart).and_then(|t| t.get(tier)).map(|t| t.stats[stat.idx()].len() as i32).unwrap_or(0)
+        self.data
+            .upgrade_levels
+            .get(kart)
+            .and_then(|t| t.get(tier))
+            .map(|t| t.stats[stat.idx()].len() as i32)
+            .unwrap_or(0)
     }
 
     /// Locate (tier, index-in-tier) for a cumulative level: `CKartManager::GetKartStat @00126110`.
@@ -447,7 +603,9 @@ impl Meta {
 
     /// `CKartManager::GetKartStat(stat, nameTag, level)`: the `Modifier` at cumulative level `level` (0.0 for an unknown kart).
     pub fn kart_stat_modifier(&self, kart: &str, stat: Stat, level: i32) -> f32 {
-        let Some((t, i)) = self.level_to_tier(kart, stat, level) else { return 0.0 };
+        let Some((t, i)) = self.level_to_tier(kart, stat, level) else {
+            return 0.0;
+        };
         self.data.upgrade_levels[kart][t].stats[stat.idx()][i].modifier
     }
 
@@ -459,9 +617,15 @@ impl Meta {
 
     /// `CKartManager::GetKartCC @00125c64`: `baseCC + sum over stats and tiers 0..=currentTier of tier.ccIncrease[stat] * clamp(level + 1 - levelsInEarlierTiers, 0, levelsInTier)`.
     pub fn kart_cc(&self, kart: &str) -> i32 {
-        let Some(def) = self.data.kart(kart) else { return -1 };
-        let Some(st) = self.profile.kart_state(kart) else { return def.base_cc };
-        let Some(tiers) = self.data.upgrade_levels.get(kart) else { return def.base_cc };
+        let Some(def) = self.data.kart(kart) else {
+            return -1;
+        };
+        let Some(st) = self.profile.kart_state(kart) else {
+            return def.base_cc;
+        };
+        let Some(tiers) = self.data.upgrade_levels.get(kart) else {
+            return def.base_cc;
+        };
         let mut cc = 0i32;
         for s in Stat::ALL {
             let mut before = 0i32;
@@ -469,7 +633,11 @@ impl Meta {
                 let Some(tl) = tiers.get(t) else { break };
                 let count = tl.stats[s.idx()].len() as i32;
                 let v = (1 - before + st.levels[s.idx()]).clamp(0, count);
-                let inc = def.tiers.get(t).map(|x| x.cc_increase[s.idx()]).unwrap_or(0);
+                let inc = def
+                    .tiers
+                    .get(t)
+                    .map(|x| x.cc_increase[s.idx()])
+                    .unwrap_or(0);
                 cc += inc * v;
                 before += count;
             }
@@ -478,23 +646,45 @@ impl Meta {
     }
 
     /// `CMetagameManager::GetCoinCostForKartUpgrade @0012dcf4`: the entry's `Coins`, or when 0: `(index + 1) * tier.ccIncrease[stat] * 5 + 100`.
-    pub fn coin_cost_for_kart_upgrade(&self, kart: &str, stat: Stat, index_in_tier: usize, tier: usize) -> i32 {
-        let Some(tl) = self.data.upgrade_levels.get(kart).and_then(|t| t.get(tier)) else { return 0 };
-        let Some(lv) = tl.stats[stat.idx()].get(index_in_tier) else { return 0 };
+    pub fn coin_cost_for_kart_upgrade(
+        &self,
+        kart: &str,
+        stat: Stat,
+        index_in_tier: usize,
+        tier: usize,
+    ) -> i32 {
+        let Some(tl) = self.data.upgrade_levels.get(kart).and_then(|t| t.get(tier)) else {
+            return 0;
+        };
+        let Some(lv) = tl.stats[stat.idx()].get(index_in_tier) else {
+            return 0;
+        };
         if lv.coins != 0 {
             return lv.coins;
         }
-        let inc = self.data.kart(kart).and_then(|k| k.tiers.get(tier)).map(|t| t.cc_increase[stat.idx()]).unwrap_or(0);
+        let inc = self
+            .data
+            .kart(kart)
+            .and_then(|k| k.tiers.get(tier))
+            .map(|t| t.cc_increase[stat.idx()])
+            .unwrap_or(0);
         (index_in_tier as i32 + 1) * inc * 5 + 100
     }
 
     /// The next purchasable level entry of `stat` (index `levelInTier + 1` of the current tier, as `UpgradeKart` reads it).
     pub fn next_stat_level(&self, kart: &str, stat: Stat) -> Option<(StatLevel, i32)> {
         let st = self.profile.kart_state(kart)?;
-        let tl = self.data.upgrade_levels.get(kart)?.get(st.tier.max(0) as usize)?;
+        let tl = self
+            .data
+            .upgrade_levels
+            .get(kart)?
+            .get(st.tier.max(0) as usize)?;
         let idx = (st.tier_levels[stat.idx()] + 1) as usize;
         let lv = *tl.stats[stat.idx()].get(idx)?;
-        Some((lv, self.coin_cost_for_kart_upgrade(kart, stat, idx, st.tier as usize)))
+        Some((
+            lv,
+            self.coin_cost_for_kart_upgrade(kart, stat, idx, st.tier as usize),
+        ))
     }
 
     /// Token id used by an upgrade entry: `sprintf("%s%04i", kartId, rarity + 1)` e.g. `SSKM0002`.
@@ -503,15 +693,32 @@ impl Meta {
     }
 
     /// `CPlayerInfo::CanUpgradeKartStat(kart, stat, checkTokens, checkCoins) @00152ec0`
-    pub fn can_upgrade_stat(&self, kart: &str, stat: Stat, check_cost: bool, check_coins: bool) -> bool {
-        let Some(st) = self.profile.kart_state(kart) else { return false };
-        let Some(tl) = self.data.upgrade_levels.get(kart).and_then(|t| t.get(st.tier.max(0) as usize)) else { return false };
+    pub fn can_upgrade_stat(
+        &self,
+        kart: &str,
+        stat: Stat,
+        check_cost: bool,
+        check_coins: bool,
+    ) -> bool {
+        let Some(st) = self.profile.kart_state(kart) else {
+            return false;
+        };
+        let Some(tl) = self
+            .data
+            .upgrade_levels
+            .get(kart)
+            .and_then(|t| t.get(st.tier.max(0) as usize))
+        else {
+            return false;
+        };
         let count = tl.stats[stat.idx()].len() as i32;
         if count - 1 <= st.tier_levels[stat.idx()] {
             return false;
         }
         if check_cost {
-            let Some((lv, coin)) = self.next_stat_level(kart, stat) else { return false };
+            let Some((lv, coin)) = self.next_stat_level(kart, stat) else {
+                return false;
+            };
             if self.profile.token(&Self::upgrade_token_id(kart, lv.rarity)) < lv.cost_tokens {
                 return false;
             }
@@ -524,25 +731,75 @@ impl Meta {
 
     /// `CPlayerInfo::UpgradeKart(kart, stat, ...) @0015139c`. Needs the kart's tokens and coins; bumps both the cumulative and the in-tier
     /// level, then `AddXP(TXP::GetAmountGained(kartRarity, partRarity), 1)`.
-    pub fn upgrade_stat(&mut self, kart: &str, stat: Stat, now: u64) -> Result<UpgradeResult, MetaError> {
-        let def = self.data.kart(kart).ok_or_else(|| MetaError::UnknownKart(kart.into()))?.clone();
-        let st = self.profile.kart_state(kart).ok_or_else(|| MetaError::UnknownKart(kart.into()))?.clone();
-        let tl = self.data.upgrade_levels.get(kart).and_then(|t| t.get(st.tier.max(0) as usize)).ok_or(MetaError::MaxLevelForTier)?;
+    pub fn upgrade_stat(
+        &mut self,
+        kart: &str,
+        stat: Stat,
+        now: u64,
+    ) -> Result<UpgradeResult, MetaError> {
+        let def = self
+            .data
+            .kart(kart)
+            .ok_or_else(|| MetaError::UnknownKart(kart.into()))?
+            .clone();
+        let st = self
+            .profile
+            .kart_state(kart)
+            .ok_or_else(|| MetaError::UnknownKart(kart.into()))?
+            .clone();
+        let tl = self
+            .data
+            .upgrade_levels
+            .get(kart)
+            .and_then(|t| t.get(st.tier.max(0) as usize))
+            .ok_or(MetaError::MaxLevelForTier)?;
         let count = tl.stats[stat.idx()].len() as i32;
         if count <= st.tier_levels[stat.idx()] + 1 {
             return Err(MetaError::MaxLevelForTier); // POPUP_MAX_LEVEL_FOR_TIER
         }
-        let (lv, coin) = self.next_stat_level(kart, stat).ok_or(MetaError::MaxLevelForTier)?;
+        let (lv, coin) = self
+            .next_stat_level(kart, stat)
+            .ok_or(MetaError::MaxLevelForTier)?;
+        if lv.cost_tokens < 0 {
+            return Err(MetaError::InvalidAmount {
+                field: "upgrade tokens".into(),
+                value: lv.cost_tokens,
+            });
+        }
+        if coin < 0 {
+            return Err(MetaError::InvalidAmount {
+                field: "upgrade coins".into(),
+                value: coin,
+            });
+        }
         let tok = Self::upgrade_token_id(kart, lv.rarity);
         let have = self.profile.token(&tok);
         if have < lv.cost_tokens {
-            return Err(MetaError::MissingTokens { token: tok, have, need: lv.cost_tokens });
+            return Err(MetaError::MissingTokens {
+                token: tok,
+                have,
+                need: lv.cost_tokens,
+            });
         }
         if self.profile.coins < coin {
-            return Err(MetaError::NotEnoughCoins { missing: coin - self.profile.coins });
+            return Err(MetaError::NotEnoughCoins {
+                missing: coin - self.profile.coins,
+            });
         }
-        self.add_tokens(&tok, -lv.cost_tokens);
-        self.profile.coins -= coin;
+        if lv.cost_tokens > 0 && !self.spend_tokens(&tok, lv.cost_tokens) {
+            return Err(MetaError::MissingTokens {
+                token: tok,
+                have,
+                need: lv.cost_tokens,
+            });
+        }
+        if coin > 0 && !self.spend_coins(coin) {
+            // Roll back tokens if coin debit unexpectedly fails.
+            self.add_tokens(&tok, lv.cost_tokens);
+            return Err(MetaError::NotEnoughCoins {
+                missing: (coin - self.profile.coins).max(0),
+            });
+        }
         {
             let s = self.profile.kart_state_mut(kart).unwrap();
             s.levels[stat.idx()] += 1;
@@ -553,14 +810,23 @@ impl Meta {
         if matches!(kart, "SSKM" | "BBUG" | "HGDR" | "MMBL") {
             self.track(&format!("{kart}Upgrades"), true);
         }
-        Ok(UpgradeResult { stat, new_level: self.profile.kart_state(kart).unwrap().levels[stat.idx()], tokens_spent: (tok, lv.cost_tokens), coins_spent: coin, xp_gained: xp, rank_up })
+        Ok(UpgradeResult {
+            stat,
+            new_level: self.profile.kart_state(kart).unwrap().levels[stat.idx()],
+            tokens_spent: (tok, lv.cost_tokens),
+            coins_spent: coin,
+            xp_gained: xp,
+            rank_up,
+        })
     }
 
     /// `MetagameData::TXP::GetAmountGained @0020b404`: product of every matching multiplier (wildcards: kart rarity 4, part rarity 3), start 1.
     pub fn xp_amount_gained(&self, kart_rarity: i32, part_rarity: i32) -> i32 {
         let mut v = 1;
         for u in &self.data.metagame.xp {
-            if (kart_rarity == 4 || u.kart_rarity == kart_rarity || u.kart_rarity == 4) && (part_rarity == 3 || u.part_rarity == part_rarity || u.part_rarity == 3) {
+            if (kart_rarity == 4 || u.kart_rarity == kart_rarity || u.kart_rarity == 4)
+                && (part_rarity == 3 || u.part_rarity == part_rarity || u.part_rarity == 3)
+            {
                 v *= u.multiplier;
             }
         }
@@ -570,8 +836,12 @@ impl Meta {
     /// `CPlayerInfo::CanUpgradeTier(kart, check) @0015252c`: owned, not the last tier, and every stat maxed inside the current tier;
     /// with `check` also needs the tier's blueprint tokens (BLUE0001) and `GetCoinCostForTierUpgrade @0012dd40` (500) coins.
     pub fn can_upgrade_tier(&self, kart: &str, check_cost: bool) -> bool {
-        let Some(def) = self.data.kart(kart) else { return false };
-        let Some(st) = self.profile.kart_state(kart) else { return false };
+        let Some(def) = self.data.kart(kart) else {
+            return false;
+        };
+        let Some(st) = self.profile.kart_state(kart) else {
+            return false;
+        };
         if st.owned != 1 || st.tier == def.tiers.len() as i32 - 1 {
             return false;
         }
@@ -589,44 +859,112 @@ impl Meta {
         true
     }
 
-    /// `CPlayerInfo::UpTierKart @00151964`: pays `tier.tokenCost` BLUE0001 tokens; an owned kart moves to the next tier and its in-tier levels reset
-    /// (the +0xc != 1 branch of the original marks the kart owned instead - use `purchase_kart` for that).
-    // UNRESOLVED: UpTierKart does not charge the 500 coins `CanUpgradeTier` checks (GetCoinCostForTierUpgrade); nothing in UpTierKart spends coins.
+    /// `CPlayerInfo::UpTierKart @00151964`: pays `tier.tokenCost` BLUE0001 tokens and 500 coins; an owned kart moves to the next tier and its in-tier levels reset.
     pub fn upgrade_tier(&mut self, kart: &str, now: u64) -> Result<(), MetaError> {
-        let def = self.data.kart(kart).ok_or_else(|| MetaError::UnknownKart(kart.into()))?.clone();
-        let st = self.profile.kart_state(kart).ok_or_else(|| MetaError::UnknownKart(kart.into()))?.clone();
-        let need = def.tiers.get(st.tier.max(0) as usize).map(|t| t.token_cost).unwrap_or(0);
+        let def = self
+            .data
+            .kart(kart)
+            .ok_or_else(|| MetaError::UnknownKart(kart.into()))?
+            .clone();
+        let st = self
+            .profile
+            .kart_state(kart)
+            .ok_or_else(|| MetaError::UnknownKart(kart.into()))?
+            .clone();
+        if st.owned != 1 {
+            return Err(MetaError::NotOwned);
+        }
+        if st.tier < 0 || st.tier >= def.tiers.len() as i32 - 1 {
+            return Err(MetaError::MaxLevelForTier);
+        }
+        if !self.can_upgrade_tier(kart, false) {
+            return Err(MetaError::Locked("upgrade all stats to tier max first".into()));
+        }
+        let need = def
+            .tiers
+            .get(st.tier as usize)
+            .map(|t| t.token_cost)
+            .unwrap_or(0);
+        if need <= 0 {
+            return Err(MetaError::InvalidAmount {
+                field: "tier tokens".into(),
+                value: need,
+            });
+        }
         let have = self.profile.token("BLUE0001");
         if have < need {
-            return Err(MetaError::MissingTokens { token: "BLUE0001".into(), have, need });
+            return Err(MetaError::MissingTokens {
+                token: "BLUE0001".into(),
+                have,
+                need,
+            });
         }
-        self.add_tokens("BLUE0001", -need);
+        if self.profile.coins < 500 {
+            return Err(MetaError::NotEnoughCoins {
+                missing: 500 - self.profile.coins,
+            });
+        }
+        if !self.spend_tokens("BLUE0001", need) {
+            return Err(MetaError::MissingTokens {
+                token: "BLUE0001".into(),
+                have,
+                need,
+            });
+        }
+        if !self.spend_coins(500) {
+            self.add_tokens("BLUE0001", need);
+            return Err(MetaError::NotEnoughCoins {
+                missing: (500 - self.profile.coins).max(0),
+            });
+        }
         self.add_xp(0, 1, now);
         let s = self.profile.kart_state_mut(kart).unwrap();
-        if s.owned == 1 {
-            s.tier += 1;
-            s.tier_levels = [0; 5];
-        } else {
-            s.owned = 1;
-        }
+        s.tier += 1;
+        s.tier_levels = [0; 5];
         Ok(())
     }
 
     /// `CPlayerInfo::PurchaseKart @0014d1f0`: costs `unlockCost` BLUE0001 blueprint tokens, marks the kart owned (+0xc = 1) and records it as the
     /// last kart used for its theme if none is set.
     pub fn purchase_kart(&mut self, kart: &str) -> Result<(), MetaError> {
-        let def = self.data.kart(kart).ok_or_else(|| MetaError::UnknownKart(kart.into()))?.clone();
+        let def = self
+            .data
+            .kart(kart)
+            .ok_or_else(|| MetaError::UnknownKart(kart.into()))?
+            .clone();
+        if self.is_kart_owned(kart) {
+            return Err(MetaError::AlreadyOwned);
+        }
+        if def.unlock_cost <= 0 {
+            return Err(MetaError::InvalidAmount {
+                field: "kart unlock".into(),
+                value: def.unlock_cost,
+            });
+        }
         let have = self.profile.token("BLUE0001");
         if have < def.unlock_cost {
-            return Err(MetaError::MissingTokens { token: "BLUE0001".into(), have, need: def.unlock_cost });
+            return Err(MetaError::MissingTokens {
+                token: "BLUE0001".into(),
+                have,
+                need: def.unlock_cost,
+            });
         }
-        self.add_tokens("BLUE0001", -def.unlock_cost);
+        if !self.spend_tokens("BLUE0001", def.unlock_cost) {
+            return Err(MetaError::InvalidAmount {
+                field: "kart unlock".into(),
+                value: def.unlock_cost,
+            });
+        }
         self.unlock_kart(kart)
     }
 
     /// `CPlayerInfo::UnlockKart @0014d610`: free unlock (rewards, gacha, ranks).
     pub fn unlock_kart(&mut self, kart: &str) -> Result<(), MetaError> {
-        let def = self.data.kart(kart).ok_or_else(|| MetaError::UnknownKart(kart.into()))?.clone();
+        let def = self
+            .data
+            .kart(kart)
+            .ok_or_else(|| MetaError::UnknownKart(kart.into()))?
+            .clone();
         let theme = def.theme_index.max(0) as usize;
         if self.profile.last_kart_used.len() <= theme {
             self.profile.last_kart_used.resize(theme + 1, String::new());
@@ -634,7 +972,10 @@ impl Meta {
         if self.profile.last_kart_used[theme].is_empty() {
             self.profile.last_kart_used[theme] = kart.to_string();
         }
-        let s = self.profile.kart_state_mut(kart).ok_or_else(|| MetaError::UnknownKart(kart.into()))?;
+        let s = self
+            .profile
+            .kart_state_mut(kart)
+            .ok_or_else(|| MetaError::UnknownKart(kart.into()))?;
         s.owned = 1;
         s.unlock_popup = true;
         self.track("KartsUnlocked", true);
@@ -644,15 +985,25 @@ impl Meta {
 
     /// `CPlayerInfo::IsKartOwned @0014d974`
     pub fn is_kart_owned(&self, kart: &str) -> bool {
-        self.profile.kart_state(kart).map(|s| s.owned == 1).unwrap_or(false)
+        self.profile
+            .kart_state(kart)
+            .map(|s| s.owned == 1)
+            .unwrap_or(false)
     }
     /// `CPlayerInfo::GetNumberKartsOwned @001508c4`
     pub fn karts_owned(&self) -> usize {
-        self.profile.karts.iter().filter(|(_, s)| s.owned == 1).count()
+        self.profile
+            .karts
+            .iter()
+            .filter(|(_, s)| s.owned == 1)
+            .count()
     }
     /// Kart can be bought (UI gate): rank reached (`unlockRank <= rank + 1`, -1 = never), not owned.
     pub fn kart_rank_unlocked(&self, kart: &str) -> bool {
-        self.data.kart(kart).map(|k| k.unlock_rank != -1 && k.unlock_rank <= self.rank_display()).unwrap_or(false)
+        self.data
+            .kart(kart)
+            .map(|k| k.unlock_rank != -1 && k.unlock_rank <= self.rank_display())
+            .unwrap_or(false)
     }
     /// `CPlayerInfo::SetSelectedKart`/`ValidateSelectedKart @00151db0`: selecting an unowned kart falls back to the last valid one.
     pub fn select_kart(&mut self, kart: &str) -> bool {
@@ -679,8 +1030,12 @@ impl Meta {
         for a in defs {
             let Some(tr) = &a.value_tracker else { continue };
             let v = self.profile.tracked.get(tr).copied().unwrap_or(0.0);
-            if v >= a.max_value as f32 && !self.profile.achievements_done.contains(&a.game_center_id) {
-                self.profile.achievements_done.push(a.game_center_id.clone());
+            if v >= a.max_value as f32
+                && !self.profile.achievements_done.contains(&a.game_center_id)
+            {
+                self.profile
+                    .achievements_done
+                    .push(a.game_center_id.clone());
             }
         }
     }
@@ -698,7 +1053,13 @@ impl Meta {
         for (i, c) in self.data.events.campaign.iter().enumerate() {
             if !c.hidden {
                 ret = i;
-                if !self.profile.campaign.get(i).map(|s| s.completed).unwrap_or(false) {
+                if !self
+                    .profile
+                    .campaign
+                    .get(i)
+                    .map(|s| s.completed)
+                    .unwrap_or(false)
+                {
                     return i;
                 }
             }
@@ -707,7 +1068,21 @@ impl Meta {
     }
     /// `CPlayerInfo::GetCampaignProgress @00150a9c`: number of completed non-hidden events.
     pub fn campaign_progress(&self) -> usize {
-        self.data.events.campaign.iter().enumerate().filter(|(i, c)| !c.hidden && self.profile.campaign.get(*i).map(|s| s.completed).unwrap_or(false)).count()
+        self.data
+            .events
+            .campaign
+            .iter()
+            .enumerate()
+            .filter(|(i, c)| {
+                !c.hidden
+                    && self
+                        .profile
+                        .campaign
+                        .get(*i)
+                        .map(|s| s.completed)
+                        .unwrap_or(false)
+            })
+            .count()
     }
     /// An event can be played when everything before it is done (`index <= next campaign level`).
     // UNRESOLVED: the UI lock rule (CMapScreen) was not read; this is the rule implied by GetNextCampaignLevel / GetCampaignRaceWithAvailableReward.
@@ -716,11 +1091,22 @@ impl Meta {
     }
     /// `CEventDefinitionManager::GetCampaignEnergyCost @000ffc30` (1 when out of range).
     pub fn campaign_energy_cost(&self, index: usize) -> i32 {
-        self.data.events.campaign.get(index).map(|c| c.energy_cost).unwrap_or(1)
+        self.data
+            .events
+            .campaign
+            .get(index)
+            .map(|c| c.energy_cost)
+            .unwrap_or(1)
     }
     /// `CMetagameManager::GetRaceEnergyCost(type, difficulty) @0012deac` for the non campaign modes (daily race / tournament); 1 if no entry.
     pub fn race_energy_cost(&self, kind: &str, difficulty: &str) -> i32 {
-        self.data.economy.energy_cost.iter().find(|(t, d, _)| t == kind && d == difficulty).map(|(_, _, c)| *c).unwrap_or(1)
+        self.data
+            .economy
+            .energy_cost
+            .iter()
+            .find(|(t, d, _)| t == kind && d == difficulty)
+            .map(|(_, _, c)| *c)
+            .unwrap_or(1)
     }
     /// `CPlayerInfo::PlayedCampaignStage @00150b1c` + energy payment (`SpentEnergyOnRace`).
     pub fn start_campaign_event(&mut self, index: usize, now: u64) -> Result<(), MetaError> {
@@ -741,7 +1127,10 @@ impl Meta {
     fn ensure_campaign_len(&mut self) {
         while self.profile.campaign.len() < self.data.events.campaign.len() {
             let i = self.profile.campaign.len();
-            self.profile.campaign.push(CampaignState { tag: self.data.events.campaign[i].tag.clone(), ..Default::default() });
+            self.profile.campaign.push(CampaignState {
+                tag: self.data.events.campaign[i].tag.clone(),
+                ..Default::default()
+            });
         }
     }
 
@@ -749,7 +1138,11 @@ impl Meta {
     pub fn star_scores(&self, cc: i32) -> [i32; 3] {
         let e = &self.data.economy;
         let f = |m: f32| (e.score_addition + cc as f32 * e.score_multiplier * m) as i32;
-        [f(e.star_multipliers[0]), f(e.star_multipliers[1]), f(e.star_multipliers[2])]
+        [
+            f(e.star_multipliers[0]),
+            f(e.star_multipliers[1]),
+            f(e.star_multipliers[2]),
+        ]
     }
     /// `CMetagameManager::GetRaceMaxScore @0012df04`: `cc * 150`.
     pub fn race_max_score(cc: i32) -> i32 {
@@ -760,7 +1153,13 @@ impl Meta {
     }
     /// `CMetagameManager::GetDifficultyAdjust(eventCC, kartCC) @0012df90` with the economy `DifficultyAdjust relativeCC` values.
     pub fn difficulty_adjust(&self, event_cc: i32, kart_cc: i32) -> DifficultyAdjust {
-        let d: Vec<i32> = self.data.economy.difficulty_adjust.iter().map(|(_, v)| *v).collect();
+        let d: Vec<i32> = self
+            .data
+            .economy
+            .difficulty_adjust
+            .iter()
+            .map(|(_, v)| *v)
+            .collect();
         let g = |i: usize| d.get(i).copied().unwrap_or(0);
         if event_cc <= kart_cc - g(0) {
             DifficultyAdjust::VeryEasy
@@ -780,7 +1179,13 @@ impl Meta {
     /// (`TCampaignEventData::GetRewards @000ffec0` filters by a bit mask `1 << rewardType`).
     // UNRESOLVED: the caller that builds the bit mask (race results) was not read; "newly reached star levels" is the natural reading. Rewards with no
     // RewardType (type 4) are granted on every clear only when economy `campaignRepeatReward` is set, otherwise on the first clear.
-    pub fn complete_campaign_event(&mut self, index: usize, stars: i32, score: i32, now: u64) -> Result<EventOutcome, MetaError> {
+    pub fn complete_campaign_event(
+        &mut self,
+        index: usize,
+        stars: i32,
+        score: i32,
+        now: u64,
+    ) -> Result<EventOutcome, MetaError> {
         if index >= self.campaign_len() {
             return Err(MetaError::UnknownEvent(index as i32));
         }
@@ -825,7 +1230,12 @@ impl Meta {
         if stars > 0 {
             self.profile.events_won += 1;
         }
-        Ok(EventOutcome { new_stars: stars.max(prev_stars), first_clear: !was_done, rewards, rank_up })
+        Ok(EventOutcome {
+            new_stars: stars.max(prev_stars),
+            first_clear: !was_done,
+            rewards,
+            rank_up,
+        })
     }
 
     /// Total stars earned over the campaign.
@@ -839,7 +1249,9 @@ pub fn mod_spec(profile: &Profile, data: &MetaData, kart: &str) -> ModSpec {
     let lvl = profile.kart_state(kart).map(|s| s.levels).unwrap_or([0; 5]);
     let m = |stat: Stat| -> f32 {
         // `CKartManager::GetKartStat` walk over tiers
-        let Some(tiers) = data.upgrade_levels.get(kart) else { return 0.0 };
+        let Some(tiers) = data.upgrade_levels.get(kart) else {
+            return 0.0;
+        };
         let mut before = 0i32;
         let level = lvl[stat.idx()];
         for tl in tiers {
@@ -849,9 +1261,17 @@ pub fn mod_spec(profile: &Profile, data: &MetaData, kart: &str) -> ModSpec {
             }
             before += n;
         }
-        tiers.last().and_then(|t| t.stats[stat.idx()].last()).map(|l| l.modifier).unwrap_or(0.0)
+        tiers
+            .last()
+            .and_then(|t| t.stats[stat.idx()].last())
+            .map(|l| l.modifier)
+            .unwrap_or(0.0)
     };
-    let char_lvl = profile.characters.get(&profile.selected_character).map(|c| c.level.max(1)).unwrap_or(1);
+    let char_lvl = profile
+        .characters
+        .get(&profile.selected_character)
+        .map(|c| c.level.max(1))
+        .unwrap_or(1);
     ModSpec {
         grip: m(Stat::Grip),
         fragility: m(Stat::Strength),

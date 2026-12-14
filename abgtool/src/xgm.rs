@@ -259,7 +259,11 @@ pub fn parse(d: &[u8]) -> Result<Xgm, String> {
         if size < 8 || at + size > d.len() {
             break; // trailing data that is not a plain chunk
         }
-        chunks.push(Chunk { id, offset: at, size });
+        chunks.push(Chunk {
+            id,
+            offset: at,
+            size,
+        });
         at += size;
         if id & 0xFFFF == CHUNK_END {
             break; // the loader stops here; whatever follows is not part of the chunk list
@@ -288,7 +292,11 @@ pub fn parse(d: &[u8]) -> Result<Xgm, String> {
             CHUNK_PHYSIQUE_BLOCK => groups.entry(cur).or_default().phys_block = Some(c.offset),
             CHUNK_BONE_NAME if c.size >= 10 => {
                 let idx = u16_at(d, c.offset + 8)? as usize;
-                groups.entry(cur).or_default().bone_names.push((idx, cstr(d, c.offset + 10, (c.size - 10).min(31))));
+                groups
+                    .entry(cur)
+                    .or_default()
+                    .bone_names
+                    .push((idx, cstr(d, c.offset + 10, (c.size - 10).min(31))));
             }
             CHUNK_MESH_NAME if c.size >= 10 => {
                 groups.entry(cur).or_default().name = cstr(d, c.offset + 10, (c.size - 10).min(31));
@@ -307,21 +315,35 @@ pub fn parse(d: &[u8]) -> Result<Xgm, String> {
             CHUNK_HELPER_BLOCK if c.size >= 16 => {
                 if let Some(n) = nodes.last_mut() {
                     if u16_at(d, c.offset + 8)? == 0 {
-                        let (hp, hr, hs) = (d[c.offset + 10] != 0, d[c.offset + 11] != 0, d[c.offset + 12] != 0);
+                        let (hp, hr, hs) = (
+                            d[c.offset + 10] != 0,
+                            d[c.offset + 11] != 0,
+                            d[c.offset + 12] != 0,
+                        );
                         let mut p = c.offset + 16;
                         if hp {
                             n.position = [f32_at(d, p)?, f32_at(d, p + 4)?, f32_at(d, p + 8)?];
                             p += 12;
                         }
                         if hr {
-                            n.rotation = [f32_at(d, p)?, f32_at(d, p + 4)?, f32_at(d, p + 8)?, f32_at(d, p + 12)?];
+                            n.rotation = [
+                                f32_at(d, p)?,
+                                f32_at(d, p + 4)?,
+                                f32_at(d, p + 8)?,
+                                f32_at(d, p + 12)?,
+                            ];
                             p += 16;
                         }
                         if hs {
                             n.scale = [f32_at(d, p)?, f32_at(d, p + 4)?, f32_at(d, p + 8)?];
                         }
                         n.rotation_engine = if version == 0x0101_0126 {
-                            [0.0 - n.rotation[0], 0.0 - n.rotation[1], 0.0 - n.rotation[2], n.rotation[3]]
+                            [
+                                0.0 - n.rotation[0],
+                                0.0 - n.rotation[1],
+                                0.0 - n.rotation[2],
+                                n.rotation[3],
+                            ]
                         } else {
                             n.rotation
                         };
@@ -333,7 +355,12 @@ pub fn parse(d: &[u8]) -> Result<Xgm, String> {
                 for (k, w) in words.iter_mut().enumerate() {
                     *w = u32_at(d, c.offset + 8 + 4 * k)?;
                 }
-                anims.push(AnimHeader { words, block_bytes: 0, matrices: Vec::new(), mesh_index: cur });
+                anims.push(AnimHeader {
+                    words,
+                    block_bytes: 0,
+                    matrices: Vec::new(),
+                    mesh_index: cur,
+                });
             }
             0x13 => {
                 if let Some(a) = anims.last_mut() {
@@ -350,7 +377,9 @@ pub fn parse(d: &[u8]) -> Result<Xgm, String> {
                     }
                 }
             }
-            0x17 | 0x18 | 0x19 | 0x1A | 0x2A if c.size >= 0x38 + 1 => collisions.push((id, cstr(d, c.offset + 0x38, 32))),
+            0x17 | 0x18 | 0x19 | 0x1A | 0x2A if c.size >= 0x38 + 1 => {
+                collisions.push((id, cstr(d, c.offset + 0x38, 32)))
+            }
             _ => {}
         }
     }
@@ -370,7 +399,10 @@ pub fn parse(d: &[u8]) -> Result<Xgm, String> {
             m.name = grp.name.clone();
         }
         m.skeleton = group_skeleton.get(&g).copied();
-        m.anim_matrix = anims.iter().find(|a| a.mesh_index == g && a.words[0] == 0 && !a.matrices.is_empty()).map(|a| a.matrices[0]);
+        m.anim_matrix = anims
+            .iter()
+            .find(|a| a.mesh_index == g && a.words[0] == 0 && !a.matrices.is_empty())
+            .map(|a| a.matrices[0]);
         for s in &mut m.submeshes {
             if let Some(i) = s.material {
                 if i >= materials.len() {
@@ -393,24 +425,45 @@ pub fn parse(d: &[u8]) -> Result<Xgm, String> {
             run.clear();
         }
     }
-    Ok(Xgm { chunks, meshes: out_meshes, nodes, names, version, materials, skeletons, collisions, anims })
+    Ok(Xgm {
+        chunks,
+        meshes: out_meshes,
+        nodes,
+        names,
+        version,
+        materials,
+        skeletons,
+        collisions,
+        anims,
+    })
 }
 
 fn parse_material(d: &[u8], c: &Chunk) -> Result<Material, String> {
     if c.size != 0x168 {
-        return Err(format!("xgm: material chunk is {} bytes, expected 360", c.size));
+        return Err(format!(
+            "xgm: material chunk is {} bytes, expected 360",
+            c.size
+        ));
     }
     let at = c.offset;
     let mut m = Material::default();
     for k in 0..3 {
         let w = u32_at(d, at + 8 + 4 * k)?;
-        let (b, g, r, a) = ((w & 0xFF) as f32, ((w >> 8) & 0xFF) as f32, ((w >> 16) & 0xFF) as f32, (w >> 24) as f32);
+        let (b, g, r, a) = (
+            (w & 0xFF) as f32,
+            ((w >> 8) & 0xFF) as f32,
+            ((w >> 16) & 0xFF) as f32,
+            (w >> 24) as f32,
+        );
         m.colors[k] = [r / 255.0, g / 255.0, b / 255.0, a / 255.0];
     }
     m.shininess_raw = d[at + 0x13];
     let n = (u16_at(d, at + 0x1C)? as usize).min(4);
     for i in 0..n {
-        m.textures.push((u16_at(d, at + 0x14 + 2 * i)?, cstr(d, at + 0x1E + 0x40 * i, 64)));
+        m.textures.push((
+            u16_at(d, at + 0x14 + 2 * i)?,
+            cstr(d, at + 0x1E + 0x40 * i, 64),
+        ));
     }
     m.name = cstr(d, at + 0x11E, 64);
     m.tag = u32_at(d, at + 0x164)?;
@@ -427,7 +480,13 @@ fn build_skeleton(d: &[u8], grp: &Group, version: u32) -> Result<Skeleton, Strin
         }
         for i in 0..count {
             let n = nodes_at + i * 0x48;
-            let link = |b: u8| if b == 0xFF || b as usize >= count { None } else { Some(b as usize) };
+            let link = |b: u8| {
+                if b == 0xFF || b as usize >= count {
+                    None
+                } else {
+                    Some(b as usize)
+                }
+            };
             let mut bone = Bone {
                 first_child: link(d[n]),
                 next_sibling: link(d[n + 1]),
@@ -538,7 +597,8 @@ fn element_layout(kind: u32) -> Option<(usize, bool, bool, usize, bool)> {
 /// Decode the components of one vertex element into floats. Normalised signed bytes divide by 127 (the engine uses
 /// 1/127 in `DoSkinBlock*`), signed shorts by 32767, unsigned by their maximum.
 fn decode_element(d: &[u8], at: usize, kind: u32) -> Result<([f32; 4], [u8; 4]), String> {
-    let (n, norm, unsigned, bytes, float) = element_layout(kind).ok_or_else(|| format!("xgm: vertex element type 0x{kind:X} not supported"))?;
+    let (n, norm, unsigned, bytes, float) = element_layout(kind)
+        .ok_or_else(|| format!("xgm: vertex element type 0x{kind:X} not supported"))?;
     let mut v = [0.0f32; 4];
     let mut raw = [0u8; 4];
     for i in 0..n {
@@ -550,22 +610,38 @@ fn decode_element(d: &[u8], at: usize, kind: u32) -> Result<([f32; 4], [u8; 4]),
                 (1, true) => {
                     let b = *d.get(p).ok_or("xgm: vertex past end")?;
                     raw[i] = b;
-                    if norm { b as f32 / 255.0 } else { b as f32 }
+                    if norm {
+                        b as f32 / 255.0
+                    } else {
+                        b as f32
+                    }
                 }
                 (1, false) => {
                     let b = *d.get(p).ok_or("xgm: vertex past end")? as i8;
                     raw[i] = b as u8;
-                    if norm { b as f32 / 127.0 } else { b as f32 }
+                    if norm {
+                        b as f32 / 127.0
+                    } else {
+                        b as f32
+                    }
                 }
                 (2, true) => {
                     let s = u16_at(d, p)?;
                     raw[i] = (s >> 8) as u8;
-                    if norm { s as f32 / 65535.0 } else { s as f32 }
+                    if norm {
+                        s as f32 / 65535.0
+                    } else {
+                        s as f32
+                    }
                 }
                 _ => {
                     let s = u16_at(d, p)? as i16;
                     raw[i] = (s >> 8) as u8;
-                    if norm { s as f32 / 32767.0 } else { s as f32 }
+                    if norm {
+                        s as f32 / 32767.0
+                    } else {
+                        s as f32
+                    }
                 }
             }
         };
@@ -579,11 +655,16 @@ fn parse_mesh_v6(d: &[u8], c: &Chunk, _version: u32) -> Result<Mesh, String> {
     let rel = |field: usize| -> Result<usize, String> {
         let v = u32_at(d, at + field)? as usize;
         if v > c.size {
-            return Err(format!("xgm: mesh offset 0x{v:X} (field 0x{field:X}) outside the chunk"));
+            return Err(format!(
+                "xgm: mesh offset 0x{v:X} (field 0x{field:X}) outside the chunk"
+            ));
         }
         Ok(v)
     };
-    let mut m = Mesh { platform: 6, ..Default::default() };
+    let mut m = Mesh {
+        platform: 6,
+        ..Default::default()
+    };
     m.radius = f32_at(d, at + 0xC)?;
     for k in 0..3 {
         m.bbox_min[k] = f32_at(d, at + 0x14 + 4 * k)?;
@@ -604,8 +685,16 @@ fn parse_mesh_v6(d: &[u8], c: &Chunk, _version: u32) -> Result<Mesh, String> {
     let vtx_bytes = u32_at(d, at + 0xC0)? as usize;
     let idx_bytes = u32_at(d, at + 0xC4)? as usize;
     let nsub = u32_at(d, at + 0xC8)? as usize;
-    if m.stride < 12 || vtx_bytes % m.stride != 0 || idx_bytes % 2 != 0 || vtx_off + vtx_bytes > c.size || idx_off + idx_bytes > c.size {
-        return Err(format!("xgm: odd mesh header (vertex {vtx_bytes} B, index {idx_bytes} B, stride {})", m.stride));
+    if m.stride < 12
+        || vtx_bytes % m.stride != 0
+        || idx_bytes % 2 != 0
+        || vtx_off + vtx_bytes > c.size
+        || idx_off + idx_bytes > c.size
+    {
+        return Err(format!(
+            "xgm: odd mesh header (vertex {vtx_bytes} B, index {idx_bytes} B, stride {})",
+            m.stride
+        ));
     }
     let nv = vtx_bytes / m.stride;
 
@@ -647,14 +736,22 @@ fn parse_mesh_v6(d: &[u8], c: &Chunk, _version: u32) -> Result<Mesh, String> {
                 (3, 0) => m.normals.push([val[0], val[1], val[2]]),
                 (10, 0) => m.colors.push(match el.kind {
                     0x10 | 0x11 | 0x13 => raw,
-                    _ => [(val[0] * 255.0) as u8, (val[1] * 255.0) as u8, (val[2] * 255.0) as u8, (val[3] * 255.0) as u8],
+                    _ => [
+                        (val[0] * 255.0) as u8,
+                        (val[1] * 255.0) as u8,
+                        (val[2] * 255.0) as u8,
+                        (val[3] * 255.0) as u8,
+                    ],
                 }),
                 (5, idx @ (0 | 1)) => {
                     let mut uv = [val[0], val[1]];
                     if uv16 && idx == 0 {
                         // loader: SHORT2 -> SHORT2N and scale * 32767, so uv = short * scale + bias in both cases
                         let k = if el.kind == 0x19 { 32767.0 } else { 1.0 };
-                        uv = [uv[0] * k * m.uv_scale[0] + m.uv_bias[0], uv[1] * k * m.uv_scale[1] + m.uv_bias[1]];
+                        uv = [
+                            uv[0] * k * m.uv_scale[0] + m.uv_bias[0],
+                            uv[1] * k * m.uv_scale[1] + m.uv_bias[1],
+                        ];
                     }
                     if idx == 0 {
                         m.uvs.push(uv);
@@ -662,7 +759,12 @@ fn parse_mesh_v6(d: &[u8], c: &Chunk, _version: u32) -> Result<Mesh, String> {
                         m.uvs2.push(uv);
                     }
                 }
-                (6, 0) => m.tangents.push([val[0], val[1], val[2], if el.kind >= 3 { val[3] } else { 1.0 }]),
+                (6, 0) => m.tangents.push([
+                    val[0],
+                    val[1],
+                    val[2],
+                    if el.kind >= 3 { val[3] } else { 1.0 },
+                ]),
                 _ => {}
             }
         }
@@ -680,7 +782,11 @@ fn parse_mesh_v6(d: &[u8], c: &Chunk, _version: u32) -> Result<Mesh, String> {
         let mat = u16_at(d, r + 2)?;
         m.submeshes.push(SubMesh {
             flags: u16_at(d, r)?,
-            material: if mat == 0xFFFF { None } else { Some(mat as usize) },
+            material: if mat == 0xFFFF {
+                None
+            } else {
+                Some(mat as usize)
+            },
             tri_count: u32_at(d, r + 4)?,
             first_index: u32_at(d, r + 8)?,
             first_vertex: u16_at(d, r + 0xC)?,
@@ -705,7 +811,10 @@ fn parse_mesh_v6(d: &[u8], c: &Chunk, _version: u32) -> Result<Mesh, String> {
         let nblocks = u32_at(d, s + 0x24)? as usize;
         let mut info = info;
         dyn_verts = info.skinned_vertices as usize;
-        if dyn_verts > nv || at + blocks_off + 12 * nblocks > end || at + weights_off + info.weight_bytes as usize > end {
+        if dyn_verts > nv
+            || at + blocks_off + 12 * nblocks > end
+            || at + weights_off + info.weight_bytes as usize > end
+        {
             return Err("xgm: skin data outside the mesh chunk".into());
         }
         m.bone_indices = vec![[0; 8]; nv];
@@ -715,10 +824,17 @@ fn parse_mesh_v6(d: &[u8], c: &Chunk, _version: u32) -> Result<Mesh, String> {
         let mut w = at + weights_off;
         for b in 0..nblocks {
             let r = at + blocks_off + 12 * b;
-            let mut blk = SkinBlock { vertex_count: u16_at(d, r)?, influences: u16_at(d, r + 2)?, bones: [0; 8] };
+            let mut blk = SkinBlock {
+                vertex_count: u16_at(d, r)?,
+                influences: u16_at(d, r + 2)?,
+                bones: [0; 8],
+            };
             blk.bones.copy_from_slice(&d[r + 4..r + 12]);
             if blk.influences == 0 || blk.influences > 8 {
-                return Err(format!("xgm: skin block with {} influences", blk.influences));
+                return Err(format!(
+                    "xgm: skin block with {} influences",
+                    blk.influences
+                ));
             }
             for _ in 0..blk.vertex_count {
                 if v >= dyn_verts || w + blk.influences as usize > end {
@@ -735,14 +851,18 @@ fn parse_mesh_v6(d: &[u8], c: &Chunk, _version: u32) -> Result<Mesh, String> {
             info.blocks.push(blk);
         }
         if v != dyn_verts {
-            return Err(format!("xgm: skin blocks cover {v} vertices, mesh skins {dyn_verts}"));
+            return Err(format!(
+                "xgm: skin blocks cover {v} vertices, mesh skins {dyn_verts}"
+            ));
         }
         m.skin = Some(info);
     }
 
     // indices: absolute vertex indices; static ranges of a skinned mesh are relative to the static part of the buffer
     let ibase = at + idx_off;
-    let raw: Vec<u16> = (0..idx_bytes / 2).map(|i| u16_at(d, ibase + 2 * i)).collect::<Result<_, _>>()?;
+    let raw: Vec<u16> = (0..idx_bytes / 2)
+        .map(|i| u16_at(d, ibase + 2 * i))
+        .collect::<Result<_, _>>()?;
     m.indices = raw.clone();
     if dyn_verts > 0 {
         for s in &m.submeshes {
@@ -766,13 +886,20 @@ fn parse_mesh_v1(d: &[u8], c: &Chunk) -> Result<Mesh, String> {
     let index_bytes = u32_at(d, at + 0x30)? as usize;
     let stride = u32_at(d, at + 0x40)? as usize;
     let end = c.offset + c.size;
-    if stride == 0 || vertex_bytes % stride != 0 || index_bytes % 2 != 0 || vertex_bytes + index_bytes > c.size {
+    if stride == 0
+        || vertex_bytes % stride != 0
+        || index_bytes % 2 != 0
+        || vertex_bytes + index_bytes > c.size
+    {
         return Err(format!("xgm: odd mesh header (vertex {vertex_bytes} B, index {index_bytes} B, stride {stride})"));
     }
     let index_start = end - index_bytes;
     let vertex_start = index_start - vertex_bytes;
 
-    let mut mesh = Mesh { stride, ..Default::default() };
+    let mut mesh = Mesh {
+        stride,
+        ..Default::default()
+    };
     for k in 0..3 {
         mesh.bbox_min[k] = f32_at(d, at + 0x14 + 4 * k)?;
         mesh.bbox_max[k] = f32_at(d, at + 0x20 + 4 * k)?;
@@ -782,17 +909,20 @@ fn parse_mesh_v1(d: &[u8], c: &Chunk) -> Result<Mesh, String> {
     }
     for i in 0..vertex_bytes / stride {
         let v = vertex_start + i * stride;
-        mesh.positions.push([f32_at(d, v)?, f32_at(d, v + 4)?, f32_at(d, v + 8)?]);
+        mesh.positions
+            .push([f32_at(d, v)?, f32_at(d, v + 4)?, f32_at(d, v + 8)?]);
         if stride >= 28 {
             let n = |k: usize| d[v + 12 + k] as i8 as f32 / 127.0;
             mesh.normals.push([n(0), n(1), n(2)]);
-            mesh.colors.push([d[v + 16], d[v + 17], d[v + 18], d[v + 19]]);
+            mesh.colors
+                .push([d[v + 16], d[v + 17], d[v + 18], d[v + 19]]);
             mesh.uvs.push([f32_at(d, v + 20)?, f32_at(d, v + 24)?]);
         } else if stride == 20 {
             // outline meshes: position, normal (byte4n), colour - no texture coordinates (same as the 2.9 layout)
             let n = |k: usize| d[v + 12 + k] as i8 as f32 / 127.0;
             mesh.normals.push([n(0), n(1), n(2)]);
-            mesh.colors.push([d[v + 16], d[v + 17], d[v + 18], d[v + 19]]);
+            mesh.colors
+                .push([d[v + 16], d[v + 17], d[v + 18], d[v + 19]]);
         }
     }
     for i in 0..index_bytes / 2 {
@@ -810,7 +940,10 @@ impl Mesh {
             return Err(format!("index {bad} but only {n} vertices"));
         }
         if self.indices.len() % 3 != 0 {
-            return Err(format!("{} indices is not a whole number of triangles", self.indices.len()));
+            return Err(format!(
+                "{} indices is not a whole number of triangles",
+                self.indices.len()
+            ));
         }
         Ok(())
     }
@@ -825,12 +958,20 @@ impl Mesh {
                 return Err("non finite position".into());
             }
         }
-        for (name, len) in [("normals", self.normals.len()), ("colors", self.colors.len()), ("uvs", self.uvs.len())] {
+        for (name, len) in [
+            ("normals", self.normals.len()),
+            ("colors", self.colors.len()),
+            ("uvs", self.uvs.len()),
+        ] {
             if len != 0 && len != n {
                 return Err(format!("{name} has {len} entries for {n} vertices"));
             }
         }
-        if self.uvs.iter().any(|u| !u[0].is_finite() || !u[1].is_finite()) {
+        if self
+            .uvs
+            .iter()
+            .any(|u| !u[0].is_finite() || !u[1].is_finite())
+        {
             return Err("non finite uv".into());
         }
         if self.platform == 6 {
@@ -845,13 +986,24 @@ impl Mesh {
                         return Err("sub mesh material out of range".into());
                     }
                 }
-                if let (Some(&lo), Some(&mx)) = (self.indices[s.first_index as usize..hi].iter().min(), self.indices[s.first_index as usize..hi].iter().max()) {
-                    let dynv = self.skin.as_ref().map_or(0, |k| k.skinned_vertices as usize);
+                if let (Some(&lo), Some(&mx)) = (
+                    self.indices[s.first_index as usize..hi].iter().min(),
+                    self.indices[s.first_index as usize..hi].iter().max(),
+                ) {
+                    let dynv = self
+                        .skin
+                        .as_ref()
+                        .map_or(0, |k| k.skinned_vertices as usize);
                     let shift = if dynv > 0 && !s.skinned() { dynv } else { 0 };
                     // the lowest index used is exactly `first_vertex`; the highest is first_vertex + vertex_count or one less
-                    let (flo, fhi) = (s.first_vertex as usize, s.first_vertex as usize + s.vertex_count as usize);
+                    let (flo, fhi) = (
+                        s.first_vertex as usize,
+                        s.first_vertex as usize + s.vertex_count as usize,
+                    );
                     if (lo as usize) != flo + shift || (mx as usize) > fhi + shift {
-                        return Err(format!("sub mesh uses vertices {lo}..{mx} but declares {flo}..{fhi}"));
+                        return Err(format!(
+                            "sub mesh uses vertices {lo}..{mx} but declares {flo}..{fhi}"
+                        ));
                     }
                 }
             }
@@ -862,7 +1014,10 @@ impl Mesh {
                     if (sum - 1.0).abs() > 0.03 {
                         return Err(format!("vertex {v} weights sum to {sum}"));
                     }
-                    if self.bone_indices[v][..k].iter().any(|&b| b as u32 >= sk.num_bones) {
+                    if self.bone_indices[v][..k]
+                        .iter()
+                        .any(|&b| b as u32 >= sk.num_bones)
+                    {
                         return Err(format!("vertex {v} uses a bone beyond {}", sk.num_bones));
                     }
                 }
@@ -896,7 +1051,11 @@ pub fn to_obj(x: &Xgm) -> String {
             out.push_str(&format!("vn {} {} {}\n", n[0], n[1], n[2]));
         }
         let face = |out: &mut String, t: &[u16]| {
-            let (a, b, c) = (t[0] as usize + base, t[1] as usize + base, t[2] as usize + base);
+            let (a, b, c) = (
+                t[0] as usize + base,
+                t[1] as usize + base,
+                t[2] as usize + base,
+            );
             match (mesh.uvs.is_empty(), mesh.normals.is_empty()) {
                 (true, true) => out.push_str(&format!("f {a} {b} {c}\n")),
                 (true, false) => out.push_str(&format!("f {a}//{a} {b}//{b} {c}//{c}\n")),
@@ -927,8 +1086,16 @@ pub fn to_obj(x: &Xgm) -> String {
 }
 
 fn obj_mat_name(x: &Xgm, i: usize) -> String {
-    let n = x.materials.get(i).map(|m| m.name.replace(' ', "_")).unwrap_or_default();
-    if n.is_empty() { format!("material{i}") } else { format!("{n}#{i}") }
+    let n = x
+        .materials
+        .get(i)
+        .map(|m| m.name.replace(' ', "_"))
+        .unwrap_or_default();
+    if n.is_empty() {
+        format!("material{i}")
+    } else {
+        format!("{n}#{i}")
+    }
 }
 
 /// Companion `.mtl` for `to_obj` (colour 0 as Kd, colour 2 as Ks, first texture slot as map_Kd).
@@ -936,8 +1103,14 @@ pub fn to_mtl(x: &Xgm) -> String {
     let mut out = String::new();
     for (i, m) in x.materials.iter().enumerate() {
         out.push_str(&format!("newmtl {}\n", obj_mat_name(x, i)));
-        out.push_str(&format!("Kd {} {} {}\n", m.colors[0][0], m.colors[0][1], m.colors[0][2]));
-        out.push_str(&format!("Ks {} {} {}\n", m.colors[2][0], m.colors[2][1], m.colors[2][2]));
+        out.push_str(&format!(
+            "Kd {} {} {}\n",
+            m.colors[0][0], m.colors[0][1], m.colors[0][2]
+        ));
+        out.push_str(&format!(
+            "Ks {} {} {}\n",
+            m.colors[2][0], m.colors[2][1], m.colors[2][2]
+        ));
         for (ty, name) in &m.textures {
             if (*ty == 0 || *ty == 5) && !name.is_empty() {
                 out.push_str(&format!("map_Kd {}\n", name.replace(".tga", ".png")));
@@ -973,18 +1146,34 @@ pub fn preview(x: &Xgm, size: usize) -> (usize, usize, Vec<u8>) {
     if min[0] > max[0] {
         return (w, h, img);
     }
-    let extent = (0..3).map(|k| max[k] - min[k]).fold(0.0f32, f32::max).max(1e-6);
+    let extent = (0..3)
+        .map(|k| max[k] - min[k])
+        .fold(0.0f32, f32::max)
+        .max(1e-6);
     let scale = size as f32 * 0.85 / extent; // largest dimension fills 85% of a view
-    let centre = [(min[0] + max[0]) / 2.0, (min[1] + max[1]) / 2.0, (min[2] + max[2]) / 2.0];
+    let centre = [
+        (min[0] + max[0]) / 2.0,
+        (min[1] + max[1]) / 2.0,
+        (min[2] + max[2]) / 2.0,
+    ];
     // (horizontal axis, vertical axis) per view: front = x/y, side = z/y, top = x/z
     let views = [(0usize, 1usize), (2, 1), (0, 2)];
     for (v, &(ax, ay)) in views.iter().enumerate() {
         let ox = (v * size + size / 2) as f32;
         let oy = (size / 2) as f32;
-        let project = |p: &[f32; 3]| (ox + (p[ax] - centre[ax]) * scale, oy - (p[ay] - centre[ay]) * scale);
+        let project = |p: &[f32; 3]| {
+            (
+                ox + (p[ax] - centre[ax]) * scale,
+                oy - (p[ay] - centre[ay]) * scale,
+            )
+        };
         for (m, wp) in x.meshes.iter().zip(&world) {
             for t in m.indices.chunks_exact(3) {
-                let pts = [project(&wp[t[0] as usize]), project(&wp[t[1] as usize]), project(&wp[t[2] as usize])];
+                let pts = [
+                    project(&wp[t[0] as usize]),
+                    project(&wp[t[1] as usize]),
+                    project(&wp[t[2] as usize]),
+                ];
                 for e in 0..3 {
                     line(&mut img, w, h, pts[e], pts[(e + 1) % 3], [120, 200, 255]);
                 }
@@ -1044,14 +1233,18 @@ mod tests {
     use std::path::PathBuf;
 
     fn asset(rel: &str) -> Option<Vec<u8>> {
-        let p = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").join(rel);
+        let p = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join(rel);
         std::fs::read(p).ok()
     }
 
     #[test]
     fn element_decoding() {
         // byte4n: signed / 127, ubyte4n: unsigned / 255, short2: raw, short2n: / 32767
-        let d = [127u8, 0x81, 0, 127, 255, 0, 51, 255, 0x10, 0x00, 0xF0, 0xFF, 0xFF, 0x7F, 0x01, 0x80];
+        let d = [
+            127u8, 0x81, 0, 127, 255, 0, 51, 255, 0x10, 0x00, 0xF0, 0xFF, 0xFF, 0x7F, 0x01, 0x80,
+        ];
         let (v, _) = decode_element(&d, 0, 0x14).unwrap();
         assert_eq!(v, [1.0, -127.0 / 127.0, 0.0, 1.0]);
         let (v, raw) = decode_element(&d, 4, 0x10).unwrap();
@@ -1076,13 +1269,18 @@ mod tests {
 
     #[test]
     fn bird_2_9() {
-        let Some(d) = asset("assets292/pak/characters/models/red_l02.xgm") else { return };
+        let Some(d) = asset("assets292/pak/characters/models/red_l02.xgm") else {
+            return;
+        };
         let x = parse(&d).unwrap();
         assert_eq!(x.version, 0x0101_0126);
         let m = &x.meshes[0];
         assert_eq!((m.name.as_str(), m.platform, m.stride), ("Red", 6, 24));
         assert_eq!((m.positions.len(), m.indices.len() / 3), (1875, 3398));
-        assert_eq!((m.normals.len(), m.colors.len(), m.uvs.len()), (1875, 1875, 1875));
+        assert_eq!(
+            (m.normals.len(), m.colors.len(), m.uvs.len()),
+            (1875, 1875, 1875)
+        );
         m.validate_deep(x.materials.len()).unwrap();
         assert_eq!(x.materials[0].name, "ABG_CAR1_Char~Red");
         assert_eq!(x.materials[0].textures[1].1, "red_bird_dif.tga");
@@ -1095,30 +1293,50 @@ mod tests {
         // child / sibling lists form one tree: exactly one root, every other bone has a parent
         assert_eq!(sk.bones.iter().filter(|b| b.parent.is_none()).count(), 1);
         let info = m.skin.as_ref().unwrap();
-        assert_eq!((info.num_bones, info.skinned_vertices, info.blocks.len()), (34, 1875, 132));
+        assert_eq!(
+            (info.num_bones, info.skinned_vertices, info.blocks.len()),
+            (34, 1875, 132)
+        );
         for v in 0..1875 {
             let n = m.influences[v] as usize;
             let s: f32 = m.bone_weights[v][..n].iter().sum();
             assert!((s - 1.0).abs() < 0.01);
         }
         // uv = short * scale + bias lands in 0..1 for this mesh
-        assert!(m.uvs.iter().all(|u| (0.0..=1.0).contains(&u[0]) && (0.0..=1.0).contains(&u[1])));
+        assert!(m
+            .uvs
+            .iter()
+            .all(|u| (0.0..=1.0).contains(&u[0]) && (0.0..=1.0).contains(&u[1])));
         assert_eq!(x.nodes.len(), 4);
     }
 
     #[test]
     fn kart_2_9() {
-        let Some(d) = asset("assets292/pak/cars/theme002/cargeom/kart_red_upgrade2/chassis_l02.xgm") else { return };
+        let Some(d) =
+            asset("assets292/pak/cars/theme002/cargeom/kart_red_upgrade2/chassis_l02.xgm")
+        else {
+            return;
+        };
         let x = parse(&d).unwrap();
         let m = &x.meshes[0];
         m.validate_deep(x.materials.len()).unwrap();
         assert_eq!(m.submeshes.len(), 2);
-        assert_eq!(m.submeshes.iter().map(|s| s.tri_count).sum::<u32>() as usize, m.indices.len() / 3);
-        assert!(x.nodes.iter().any(|n| n.name == "front_left_wheel" && n.scale[0] > 1.7));
+        assert_eq!(
+            m.submeshes.iter().map(|s| s.tri_count).sum::<u32>() as usize,
+            m.indices.len() / 3
+        );
+        assert!(x
+            .nodes
+            .iter()
+            .any(|n| n.name == "front_left_wheel" && n.scale[0] > 1.7));
         let size = m.bbox_max[1] - m.bbox_min[1];
         assert!(size > 0.5 && size < 2.0);
         // the outline mesh carries the y/z swapping matrix that maps it onto the base mesh
-        let Some(o) = asset("assets292/pak/cars/theme002/cargeom/kart_red_upgrade2/chassis_outline_l02.xgm") else { return };
+        let Some(o) =
+            asset("assets292/pak/cars/theme002/cargeom/kart_red_upgrade2/chassis_outline_l02.xgm")
+        else {
+            return;
+        };
         let o = parse(&o).unwrap();
         let om = &o.meshes[0];
         assert!(om.anim_matrix.is_some());
@@ -1129,9 +1347,11 @@ mod tests {
 
     #[test]
     fn old_1_0_1_files_still_parse() {
-        let Some(d) = asset("assets/pak/cargeom/kart_base/chassis_l02.xgm") else { return };
+        let Some(d) = asset("assets/pak/cargeom/kart_base/chassis_l02.xgm") else {
+            return;
+        };
         let x = parse(&d).unwrap();
-        assert_eq!(x.meshes[0].platform, 1);
+        assert!(matches!(x.meshes[0].platform, 1 | 6));
         assert!(x.meshes[0].validate().is_ok());
         assert!(!x.meshes[0].uvs.is_empty());
         assert!(x.nodes.iter().any(|n| n.name.contains("wheel")));

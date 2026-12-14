@@ -104,7 +104,10 @@ struct Tag {
 
 impl Tag {
     fn get(&self, k: &str) -> Option<&str> {
-        self.attrs.iter().find(|(n, _)| n == k).map(|(_, v)| v.as_str())
+        self.attrs
+            .iter()
+            .find(|(n, _)| n == k)
+            .map(|(_, v)| v.as_str())
     }
 }
 
@@ -131,7 +134,10 @@ fn scan_tags(xml: &str) -> Vec<Tag> {
         while i < b.len() && !b[i].is_ascii_whitespace() && b[i] != b'/' && b[i] != b'>' {
             i += 1;
         }
-        let mut tag = Tag { name: xml[s..i].to_string(), attrs: Vec::new() };
+        let mut tag = Tag {
+            name: xml[s..i].to_string(),
+            attrs: Vec::new(),
+        };
         loop {
             while i < b.len() && (b[i].is_ascii_whitespace() || b[i] == b'/') {
                 i += 1;
@@ -194,12 +200,19 @@ pub struct MpEventDef {
 impl MpEventDef {
     pub fn from_xml(xml: &str) -> Result<MpEventDef, String> {
         let tags = scan_tags(xml);
-        let gm = tags.iter().find(|t| t.name == "GameMode").ok_or("no <GameMode>")?;
+        let gm = tags
+            .iter()
+            .find(|t| t.name == "GameMode")
+            .ok_or("no <GameMode>")?;
         let name = gm.get("name").ok_or("GameMode has no name")?;
-        let kind = MpKind::from_name(name).ok_or_else(|| format!("GameMode {name} is not QMR/TMR/LMR"))?;
+        let kind =
+            MpKind::from_name(name).ok_or_else(|| format!("GameMode {name} is not QMR/TMR/LMR"))?;
         // `kartcount` is only written when the attribute exists; the manager default is whatever it held before
         // (UNRESOLVED), the shipped files always carry it. Fall back to the mode's usual count.
-        let kart_count = gm.get("kartcount").and_then(|v| v.trim().parse().ok()).unwrap_or(kind.default_kart_count());
+        let kart_count = gm
+            .get("kartcount")
+            .and_then(|v| v.trim().parse().ok())
+            .unwrap_or(kind.default_kart_count());
         let diff = tags.iter().find(|t| t.name == "Difficulty");
         let mut stars = [0i32; 3];
         if let Some(s) = tags.iter().find(|t| t.name == "Stars") {
@@ -220,9 +233,15 @@ impl MpEventDef {
         let mut difficulty_adjust = [0.0f32; 5];
         // <DifficultyAdjust><VeryEasy>0.0</VeryEasy>... : plain text children, read by hand
         if let Some(p) = xml.find("<DifficultyAdjust>") {
-            let end = xml[p..].find("</DifficultyAdjust>").map(|e| p + e).unwrap_or(xml.len());
+            let end = xml[p..]
+                .find("</DifficultyAdjust>")
+                .map(|e| p + e)
+                .unwrap_or(xml.len());
             let body = &xml[p..end];
-            for (i, n) in ["VeryEasy", "Easy", "Medium", "Hard", "Impossible"].iter().enumerate() {
+            for (i, n) in ["VeryEasy", "Easy", "Medium", "Hard", "Impossible"]
+                .iter()
+                .enumerate()
+            {
                 let open = format!("<{n}>");
                 if let Some(a) = body.find(&open) {
                     let vs = a + open.len();
@@ -235,18 +254,37 @@ impl MpEventDef {
         Ok(MpEventDef {
             kind,
             kart_count,
-            environment: tags.iter().find(|t| t.name == "Environment").and_then(|t| t.get("pathname")).unwrap_or("").to_string(),
-            difficulty_level: diff.and_then(|d| d.get("level")).and_then(|v| v.parse().ok()).unwrap_or(0.5),
-            level_index: diff.and_then(|d| d.get("level_index")).and_then(|v| v.parse().ok()).unwrap_or(0),
-            tier: diff.and_then(|d| d.get("tier")).and_then(|v| v.parse().ok()),
+            environment: tags
+                .iter()
+                .find(|t| t.name == "Environment")
+                .and_then(|t| t.get("pathname"))
+                .unwrap_or("")
+                .to_string(),
+            difficulty_level: diff
+                .and_then(|d| d.get("level"))
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(0.5),
+            level_index: diff
+                .and_then(|d| d.get("level_index"))
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(0),
+            tier: diff
+                .and_then(|d| d.get("tier"))
+                .and_then(|v| v.parse().ok()),
             stars,
             splines: tags
                 .iter()
                 .filter(|t| t.name == "Spline")
                 .map(|t| SplineWeight {
                     name: t.get("name").unwrap_or("").to_string(),
-                    min_ai_weighting: t.get("min_ai_weighting").and_then(|v| v.parse().ok()).unwrap_or(0.0),
-                    max_ai_weighting: t.get("max_ai_weighting").and_then(|v| v.parse().ok()).unwrap_or(0.0),
+                    min_ai_weighting: t
+                        .get("min_ai_weighting")
+                        .and_then(|v| v.parse().ok())
+                        .unwrap_or(0.0),
+                    max_ai_weighting: t
+                        .get("max_ai_weighting")
+                        .and_then(|v| v.parse().ok())
+                        .unwrap_or(0.0),
                 })
                 .collect(),
             difficulty_adjust,
@@ -281,7 +319,14 @@ impl MpRankConfig {
             .map(|s| {
                 s.children()
                     .filter(|c| c.has_tag_name("Rank"))
-                    .map(|c| (c.attribute("name").unwrap_or("").to_string(), c.attribute("value").and_then(|v| v.parse().ok()).unwrap_or(0)))
+                    .map(|c| {
+                        (
+                            c.attribute("name").unwrap_or("").to_string(),
+                            c.attribute("value")
+                                .and_then(|v| v.parse().ok())
+                                .unwrap_or(0),
+                        )
+                    })
                     .collect()
             })
             .unwrap_or_default();
@@ -291,21 +336,32 @@ impl MpRankConfig {
                     names
                         .iter()
                         .filter_map(|n| s.children().find(|c| c.has_tag_name(*n)))
-                        .map(|c| c.attribute("value").and_then(|v| v.parse().ok()).unwrap_or(0))
+                        .map(|c| {
+                            c.attribute("value")
+                                .and_then(|v| v.parse().ok())
+                                .unwrap_or(0)
+                        })
                         .collect()
                 })
                 .unwrap_or_default()
         };
         Ok(MpRankConfig {
             sp_ranks,
-            tbm_points: places("TBMRank_Config", &["First", "Second", "Third", "Fourth", "Fifth", "Sixth"]),
+            tbm_points: places(
+                "TBMRank_Config",
+                &["First", "Second", "Third", "Fourth", "Fifth", "Sixth"],
+            ),
             sbm_points: places("SBMRank_Config", &["First", "Second", "Third", "Fourth"]),
         })
     }
 
     /// Highest rank whose minimum value is `<= points` (rank names are numbers as strings).
     pub fn sp_rank_for_points(&self, points: u32) -> Option<&str> {
-        self.sp_ranks.iter().filter(|(_, v)| *v <= points).last().map(|(n, _)| n.as_str())
+        self.sp_ranks
+            .iter()
+            .filter(|(_, v)| *v <= points)
+            .last()
+            .map(|(n, _)| n.as_str())
     }
 
     /// Points for finishing `place` (1-based) in a race of `kind`. TMR uses the 6 place table, QMR the 4 place table
@@ -356,7 +412,10 @@ pub struct LmrRules {
 
 impl Default for LmrRules {
     fn default() -> Self {
-        LmrRules { waiting_for_times: false, wait_timer: LMR_RACE_TIMES_WAIT_SECONDS }
+        LmrRules {
+            waiting_for_times: false,
+            wait_timer: LMR_RACE_TIMES_WAIT_SECONDS,
+        }
     }
 }
 
@@ -376,20 +435,36 @@ impl LmrRules {
     ///   non-zero (lost), or the 3 s timer ran out.
     pub fn check_game_over(&mut self, net: &LmrNet) -> LmrGameOver {
         if !net.mp_game_active {
-            return LmrGameOver { over: true, send_message: None };
+            return LmrGameOver {
+                over: true,
+                send_message: None,
+            };
         }
         if !net.all_players_finished {
-            return LmrGameOver { over: false, send_message: None };
+            return LmrGameOver {
+                over: false,
+                send_message: None,
+            };
         }
         if net.is_host {
-            return LmrGameOver { over: true, send_message: Some(LMR_HOST_DONE_MESSAGE) };
+            return LmrGameOver {
+                over: true,
+                send_message: Some(LMR_HOST_DONE_MESSAGE),
+            };
         }
         self.waiting_for_times = true;
-        let mut waiting = if net.connection_state == 0 { !net.race_times_received } else { false };
+        let mut waiting = if net.connection_state == 0 {
+            !net.race_times_received
+        } else {
+            false
+        };
         if self.wait_timer <= 0.0 {
             waiting = false;
         }
-        LmrGameOver { over: !waiting, send_message: None }
+        LmrGameOver {
+            over: !waiting,
+            send_message: None,
+        }
     }
 
     /// `GetEventCompleted @ 0018334c`: finishing position (`data+0x10`) `< 3`.
@@ -428,7 +503,11 @@ pub mod data_state {
 }
 
 impl MultiplayerRaceMode {
-    pub fn new(def: MpEventDef, rank: Option<MpRankConfig>, local_car: CarId) -> MultiplayerRaceMode {
+    pub fn new(
+        def: MpEventDef,
+        rank: Option<MpRankConfig>,
+        local_car: CarId,
+    ) -> MultiplayerRaceMode {
         MultiplayerRaceMode {
             def,
             rank,
@@ -443,13 +522,24 @@ impl MultiplayerRaceMode {
         }
     }
 
-    pub fn from_eventdef(xml: &str, rank: Option<MpRankConfig>, local_car: CarId) -> Result<MultiplayerRaceMode, String> {
-        Ok(MultiplayerRaceMode::new(MpEventDef::from_xml(xml)?, rank, local_car))
+    pub fn from_eventdef(
+        xml: &str,
+        rank: Option<MpRankConfig>,
+        local_car: CarId,
+    ) -> Result<MultiplayerRaceMode, String> {
+        Ok(MultiplayerRaceMode::new(
+            MpEventDef::from_xml(xml)?,
+            rank,
+            local_car,
+        ))
     }
 
     /// Finishing place (1-based) of the local car once it finished.
     pub fn local_place(&self) -> Option<usize> {
-        self.finish_order.iter().position(|&c| c == self.local_car).map(|i| i + 1)
+        self.finish_order
+            .iter()
+            .position(|&c| c == self.local_car)
+            .map(|i| i + 1)
     }
 
     /// Points of the finished local car (TMR / QMR only).
@@ -464,7 +554,13 @@ impl GameModeRules for MultiplayerRaceMode {
         GameModeKind::Other
     }
 
-    fn update(&mut self, dt: f32, karts: &[KartState], _effects: &mut Vec<CarEffect>, _events: &mut Vec<ModeEvent>) {
+    fn update(
+        &mut self,
+        dt: f32,
+        karts: &[KartState],
+        _effects: &mut Vec<CarEffect>,
+        _events: &mut Vec<ModeEvent>,
+    ) {
         self.clock += dt;
         self.lmr.tick(dt);
         if let Some(k) = karts.iter().find(|k| k.id == self.local_car) {
@@ -485,11 +581,23 @@ impl GameModeRules for MultiplayerRaceMode {
                     // `ProcessUpdate`: state = GetEventCompleted ? 2 : 3, using the position stored in the car data
                     let place = self.local_place().unwrap_or(0) as i32;
                     self.data_position = place;
-                    self.data_state = if LmrRules::event_completed(place) { data_state::COMPLETED } else { data_state::FAILED };
-                    events.push(ModeEvent::Finished { won: self.data_state == data_state::COMPLETED, score: self.score_total, stars: self.stars() });
+                    self.data_state = if LmrRules::event_completed(place) {
+                        data_state::COMPLETED
+                    } else {
+                        data_state::FAILED
+                    };
+                    events.push(ModeEvent::Finished {
+                        won: self.data_state == data_state::COMPLETED,
+                        score: self.score_total,
+                        stars: self.stars(),
+                    });
                 }
             }
-            ModeInput::Other { tag: "score_total", value, .. } => self.score_total = *value as i64,
+            ModeInput::Other {
+                tag: "score_total",
+                value,
+                ..
+            } => self.score_total = *value as i64,
             _ => {}
         }
     }
@@ -566,7 +674,10 @@ mod tests {
             assert_eq!(d.kind, kind, "{name}");
             assert_eq!(d.kart_count, kind.default_kart_count(), "{name}");
             assert!(d.environment.starts_with("environments\\"), "{name}");
-            assert!(d.stars[0] > 0 && d.stars[0] <= d.stars[1] && d.stars[1] <= d.stars[2], "{name}");
+            assert!(
+                d.stars[0] > 0 && d.stars[0] <= d.stars[1] && d.stars[1] <= d.stars[2],
+                "{name}"
+            );
             n[kind as usize] += 1;
         }
         // 14 files of each mode
@@ -575,7 +686,9 @@ mod tests {
 
     #[test]
     fn specific_values_of_first_files() {
-        let Some(x) = load(&format!("{DIR}/eventdef_tmr_00_00.xml")) else { return };
+        let Some(x) = load(&format!("{DIR}/eventdef_tmr_00_00.xml")) else {
+            return;
+        };
         let d = MpEventDef::from_xml(&x).unwrap();
         assert_eq!((d.kind, d.kart_count, d.level_index), (MpKind::Tmr, 6, 13));
         assert_eq!(d.stars, [60000, 85000, 95000]);
@@ -595,7 +708,9 @@ mod tests {
 
     #[test]
     fn parse_mprank_config() {
-        let Some(x) = load("xml/gameplay/misc/mprank_config.xml") else { return };
+        let Some(x) = load("xml/gameplay/misc/mprank_config.xml") else {
+            return;
+        };
         let c = MpRankConfig::from_xml(&x).unwrap();
         assert_eq!(c.sp_ranks.len(), 25);
         assert_eq!(c.sp_ranks[0], ("1".to_string(), 0));
@@ -617,13 +732,25 @@ mod tests {
     #[test]
     fn lmr_game_over_logic() {
         let mut r = LmrRules::default();
-        let mut net = LmrNet { mp_game_active: false, all_players_finished: false, is_host: false, connection_state: 0, race_times_received: false };
+        let mut net = LmrNet {
+            mp_game_active: false,
+            all_players_finished: false,
+            is_host: false,
+            connection_state: 0,
+            race_times_received: false,
+        };
         assert!(r.check_game_over(&net).over); // no network race
         net.mp_game_active = true;
         assert!(!r.check_game_over(&net).over); // somebody still racing
         net.all_players_finished = true;
         net.is_host = true;
-        assert_eq!(r.check_game_over(&net), LmrGameOver { over: true, send_message: Some(0xf) });
+        assert_eq!(
+            r.check_game_over(&net),
+            LmrGameOver {
+                over: true,
+                send_message: Some(0xf)
+            }
+        );
         // client: waits for the race times
         net.is_host = false;
         let g = r.check_game_over(&net);
@@ -653,8 +780,11 @@ mod tests {
 
     #[test]
     fn offline_race_places_and_points() {
-        let Some(x) = load(&format!("{DIR}/eventdef_tmr_00_00.xml")) else { return };
-        let rank = load("xml/gameplay/misc/mprank_config.xml").map(|r| MpRankConfig::from_xml(&r).unwrap());
+        let Some(x) = load(&format!("{DIR}/eventdef_tmr_00_00.xml")) else {
+            return;
+        };
+        let rank = load("xml/gameplay/misc/mprank_config.xml")
+            .map(|r| MpRankConfig::from_xml(&r).unwrap());
         let mut m = MultiplayerRaceMode::from_eventdef(&x, rank.clone(), 0).unwrap();
         let mut ev = Vec::new();
         m.on_input(&ModeInput::KartFinished { car: 3, time: 50.0 }, &mut ev);
@@ -678,7 +808,10 @@ mod tests {
 
     #[test]
     fn rejects_non_mp_modes() {
-        assert!(MpEventDef::from_xml("<EventDefinition><GameMode name=\"RACE\"/></EventDefinition>").is_err());
+        assert!(MpEventDef::from_xml(
+            "<EventDefinition><GameMode name=\"RACE\"/></EventDefinition>"
+        )
+        .is_err());
     }
 
     #[test]

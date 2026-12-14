@@ -1,6 +1,7 @@
 //! Unit tests against the real `assets292` character xml (skipped when the data is missing) plus synthetic xml.
 
 use super::*;
+use glam::Vec3;
 
 fn char_xml(n: u32) -> Option<String> {
     let p = format!("{}/xml/characters/charxml/char_{:03}.xml", ASSETS292, n);
@@ -8,7 +9,13 @@ fn char_xml(n: u32) -> Option<String> {
 }
 
 fn kart(player: bool, ch: u8) -> KartState {
-    KartState { id: 3, is_player: player, character: ch, wheels_on_ground: 4, ..Default::default() }
+    KartState {
+        id: 3,
+        is_player: player,
+        character: ch,
+        wheels_on_ground: 4,
+        ..Default::default()
+    }
 }
 
 fn make(n: u32) -> Option<Box<dyn Ability>> {
@@ -22,17 +29,32 @@ fn make(n: u32) -> Option<Box<dyn Ability>> {
 }
 
 fn body_force_z(out: &[CarEffect]) -> Option<f32> {
-    out.iter().rev().find_map(|e| if let CarEffect::BodyForce { force_local, .. } = e { Some(force_local.z) } else { None })
+    out.iter().rev().find_map(|e| {
+        if let CarEffect::BodyForce { force_local, .. } = e {
+            Some(force_local.z)
+        } else {
+            None
+        }
+    })
 }
 
 #[test]
 fn enum_mapping_matches_original() {
-    assert_eq!(BirdAbility::from_name("SpeedBoost"), Some(BirdAbility::SpeedBoost));
+    assert_eq!(
+        BirdAbility::from_name("SpeedBoost"),
+        Some(BirdAbility::SpeedBoost)
+    );
     assert_eq!(BirdAbility::from_name("RedSpeedBoost").unwrap().id(), 7);
     assert_eq!(BirdAbility::from_name("BlueSpeedBoost").unwrap().id(), 8);
-    assert_eq!(BirdAbility::from_name("OvertakeSpeedBoost").unwrap().id(), 10);
+    assert_eq!(
+        BirdAbility::from_name("OvertakeSpeedBoost").unwrap().id(),
+        10
+    );
     assert_eq!(BirdAbility::from_name("KingPigAbility").unwrap().id(), 0xb);
-    assert_eq!(BirdAbility::from_name("MatildaBossAbility").unwrap().id(), 0x16);
+    assert_eq!(
+        BirdAbility::from_name("MatildaBossAbility").unwrap().id(),
+        0x16
+    );
     assert_eq!(BirdAbility::from_name("nope"), None);
     for i in 1..=22 {
         assert_eq!(BirdAbility::from_id(i).unwrap().id(), i);
@@ -40,9 +62,17 @@ fn enum_mapping_matches_original() {
     // GetChargesPerPurchase @001baf14: 3 for 8, 0xe, 3
     for i in 1..=22 {
         let want = if i == 8 || i == 0xe || i == 3 { 3 } else { 1 };
-        assert_eq!(BirdAbility::from_id(i).unwrap().charges_per_purchase(), want, "id {}", i);
+        assert_eq!(
+            BirdAbility::from_id(i).unwrap().charges_per_purchase(),
+            want,
+            "id {}",
+            i
+        );
     }
-    assert!(BirdAbility::Bomb.should_ghost_use_ai() && !BirdAbility::RedSpeedBoost.should_ghost_use_ai());
+    assert!(
+        BirdAbility::Bomb.should_ghost_use_ai()
+            && !BirdAbility::RedSpeedBoost.should_ghost_use_ai()
+    );
 }
 
 #[test]
@@ -74,7 +104,9 @@ fn red_lifecycle_and_force() {
     assert_eq!(a.base().time_remaining, 1.66);
     assert_eq!(a.base().effect_timer, 1.66);
     // grace floor is requested for players
-    assert!(out.iter().any(|e| matches!(e, CarEffect::Other { tag, .. } if tag.starts_with("CGame+0x3298"))));
+    assert!(out
+        .iter()
+        .any(|e| matches!(e, CarEffect::Other { tag, .. } if tag.starts_with("CGame+0x3298"))));
     // no charges left: cannot retrigger
     assert!(!a.can_trigger(&k));
     // integrate: force = rb+0x98 * 5500 along +Z
@@ -120,7 +152,10 @@ fn red_spent_latch_only_without_retrigger_flag() {
     a.set_env(env);
     a.on_player_purchase(); // charges back to 1
     assert_eq!(a.charges(), 1);
-    assert!(!a.can_trigger(&k), "spent latch must block the next trigger");
+    assert!(
+        !a.can_trigger(&k),
+        "spent latch must block the next trigger"
+    );
 }
 
 #[test]
@@ -165,8 +200,22 @@ fn yellow_time_scale_and_slowmo() {
         let k = kart(true, 11);
         let mut out = Vec::new();
         a.trigger_player(&k, &mut out);
-        assert!(out.iter().any(|e| *e == CarEffect::SetTimeScale { car: 3, scale: 3.0, integrate_scalar: 3 }));
-        let slow = out.iter().find_map(|e| if let CarEffect::SlowMo { scale, seconds } = e { Some((*scale, *seconds)) } else { None }).unwrap();
+        assert!(out.iter().any(|e| *e
+            == CarEffect::SetTimeScale {
+                car: 3,
+                scale: 3.0,
+                integrate_scalar: 3
+            }));
+        let slow = out
+            .iter()
+            .find_map(|e| {
+                if let CarEffect::SlowMo { scale, seconds } = e {
+                    Some((*scale, *seconds))
+                } else {
+                    None
+                }
+            })
+            .unwrap();
         assert!((slow.0 - 0.4).abs() < 1e-6, "{:?}", slow);
         assert!((slow.1 - 2.5 * dur).abs() < 1e-5, "{:?}", slow);
         // pilot animation runs at SlowMoScalar
@@ -178,8 +227,17 @@ fn yellow_time_scale_and_slowmo() {
             frames += 1;
         }
         assert!(!a.base().active);
-        assert!(out.iter().any(|e| *e == CarEffect::SetTimeScale { car: 3, scale: 1.0, integrate_scalar: 1 }));
-        assert!(((frames as f32) / 60.0 - dur).abs() < 0.05, "frames {}", frames);
+        assert!(out.iter().any(|e| *e
+            == CarEffect::SetTimeScale {
+                car: 3,
+                scale: 1.0,
+                integrate_scalar: 1
+            }));
+        assert!(
+            ((frames as f32) / 60.0 - dur).abs() < 0.05,
+            "frames {}",
+            frames
+        );
     }
 }
 
@@ -190,7 +248,9 @@ fn yellow_ai_gets_no_slowmo_but_time_scale() {
     let mut out = Vec::new();
     a.trigger(&k, &mut out);
     assert!(!out.iter().any(|e| matches!(e, CarEffect::SlowMo { .. })));
-    assert!(out.iter().any(|e| matches!(e, CarEffect::SetTimeScale { .. })));
+    assert!(out
+        .iter()
+        .any(|e| matches!(e, CarEffect::SetTimeScale { .. })));
 }
 
 #[test]
@@ -309,20 +369,32 @@ fn car_slot_gating_and_ready_time() {
     assert!((slot.ready_time - (5.1 + 1.66 + 5.0)).abs() < 1e-4);
     assert_eq!(slot.since_trigger, 0.0);
     assert!(!slot.can_trigger(&k, &ctx)); // running / no charge left
-    // charged fraction while active is remaining/duration (the cache from the previous poll is >= 0.05)
+                                          // charged fraction while active is remaining/duration (the cache from the previous poll is >= 0.05)
     assert!((slot.charged_fraction(false) - 1.0).abs() < 1e-4);
     // the event mode must allow abilities
-    let ctx2 = RaceAbilityCtx { event_allows_abilities: false, ..ctx.clone() };
+    let ctx2 = RaceAbilityCtx {
+        event_allows_abilities: false,
+        ..ctx.clone()
+    };
     slot.tick(20.0, &k, &mut out);
     assert!(!slot.can_trigger(&k, &ctx2));
     // game state 6 blocks unless aux == 8
-    let ctx3 = RaceAbilityCtx { game_state: 6, ..ctx.clone() };
+    let ctx3 = RaceAbilityCtx {
+        game_state: 6,
+        ..ctx.clone()
+    };
     slot.on_player_purchase();
     let mut s2 = CarAbilitySlot::new(make(1));
     s2.tick(6.0, &k, &mut out);
     assert!(s2.can_trigger(&k, &ctx));
     assert!(!s2.can_trigger(&k, &ctx3));
-    assert!(s2.can_trigger(&k, &RaceAbilityCtx { game_state_aux: 8, ..ctx3 }));
+    assert!(s2.can_trigger(
+        &k,
+        &RaceAbilityCtx {
+            game_state_aux: 8,
+            ..ctx3
+        }
+    ));
 }
 
 #[test]
@@ -345,7 +417,9 @@ fn ai_trigger_has_no_use_bookkeeping() {
 #[test]
 fn economy_from_real_xml() {
     let path = format!("{}/xml/gameplay/misc/economy.xml", ASSETS292);
-    let Ok(xml) = std::fs::read_to_string(path) else { return };
+    let Ok(xml) = std::fs::read_to_string(path) else {
+        return;
+    };
     let e = AbilityEconomy::from_economy_xml(&xml);
     assert_eq!(e.cost_before_race, 3);
     assert_eq!(e.max_ability, 3);
@@ -367,23 +441,138 @@ fn economy_from_real_xml() {
     assert!(can_use_ability(0, red, &e));
     assert!(can_use_ability(5, red, &e));
     assert!(!can_use_ability(6, red, &e));
-    assert!(can_use_ability(6, red, &AbilityEconomy { max_uses: -1, ..e.clone() }));
-    assert!(!can_use_ability(1, red, &AbilityEconomy::default()), "no cost table -> false");
+    assert!(can_use_ability(
+        6,
+        red,
+        &AbilityEconomy {
+            max_uses: -1,
+            ..e.clone()
+        }
+    ));
+    assert!(
+        !can_use_ability(1, red, &AbilityEconomy::default()),
+        "no cost table -> false"
+    );
 }
 
 #[test]
 fn boss_xml_object_spawn_params() {
     let path = format!("{}/xml/characters/charxml/boss_001.xml", ASSETS292);
-    let Ok(xml) = std::fs::read_to_string(path) else { return };
+    let Ok(xml) = std::fs::read_to_string(path) else {
+        return;
+    };
     assert!(AbilityParams::boss_ability_count(&xml) >= 1);
     let p = AbilityParams::from_boss_xml(&xml, 0).unwrap();
     assert_eq!(p.ty, "ObjectSpawn");
-    assert_eq!(BirdAbility::from_name(&p.ty), Some(BirdAbility::ObjectSpawn));
+    assert_eq!(
+        BirdAbility::from_name(&p.ty),
+        Some(BirdAbility::ObjectSpawn)
+    );
     assert_eq!(p.scalar_str("ObjectType"), Some("bombs_bomb"));
     assert_eq!(p.scalar_f32("MaxDistance", 0.0), 55.0);
     // ObjectSpawn is a boss-only weapon: the boss factory builds it
     assert!(create_boss_ability_by_enum(BirdAbility::ObjectSpawn, &p, 0.0).is_some());
     assert!(create_ability_by_enum(BirdAbility::ObjectSpawn, &p, 0.0).is_none());
+
+    let mut a = create_boss_ability_by_enum(BirdAbility::ObjectSpawn, &p, 0.0).unwrap();
+    assert!(!a.can_trigger_at_distance(60.0 * 60.0, 5.0));
+    assert!(!a.can_trigger_at_distance(10.0 * 10.0, -1.0));
+    assert!(!a.can_trigger_at_distance(0.25, 5.0));
+    assert!(a.can_trigger_at_distance(10.0 * 10.0, 5.0));
+
+    let mut boss = kart(false, 0);
+    boss.id = 0;
+    boss.pos = Vec3::ZERO;
+    boss.forward = Vec3::Z;
+    boss.up = Vec3::Y;
+    boss.velocity = Vec3::Z * 20.0;
+    boss.speed = 20.0;
+    a.base_mut().env.others.push(OtherCar {
+        id: 1,
+        pos: Vec3::X * 4.0,
+        vel: Vec3::ZERO,
+        forward: Vec3::Z,
+        up: Vec3::Y,
+        team: 1,
+        is_player: true,
+        hittable: true,
+        progress_value: 0.0,
+        penalty: 0.0,
+        spline_distance: 0.0,
+        race_position: 1,
+        immune_spin: false,
+        immune_damage: false,
+        immune_explosions: false,
+    });
+    let bomb = crate::items::smackdefs::SMACKABLES
+        .iter()
+        .position(|s| s.name == "bombs_bomb")
+        .unwrap() as u32;
+    let mut out = Vec::new();
+    a.trigger(&boss, &mut out);
+    assert!(out.iter().any(|e| matches!(e, CarEffect::Particle { name, .. } if name == "BlacksBomb_SpawnIn")));
+    let spawned = a.drain_requests();
+    let WorldRequest::SpawnSmackable { type_id, scale, gravity, pos, .. } = &spawned[0] else {
+        panic!("expected a spawned bomb");
+    };
+    assert_eq!(*type_id, bomb);
+    assert!(*scale < 0.05, "starts near InitialScale 0, got {scale}");
+    assert!(!gravity);
+    assert!((pos.y - 2.5).abs() < 1e-3 && (pos.z + 1.5).abs() < 1e-3, "{pos}");
+
+    tick_ability(a.as_mut(), 0.1, &boss, &mut out);
+    a.on_integrate(&boss, &mut out);
+    let held = a.drain_requests();
+    let WorldRequest::UpdateSmackable { scale, gravity, .. } = &held[0] else {
+        panic!("still holding");
+    };
+    assert!(scale.unwrap() > 0.4 && scale.unwrap() < 0.6, "{scale:?}");
+    assert_eq!(*gravity, Some(false));
+
+    tick_ability(a.as_mut(), 1.5, &boss, &mut out);
+    let thrown = a.drain_requests();
+    let WorldRequest::UpdateSmackable { vel, gravity, .. } = &thrown[0] else {
+        panic!("expected the release");
+    };
+    let vel = vel.unwrap();
+    assert!(vel.z > 29.0 && vel.z < 31.0, "forward factor 0.5 on 20 m/s, got {vel}");
+    assert!(vel.x > 3.0 && vel.x < 5.0, "aimed at the kart on +X, got {vel}");
+    assert_eq!(*gravity, Some(true));
+    assert!(!a.is_active());
+}
+
+#[test]
+fn stella_bubbles_and_minion_use_their_xml() {
+    let Some(stella) = make(3) else { return };
+    assert_eq!(stella.id(), BirdAbility::StellaDefence);
+    let k = kart(true, 2);
+    let mut out = Vec::new();
+    let mut stella = stella;
+    stella.trigger(&k, &mut out);
+    assert!(out.contains(&CarEffect::SetGravityMultiplier { car: k.id, mul: 0.75 }));
+    assert!(out.contains(&CarEffect::SetDownforceMultiplier { car: k.id, mul: 0.5 }));
+    assert!(stella.immune_to_damage());
+    let vis = stella.render_visuals();
+    assert!(vis.iter().any(|r| matches!(r, WorldRequest::SetShield { radius, model, .. } if (*radius - 4.7).abs() < 1e-3 && model.contains("stellashieldbubble"))));
+    assert_eq!(stella.absorb_damage(12.0, false, &k, &mut out), 0.0);
+
+    let Some(mut bubbles) = make(9) else { return };
+    assert_eq!(bubbles.id(), BirdAbility::BubblesInflate);
+    out.clear();
+    bubbles.trigger(&k, &mut out);
+    assert!((bubbles.base().boost_strength - 5500.0).abs() < 1.0);
+    assert!(bubbles.immune_to_damage());
+
+    let Some(mut minion) = make(10) else { return };
+    assert_eq!(minion.id(), BirdAbility::MinionDefence);
+    assert_eq!(minion.charges(), 3);
+    out.clear();
+    minion.trigger(&k, &mut out);
+    assert!(minion.is_active());
+    assert_eq!(minion.absorb_damage(4.0, false, &k, &mut out), 0.0);
+    assert!(minion.is_active(), "one hit of 6 does not empty 11.25 health");
+    assert_eq!(minion.absorb_damage(4.0, false, &k, &mut out), 0.0);
+    assert!(!minion.is_active(), "the second hit of 6 pops the helmet");
 }
 
 #[test]
@@ -391,7 +580,12 @@ fn every_character_xml_parses() {
     for n in 1..=16u32 {
         let Some(xml) = char_xml(n) else { return };
         if let Some(p) = AbilityParams::from_character_xml(&xml) {
-            assert!(BirdAbility::from_name(&p.name).is_some(), "char_{:03} ability {}", n, p.name);
+            assert!(
+                BirdAbility::from_name(&p.name).is_some(),
+                "char_{:03} ability {}",
+                n,
+                p.name
+            );
         }
     }
 }

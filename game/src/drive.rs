@@ -4,13 +4,13 @@
 //! NOTE: the vehicle dynamics (`kart.rs`) are still my own placeholder model parameterised by the original spec; they are
 //! to be replaced by the game's own code ported from the `libABK.so` decompile (see PORT_STATUS.md).
 use crate::camera::{CamCar, CamMode, ChaseCam};
+use crate::carsim::{CModSpec, CarInput, CarSim, CarSpec, Ground};
 use crate::gfx::Draw;
 use crate::models;
 use crate::playerinput::{CamFrame, PlayerSteering, SlingshotInput, SteerKeys, SteerTweakables};
-use crate::carsim::{CModSpec, CarInput, CarSim, CarSpec, Ground};
-use crate::trackworld::TrackWorld;
 use crate::race::{KartMeshes, Keys, PLAYER_SLOT, ROSTER};
 use crate::render3d::{Camera, Draw3d, MeshData, MeshId, Scene3d, Vertex3, World};
+use crate::trackworld::TrackWorld;
 use crate::ui::{solid, Textures, STAGE_H, STAGE_W};
 use glam::{Mat4, Vec3};
 use std::path::Path;
@@ -21,6 +21,10 @@ const TILE: f32 = 10.0;
 pub struct DriveAssets {
     pub kart: KartMeshes,
     pub plate: MeshId,
+    /// Grounded soft contact shadow quad for karts & showroom.
+    pub shadow: MeshId,
+    /// Glossy circular 3D turntable pedestal under the workshop showroom kart.
+    pub turntable: MeshId,
     /// `slingshot.xgm` (v1.0.1 envobjects): the launcher the kart starts in.
     pub sling: Option<MeshId>,
     /// The kart's spec as the original builds it: `SetDefault`, the chassis block, then the 2.9.1 per-car file.
@@ -36,7 +40,12 @@ pub struct DriveAssets {
     pub cam_tweaks: crate::camera::CamTweaks,
 }
 
-fn load_full(scene: &mut Scene3d, textures: &mut Option<crate::xmodel::TextureIndex>, assets: &Path, folder: &str) -> Option<crate::fullkart::FullKart> {
+fn load_full(
+    scene: &mut Scene3d,
+    textures: &mut Option<crate::xmodel::TextureIndex>,
+    assets: &Path,
+    folder: &str,
+) -> Option<crate::fullkart::FullKart> {
     let root = assets.parent()?.join("assets292");
     let tx = textures.get_or_insert_with(|| crate::xmodel::TextureIndex::new(&root));
     match crate::fullkart::FullKart::load(scene, tx, &root, folder, 2) {
@@ -57,16 +66,39 @@ impl DriveAssets {
             .filter(|n| n.starts_with("kart_") && n != "kart_base" && !n.contains("test"))
             .collect();
         folders.sort();
-        let index = folders.iter().position(|f| f == ROSTER[PLAYER_SLOT].folder).unwrap_or(0);
+        let index = folders
+            .iter()
+            .position(|f| f == ROSTER[PLAYER_SLOT].folder)
+            .unwrap_or(0);
         let kart = KartMeshes::load(scene, assets, &folders[index])?;
         let plate = scene.add_mesh(&baseplate());
-        let sling = models::load_xgm(&assets.join("pak/envobjects/slingshot.xgm")).ok().map(|m| scene.add_mesh(&m.mesh));
+        let shadow = scene.shadow_mesh();
+        let turntable = scene.add_mesh(&models::showroom_turntable());
+        let sling = models::load_xgm(&assets.join("pak/envobjects/slingshot.xgm"))
+            .ok()
+            .map(|m| scene.add_mesh(&m.mesh));
         let car_spec = build_car_spec(assets, &folders[index])?;
         let color = kart_color(&folders[index]);
         let mut textures = None;
         let full = load_full(scene, &mut textures, assets, &folders[index]);
-        let cam_tweaks = assets.parent().map(|p| crate::camera::CamTweaks::load(&p.join("assets292"))).unwrap_or_default();
-        Ok(DriveAssets { kart, plate, sling, car_spec, folders, index, color, full, textures, cam_tweaks })
+        let cam_tweaks = assets
+            .parent()
+            .map(|p| crate::camera::CamTweaks::load(&p.join("assets292")))
+            .unwrap_or_default();
+        Ok(DriveAssets {
+            kart,
+            plate,
+            shadow,
+            turntable,
+            sling,
+            car_spec,
+            folders,
+            index,
+            color,
+            full,
+            textures,
+            cam_tweaks,
+        })
     }
 
     /// Loads the previous (-1) or next (+1) kart of the garage.
@@ -77,7 +109,8 @@ impl DriveAssets {
         match KartMeshes::load(scene, assets, &folder) {
             Ok(kart) => {
                 self.kart = kart;
-                self.car_spec = build_car_spec(assets, &folder).unwrap_or_else(|_| self.car_spec.clone());
+                self.car_spec =
+                    build_car_spec(assets, &folder).unwrap_or_else(|_| self.car_spec.clone());
                 self.color = kart_color(&folder);
                 self.index = index;
                 self.full = load_full(scene, &mut self.textures, assets, &folder);
@@ -87,7 +120,10 @@ impl DriveAssets {
     }
 
     pub fn name(&self) -> String {
-        self.folders[self.index].trim_start_matches("kart_").replace("_upgrade", " L").to_uppercase()
+        self.folders[self.index]
+            .trim_start_matches("kart_")
+            .replace("_upgrade", " L")
+            .to_uppercase()
     }
 }
 
@@ -108,7 +144,11 @@ fn kart_color(folder: &str) -> [f32; 3] {
         ("terrence", [0.7, 0.2, 0.2]),
         ("partner", [0.6, 0.6, 0.9]),
     ];
-    table.iter().find(|(k, _)| folder.starts_with(&format!("kart_{k}_"))).map(|(_, c)| *c).unwrap_or([0.7, 0.7, 0.7])
+    table
+        .iter()
+        .find(|(k, _)| folder.starts_with(&format!("kart_{k}_")))
+        .map(|(_, c)| *c)
+        .unwrap_or([0.7, 0.7, 0.7])
 }
 
 /// A flat square plate made of 10 m tiles in two grey tones.
@@ -117,14 +157,22 @@ fn baseplate() -> MeshData {
     let n = (PLATE_HALF_SIZE * 2.0 / TILE) as i32;
     for iz in 0..n {
         for ix in 0..n {
-            let (x, z) = (-PLATE_HALF_SIZE + ix as f32 * TILE, -PLATE_HALF_SIZE + iz as f32 * TILE);
+            let (x, z) = (
+                -PLATE_HALF_SIZE + ix as f32 * TILE,
+                -PLATE_HALF_SIZE + iz as f32 * TILE,
+            );
             let shade = if (ix + iz) % 2 == 0 { 0.46 } else { 0.40 };
             let color = [shade, shade + 0.01, shade + 0.03, 1.0];
             let base = m.vertices.len() as u32;
             for (dx, dz) in [(0.0, 0.0), (TILE, 0.0), (TILE, TILE), (0.0, TILE)] {
-                m.vertices.push(Vertex3 { pos: [x + dx, 0.0, z + dz], normal: [0.0, 1.0, 0.0], color });
+                m.vertices.push(Vertex3 {
+                    pos: [x + dx, 0.0, z + dz],
+                    normal: [0.0, 1.0, 0.0],
+                    color,
+                });
             }
-            m.indices.extend([base, base + 3, base + 2, base, base + 2, base + 1]);
+            m.indices
+                .extend([base, base + 3, base + 2, base, base + 2, base + 1]);
         }
     }
     m
@@ -137,26 +185,52 @@ fn build_car_spec(assets: &Path, folder: &str) -> Result<CarSpec, String> {
 }
 
 /// `mods` = the player's upgrade ratios (`meta::mod_spec`); `None` = kart level zero from `kartupgradelevels.xml` (the old stand-in).
-pub fn build_car_spec_with(assets: &Path, folder: &str, mods: Option<CModSpec>) -> Result<CarSpec, String> {
-    let read = |p: std::path::PathBuf| std::fs::read_to_string(&p).map_err(|e| format!("{}: {e}", p.display()));
+pub fn build_car_spec_with(
+    assets: &Path,
+    folder: &str,
+    mods: Option<CModSpec>,
+) -> Result<CarSpec, String> {
+    let read = |p: std::path::PathBuf| {
+        std::fs::read_to_string(&p).map_err(|e| format!("{}: {e}", p.display()))
+    };
     // CGame::LoadCarSpecs @ 0011302c: `CCarSpec::CCarSpec(path)` = SetDefault + Read of "CARSPEC:<car>.xml" (the full per-car file of the
     // 2.9.2 data: mass, inertia, drag, downforce, wheels ...), then the `_min.xml` / `_max.xml` pair of "CARXML:".
     let top = assets.parent().ok_or("no parent folder")?;
     let spec_dir = top.join("assets292/xml/cars/carspec");
     let mut spec = CarSpec::set_default();
-    spec.read_xml(&read(spec_dir.join(format!("{folder}.xml"))).or_else(|_| read(spec_dir.join("kart_base.xml")))?);
+    spec.read_xml(
+        &read(spec_dir.join(format!("{folder}.xml")))
+            .or_else(|_| read(spec_dir.join("kart_base.xml")))?,
+    );
     // kart_red_upgrade1 -> kart_red_max.xml
-    let name = folder.trim_end_matches(|c: char| c.is_ascii_digit()).trim_end_matches("_upgrade");
+    let name = folder
+        .trim_end_matches(|c: char| c.is_ascii_digit())
+        .trim_end_matches("_upgrade");
     let root = top.join("assets292/xml/cars/carxml");
     let mut min = CarSpec::set_default();
-    min.read_xml(&read(root.join(format!("{name}_min.xml"))).or_else(|_| read(root.join("kart_base_min.xml")))?);
+    min.read_xml(
+        &read(root.join(format!("{name}_min.xml")))
+            .or_else(|_| read(root.join("kart_base_min.xml")))?,
+    );
     let mut max = CarSpec::set_default();
-    max.read_xml(&read(root.join(format!("{name}_max.xml"))).or_else(|_| read(root.join("kart_base_max.xml")))?);
+    max.read_xml(
+        &read(root.join(format!("{name}_max.xml")))
+            .or_else(|_| read(root.join("kart_base_max.xml")))?,
+    );
     let levels = read(top.join("assets292/xml/xml/global/kartupgradelevels.xml"))?;
     let mods = mods.unwrap_or_else(|| mods_at_level_zero(&levels, "SSKM"));
     let spec = CarSpec::copy_with_mods(&spec, &min, &max, &mods);
     if std::env::var_os("ABG_DEBUG_CAR").is_some() {
-        eprintln!("spec: sliding {} thrust {} drag {} minspeed {} grip {} mass {} mods {:?}", spec.m_fSlidingTargetAngularVel, spec.m_fBelowMinSpeedThrust, spec.m_fDrag, spec.m_fMinDesiredSpeed, spec.wheels[0].fPeakGrip, spec.m_fMass, mods);
+        eprintln!(
+            "spec: sliding {} thrust {} drag {} minspeed {} grip {} mass {} mods {:?}",
+            spec.m_fSlidingTargetAngularVel,
+            spec.m_fBelowMinSpeedThrust,
+            spec.m_fDrag,
+            spec.m_fMinDesiredSpeed,
+            spec.wheels[0].fPeakGrip,
+            spec.m_fMass,
+            mods
+        );
     }
     Ok(spec)
 }
@@ -168,17 +242,39 @@ pub fn build_car_spec_with(assets: &Path, folder: &str, mods: Option<CModSpec>) 
 /// the order of the XML stat blocks (inferred from that consistency; the stat-name string table of `TKartStatLevels::Parse` was not read).
 // UNRESOLVED: the kart name "SSKM" is hard-coded (the original takes it from `CPlayerInfo`'s selected kart via `CKartManager::GetKartInfoByIndex`); only level 0 is used.
 fn mods_at_level_zero(xml: &str, kart: &str) -> CModSpec {
-    let Some(start) = xml.find(&format!("<Kart name=\"{kart}\"")) else { return CModSpec { grip: 0.5, fragility: 0.5, thrust: 0.5, drag: 0.5, sliding_ang_vel: 0.5, min_speed: 0.5 } };
+    let Some(start) = xml.find(&format!("<Kart name=\"{kart}\"")) else {
+        return CModSpec {
+            grip: 0.5,
+            fragility: 0.5,
+            thrust: 0.5,
+            drag: 0.5,
+            sliding_ang_vel: 0.5,
+            min_speed: 0.5,
+        };
+    };
     let body = &xml[start..];
     let body = &body[..body.find("</Kart>").unwrap_or(body.len())];
     let stat = |name: &str| -> f32 {
         let key = format!("Index=\"0\" Stat=\"{name}\"");
-        let Some(at) = body.find(&key) else { return 0.5 };
+        let Some(at) = body.find(&key) else {
+            return 0.5;
+        };
         let rest = &body[at..];
         let m = rest.find("Modifier=\"").map(|i| i + 10).unwrap_or(0);
-        rest[m..].split('"').next().and_then(|v| v.parse().ok()).unwrap_or(0.5)
+        rest[m..]
+            .split('"')
+            .next()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0.5)
     };
-    CModSpec { grip: stat("Grip"), fragility: stat("Strength"), thrust: stat("Acceleration"), drag: stat("TopSpeed"), sliding_ang_vel: stat("Handling"), min_speed: 0.0 }
+    CModSpec {
+        grip: stat("Grip"),
+        fragility: stat("Strength"),
+        thrust: stat("Acceleration"),
+        drag: stat("TopSpeed"),
+        sliding_ang_vel: stat("Handling"),
+        min_speed: 0.0,
+    }
 }
 
 /// Slingshot pull limit: `GetLaunchSpeedScale` divides the pull by 8.4 m.
@@ -244,16 +340,32 @@ fn wrap_angle(a: f32) -> f32 {
 }
 
 impl Drive {
-    pub fn new(assets: &DriveAssets, spawn: Option<(Vec3, f32)>, ground: Option<&dyn Ground>) -> Drive {
+    pub fn new(
+        assets: &DriveAssets,
+        spawn: Option<(Vec3, f32)>,
+        ground: Option<&dyn Ground>,
+    ) -> Drive {
         Self::new_with_spec(assets, assets.car_spec.clone(), spawn, ground)
     }
 
     /// Same with an explicit car spec (the player's profile mods).
-    pub fn new_with_spec(assets: &DriveAssets, spec: CarSpec, spawn: Option<(Vec3, f32)>, ground: Option<&dyn Ground>) -> Drive {
+    pub fn new_with_spec(
+        assets: &DriveAssets,
+        spec: CarSpec,
+        spawn: Option<(Vec3, f32)>,
+        ground: Option<&dyn Ground>,
+    ) -> Drive {
         let on_track = spawn.is_some();
         let spawn = spawn.unwrap_or((START, 0.0));
         let mut d = Drive {
-            car: CarSim::new_on_ground(spec, &Self::hubs(assets), spawn.0.x, spawn.0.z, spawn.0.y, spawn.1),
+            car: CarSim::new_on_ground(
+                spec,
+                &Self::hubs(assets),
+                spawn.0.x,
+                spawn.0.z,
+                spawn.0.y,
+                spawn.1,
+            ),
             spawn,
             on_track,
             phase: Phase::Slingshot,
@@ -285,7 +397,12 @@ impl Drive {
         }
         d.update_camera(0.0, ground);
         if std::env::var_os("ABG_DEBUG_CAR").is_some() {
-            eprintln!("spawn {:?} yaw {} forward {:?}", d.spawn, d.spawn.1, d.car.forward());
+            eprintln!(
+                "spawn {:?} yaw {} forward {:?}",
+                d.spawn,
+                d.spawn.1,
+                d.car.forward()
+            );
         }
         d
     }
@@ -297,11 +414,22 @@ impl Drive {
     }
 
     fn make_car(assets: &DriveAssets, spawn: (Vec3, f32)) -> CarSim {
-        CarSim::new_on_ground(assets.car_spec.clone(), &Self::hubs(assets), spawn.0.x, spawn.0.z, spawn.0.y, spawn.1)
+        CarSim::new_on_ground(
+            assets.car_spec.clone(),
+            &Self::hubs(assets),
+            spawn.0.x,
+            spawn.0.z,
+            spawn.0.y,
+            spawn.1,
+        )
     }
 
     pub fn reset(&mut self, assets: &DriveAssets, ground: Option<&dyn Ground>) {
-        let spawn = if self.on_track { Some(self.spawn) } else { None };
+        let spawn = if self.on_track {
+            Some(self.spawn)
+        } else {
+            None
+        };
         *self = Drive::new(assets, spawn, ground);
     }
 
@@ -330,7 +458,9 @@ impl Drive {
     /// Screenshot hook: pull `fraction` of the way back and let go.
     pub fn launch_with(&mut self, fraction: f32) {
         self.pull = fraction.clamp(0.0, 1.0) * MAX_PULL;
-        let v = self.car.slingshot_release(self.pull_offset(), self.slingshot_cam_forward());
+        let v = self
+            .car
+            .slingshot_release(self.pull_offset(), self.slingshot_cam_forward());
         self.car.rb.vel = v;
         self.phase = Phase::Driving;
         self.pull = 0.0;
@@ -343,7 +473,9 @@ impl Drive {
                 let cam = self.cam_frame();
                 // a mouse drag pulls the kart back (the touch path of UpdateSlingshotLaunch); without one, the pad path: Down pulls, Space fires
                 let out = match self.touch {
-                    Some(t) => self.sling.update_touch(dt, Some(t), true, &cam, false, false),
+                    Some(t) => self
+                        .sling
+                        .update_touch(dt, Some(t), true, &cam, false, false),
                     None => {
                         // keyboard: hold Down (or Space) to pull the slingshot back, let go of Space to fire
                         // (digital keys read as 1.0 in the original, so the pull is full)
@@ -352,10 +484,15 @@ impl Drive {
                         let any = pulling || keys.left || keys.right;
                         let ax = keys.right as i8 as f32 - keys.left as i8 as f32;
                         let ay = keys.up as i8 as f32 - pulling as i8 as f32;
-                        self.sling.update_pad(dt, ax, ay, any, fire, &cam, false, false)
+                        self.sling
+                            .update_pad(dt, ax, ay, any, fire, &cam, false, false)
                     }
                 };
-                let out = if self.touch.is_none() && out.pull_offset_dir.is_none() && self.pull_offset_now != Vec3::ZERO && !out.launch {
+                let out = if self.touch.is_none()
+                    && out.pull_offset_dir.is_none()
+                    && self.pull_offset_now != Vec3::ZERO
+                    && !out.launch
+                {
                     // finger lifted this frame: the release branch decides
                     out
                 } else {
@@ -364,10 +501,25 @@ impl Drive {
                 self.pull = out.linear_ratio * MAX_PULL;
                 if let Some(o) = out.pull_offset_dir {
                     self.pull_offset_now = o;
+                    // Interactive slingshot camera orbit (`CCamera::SetSlingshotAngles`)
+                    let (right, _, _) = self.car.rb.axes();
+                    let yaw = (o.dot(right) * 0.14).clamp(
+                        -crate::camera::SLING_YAW_LIMIT,
+                        crate::camera::SLING_YAW_LIMIT,
+                    );
+                    let pitch = (out.linear_ratio * 0.18).clamp(
+                        -crate::camera::SLING_PITCH_LIMIT,
+                        crate::camera::SLING_PITCH_LIMIT,
+                    );
+                    self.cam.set_slingshot_angles(pitch, yaw);
+                } else {
+                    self.cam.set_slingshot_angles(0.0, 0.0);
                 }
                 if out.launch {
                     self.car.launch.player_pull_ratio = Some(out.pull_ratio);
-                    let v = self.car.slingshot_release(self.pull_offset(), self.slingshot_cam_forward());
+                    let v = self
+                        .car
+                        .slingshot_release(self.pull_offset(), self.slingshot_cam_forward());
                     self.car.rb.vel = v;
                     self.phase = Phase::Driving;
                     self.pull = 0.0;
@@ -377,7 +529,15 @@ impl Drive {
             }
             Phase::Driving => {
                 // CPlayer::ProcessInput: push-button steering (pad keys 2 / 3) ramps the value; the brake key is my analogue of the two-finger brake
-                let (steer, brake) = self.steering.update(dt, None, SteerKeys { left: keys.left, right: keys.right, brake: keys.down });
+                let (steer, brake) = self.steering.update(
+                    dt,
+                    None,
+                    SteerKeys {
+                        left: keys.left,
+                        right: keys.right,
+                        brake: keys.down,
+                    },
+                );
                 // the car frame has +x on the left (the mesh convention) while the original steer sign is +1 = right
                 let input = CarInput {
                     // `auto_steer` = the test-aid autopilot, fed like an AI car (CCar::SetSteering with an analogue value)
@@ -391,8 +551,15 @@ impl Drive {
                 self.car.step(dt, &input, ground);
                 self.wheel_spin += self.car.forward_speed() * dt / 0.3;
                 // the plate is finite: stop the kart at its edge
-                let limit = if self.on_track { f32::MAX } else { PLATE_HALF_SIZE - 2.0 };
-                for (p, v) in [(&mut self.car.rb.pos.x, &mut self.car.rb.vel.x), (&mut self.car.rb.pos.z, &mut self.car.rb.vel.z)] {
+                let limit = if self.on_track {
+                    f32::MAX
+                } else {
+                    PLATE_HALF_SIZE - 2.0
+                };
+                for (p, v) in [
+                    (&mut self.car.rb.pos.x, &mut self.car.rb.vel.x),
+                    (&mut self.car.rb.pos.z, &mut self.car.rb.vel.z),
+                ] {
                     if p.abs() > limit {
                         *p = p.signum() * limit;
                         *v = 0.0;
@@ -415,7 +582,11 @@ impl Drive {
         let (x, up, fwd) = self.car.rb.axes();
         CamCar {
             pos: self.car.rb.pos,
-            vel: if self.phase == Phase::Slingshot { Vec3::ZERO } else { self.car.rb.vel },
+            vel: if self.phase == Phase::Slingshot {
+                Vec3::ZERO
+            } else {
+                self.car.rb.vel
+            },
             rot: self.car.rb.rot,
             speed: self.car.speed(),
             com_z: self.car.spec.m_vCOMOffset.z,
@@ -431,44 +602,118 @@ impl Drive {
 
     /// `CCamera::SetCameraType` + `Process`: the slingshot camera while the kart is in the slingshot, then the rear camera.
     fn update_camera(&mut self, dt: f32, ground: Option<&dyn Ground>) {
-        self.cam.set_mode(if self.phase == Phase::Slingshot { CamMode::Slingshot } else { CamMode::Rear });
+        self.cam.set_mode(if self.phase == Phase::Slingshot {
+            CamMode::Slingshot
+        } else {
+            CamMode::Rear
+        });
         let car = self.cam_car();
         self.cam.update(dt, &car, ground);
     }
 
     /// The camera as a `CamFrame` (the slingshot touch ray is cast through it).
     fn cam_frame(&self) -> CamFrame {
-        CamFrame { pos: self.cam.eye, target: self.cam.look, up: self.cam.up }
+        CamFrame {
+            pos: self.cam.eye,
+            target: self.cam.look,
+            up: self.cam.up,
+        }
     }
 
     pub fn world(&self, assets: &DriveAssets, track: Option<&TrackWorld>, aspect: f32) -> World {
         let pos = self.pos();
         let (cam_eye, cam_look, cam_up, fov) = self.cam.view();
         let (eye, target, up) = match self.debug_cam_rel {
-            Some(rel) => (pos + self.car.rb.rot * Vec3::new(rel.x, rel.y, rel.z), pos + Vec3::Y * 0.4, Vec3::Y),
+            Some(rel) => (
+                pos + self.car.rb.rot * Vec3::new(rel.x, rel.y, rel.z),
+                pos + Vec3::Y * 0.4,
+                Vec3::Y,
+            ),
             None => (cam_eye, cam_look, cam_up),
         };
         let view = Mat4::look_at_rh(eye, target, up);
-        let proj = Mat4::perspective_rh(fov, aspect, 0.1, 3000.0);
+        let speed_kmh = self.speed().abs() * 3.6;
+        let dyn_fov = if self.phase == Phase::Driving {
+            fov + (((speed_kmh - 102.0) / 85.0).clamp(0.0, 1.0) * 8.5f32).to_radians()
+        } else {
+            fov
+        };
+        let proj = Mat4::perspective_rh(dyn_fov, aspect, 0.1, 3000.0);
         let mut draws = match track {
             Some(t) => t.draws.clone(),
-            None => vec![Draw3d { mesh: assets.plate, model: Mat4::IDENTITY, tint: [1.0, 1.0, 1.0, 1.0] }],
+            None => vec![Draw3d {
+                mesh: assets.plate,
+                model: Mat4::IDENTITY,
+                tint: [1.0, 1.0, 1.0, 1.0],
+            }],
         };
         if let Some(sling) = assets.sling {
-            draws.push(Draw3d { mesh: sling, model: Mat4::from_translation(self.spawn.0 + Vec3::new(self.spawn.1.sin(), 0.0, self.spawn.1.cos()) * 2.0) * Mat4::from_rotation_y(self.spawn.1) * Mat4::from_scale(Vec3::splat(0.35)), tint: [0.55, 0.38, 0.2, 1.0] });
+            draws.push(Draw3d {
+                mesh: sling,
+                model: Mat4::from_translation(
+                    self.spawn.0 + Vec3::new(self.spawn.1.sin(), 0.0, self.spawn.1.cos()) * 2.0,
+                ) * Mat4::from_rotation_y(self.spawn.1)
+                    * Mat4::from_scale(Vec3::splat(0.35)),
+                tint: [0.55, 0.38, 0.2, 1.0],
+            });
         }
-        let back = if self.phase == Phase::Slingshot { self.pull_offset() } else { Vec3::ZERO };
-        let body = Mat4::from_translation(pos + back) * Mat4::from_quat(self.car.rb.rot);
+        let back = if self.phase == Phase::Slingshot {
+            self.pull_offset()
+        } else {
+            Vec3::ZERO
+        };
+        // Living arcade chassis suspension: subtle body roll into turns & pitch response at speed
+        // (purely visual — physics rigid body stays 100% untouched).
+        let visual_anim = if self.phase == Phase::Driving {
+            let spd = self.speed().abs();
+            let roll = (-self.car.steer_angle() * (spd / 28.0).clamp(0.0, 1.2) * 0.22).clamp(-0.14, 0.14);
+            let vib = if self.car.wheels_on_ground() > 0 && spd > 4.0 {
+                (self.wheel_spin * 1.7).sin() * 0.014 * (spd / 32.0).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            Mat4::from_translation(Vec3::new(0.0, vib, 0.0)) * Mat4::from_rotation_z(roll)
+        } else {
+            Mat4::IDENTITY
+        };
+        let body = Mat4::from_translation(pos + back)
+            * Mat4::from_quat(self.car.rb.rot)
+            * visual_anim;
         match &assets.full {
             Some(f) => f.draws(&mut draws, body, self.car.steer_angle(), self.wheel_spin),
-            None => assets.kart.draws(&mut draws, body, assets.color, self.car.steer_angle(), self.wheel_spin),
+            None => assets.kart.draws(
+                &mut draws,
+                body,
+                assets.color,
+                self.car.steer_angle(),
+                self.wheel_spin,
+            ),
         }
-        World { camera: Camera { view_proj: proj * view, eye }, draws, sky: track.map(|t| t.sky).unwrap_or([0.62, 0.74, 0.88]), fog_density: if track.is_some() { 0.0006 } else { 0.0011 }, sun_dir: Vec3::new(-0.45, -0.8, -0.35), overlay: false }
+        // Soft grounded contact shadow beneath the player's kart
+        if let Some(sh) = kart_shadow_draw(assets.shadow, pos + back, self.car.rb.rot, track) {
+            draws.push(sh);
+        }
+        World {
+            camera: Camera {
+                view_proj: proj * view,
+                eye,
+            },
+            draws,
+            sky: track.map(|t| t.sky).unwrap_or([0.62, 0.74, 0.88]),
+            fog_density: if track.is_some() { 0.0006 } else { 0.0011 },
+            sun_dir: Vec3::new(-0.45, -0.8, -0.35),
+            overlay: false,
+            particles: Vec::new(),
+            boost_fx: 0.0,
+        }
     }
 
     pub fn engine_sound(&self) -> (f32, f32) {
         let speed = self.speed().abs();
-        ((0.25 + speed / 35.0).min(0.9), (0.7 + speed / 40.0).min(2.2))
+        (
+            (0.25 + speed / 35.0).min(0.9),
+            (0.7 + speed / 40.0).min(2.2),
+        )
     }
 
     pub fn hud(&self, tx: &Textures) -> Vec<Draw> {
@@ -479,42 +724,199 @@ impl Drive {
     pub fn hud_help(&self, tx: &Textures, help_override: Option<&str>) -> Vec<Draw> {
         let mut out = Vec::new();
         let kmh = (self.speed().abs() * 3.6).round() as i32;
-        let shadow = |font: &crate::font::Font, text: &str, cx: f32, cy: f32, scale: f32, color: [f32; 4], out: &mut Vec<Draw>| {
-            font.draw_centered(text, cx + 2.5 * scale, cy + 2.5 * scale, scale, [0.0, 0.0, 0.0, 0.65], out);
+        let shadow = |font: &crate::font::Font,
+                      text: &str,
+                      cx: f32,
+                      cy: f32,
+                      scale: f32,
+                      color: [f32; 4],
+                      out: &mut Vec<Draw>| {
+            font.draw_centered(
+                text,
+                cx + 2.5 * scale,
+                cy + 2.5 * scale,
+                scale,
+                [0.0, 0.0, 0.0, 0.65],
+                out,
+            );
             font.draw_centered(text, cx, cy, scale, color, out);
         };
-        shadow(&tx.title_font, &format!("{kmh}"), STAGE_W - 190.0, STAGE_H - 100.0, 1.35, [1.0, 1.0, 1.0, 1.0], &mut out);
-        shadow(&tx.body_font, "KM/H", STAGE_W - 190.0, STAGE_H - 36.0, 0.85, [1.0, 0.85, 0.3, 1.0], &mut out);
-        out.push(solid(tx.white, [0.0, 0.0, STAGE_W, 54.0], [0.0, 0.0, 0.0], 0.35));
+        shadow(
+            &tx.title_font,
+            &format!("{kmh}"),
+            STAGE_W - 190.0,
+            STAGE_H - 100.0,
+            1.35,
+            [1.0, 1.0, 1.0, 1.0],
+            &mut out,
+        );
+        shadow(
+            &tx.body_font,
+            "KM/H",
+            STAGE_W - 190.0,
+            STAGE_H - 36.0,
+            0.85,
+            [1.0, 0.85, 0.3, 1.0],
+            &mut out,
+        );
+        out.push(solid(
+            tx.white,
+            [0.0, 0.0, STAGE_W, 54.0],
+            [0.0, 0.0, 0.0],
+            0.35,
+        ));
         let help = match self.phase {
             Phase::Slingshot => "DRAG DOWN WITH THE MOUSE (OR HOLD DOWN) TO PULL BACK, RELEASE (OR SPACE) TO LAUNCH    ESC BACK",
             Phase::Driving => "LEFT / RIGHT STEER    DOWN BRAKE    R RESET    ESC BACK",
         };
         let help = help_override.unwrap_or(help);
-        tx.body_font.draw_centered(help, STAGE_W / 2.0, 27.0, 0.8, [1.0, 1.0, 1.0, 0.95], &mut out);
+        tx.body_font.draw_centered(
+            help,
+            STAGE_W / 2.0,
+            27.0,
+            0.8,
+            [1.0, 1.0, 1.0, 0.95],
+            &mut out,
+        );
         if self.phase == Phase::Slingshot {
             let (x, y, w, h) = (STAGE_W / 2.0 - 250.0, STAGE_H - 90.0, 500.0, 28.0);
             out.push(solid(tx.white, [x, y, w, h], [0.0, 0.0, 0.0], 0.5));
-            out.push(solid(tx.white, [x + 4.0, y + 4.0, (w - 8.0) * self.pull / MAX_PULL, h - 8.0], [1.0, 0.75, 0.1], 0.95));
+            out.push(solid(
+                tx.white,
+                [x + 4.0, y + 4.0, (w - 8.0) * self.pull / MAX_PULL, h - 8.0],
+                [1.0, 0.75, 0.1],
+                0.95,
+            ));
         }
         out
     }
 }
 
-/// The garage view: the kart turning on the spot, seen from the `selectCamPos` / `selectCamLookAt` of `uikartgaragescreen.xml`
-/// (camera (0, 2.3, -7) looking at (-2.45, 1, 0); `kartSpinSpeed` 0.5 rad/s).
+/// Grounded contact shadow decal for a kart, aligned to the track normal and fading smoothly when airborne.
+pub fn kart_shadow_draw(
+    shadow_mesh: MeshId,
+    pos: Vec3,
+    rot: glam::Quat,
+    track: Option<&TrackWorld>,
+) -> Option<Draw3d> {
+    let (ground_h, normal) = match track {
+        Some(t) => t.ground.height_normal(pos + Vec3::Y * 0.4),
+        None => (0.0, Vec3::Y),
+    };
+    let height = pos.y - ground_h;
+    if ground_h < -900.0 || height < -1.5 || height > 9.0 {
+        return None;
+    }
+    let air = height.max(0.0);
+    let fade = (1.0 - air / 7.5).clamp(0.0, 1.0);
+    let alpha = 0.56 * fade * fade;
+    if alpha < 0.02 {
+        return None;
+    }
+    let n = normal.normalize_or_zero();
+    let n = if n.length_squared() < 0.1 { Vec3::Y } else { n };
+    let fwd_raw = rot * Vec3::Z;
+    let fwd = (fwd_raw - n * fwd_raw.dot(n)).normalize_or_zero();
+    let fwd = if fwd.length_squared() < 0.1 { Vec3::Z } else { fwd };
+    let right = n.cross(fwd).normalize_or_zero();
+    let basis = Mat4::from_cols(
+        right.extend(0.0),
+        n.extend(0.0),
+        fwd.extend(0.0),
+        Vec3::new(pos.x, ground_h, pos.z).extend(1.0) + (n * 0.05).extend(0.0),
+    );
+    let spread = 1.0 + air * 0.11;
+    Some(Draw3d {
+        mesh: shadow_mesh,
+        model: basis * Mat4::from_scale(Vec3::new(2.25 * spread, 1.0, 3.25 * spread)),
+        tint: [0.04, 0.06, 0.12, alpha],
+    })
+}
+
+/// Soft grounded contact shadow beneath a floating collectible (fruit, coin, gem).
+pub fn item_shadow_draw(
+    shadow_mesh: MeshId,
+    pos: Vec3,
+    track: &TrackWorld,
+    radius: f32,
+) -> Option<Draw3d> {
+    let (ground_h, normal) = track.ground.height_normal(pos + Vec3::Y * 0.2);
+    let height = pos.y - ground_h;
+    if ground_h < -900.0 || height < -0.5 || height > 5.5 {
+        return None;
+    }
+    let air = height.max(0.0);
+    let fade = (1.0 - air / 5.0).clamp(0.0, 1.0);
+    let alpha = 0.42 * fade * fade;
+    if alpha < 0.03 {
+        return None;
+    }
+    let n = normal.normalize_or_zero();
+    let n = if n.length_squared() < 0.1 { Vec3::Y } else { n };
+    let tangent = if n.y.abs() < 0.99 { Vec3::Y } else { Vec3::Z };
+    let right = n.cross(tangent).normalize_or_zero();
+    let fwd = right.cross(n).normalize_or_zero();
+    let basis = Mat4::from_cols(
+        right.extend(0.0),
+        n.extend(0.0),
+        fwd.extend(0.0),
+        Vec3::new(pos.x, ground_h, pos.z).extend(1.0) + (n * 0.04).extend(0.0),
+    );
+    let s = radius * (1.0 + air * 0.14);
+    Some(Draw3d {
+        mesh: shadow_mesh,
+        model: basis * Mat4::from_scale(Vec3::new(s, 1.0, s)),
+        tint: [0.04, 0.06, 0.12, alpha],
+    })
+}
+
+/// The garage view: the kart turning on the spot, seen from `selectCamPos` / `selectCamLookAt` of `uikartgaragescreen.xml`
+/// (XGS left-handed lookAt x=-2.45 maps to right-handed +2.45 so the kart sits in the open right half beside the panel;
+/// `kartSpinSpeed` 0.5 rad/s).
 pub fn kart_showroom(assets: &DriveAssets, time: f32, aspect: f32) -> World {
-    let eye = Vec3::new(0.0, 2.3, -7.0);
-    let target = Vec3::new(-2.45, 1.0, 0.0);
+    let eye = Vec3::new(0.0, 2.35, -7.1);
+    let target = Vec3::new(2.35, 0.78, 0.0);
     let view = Mat4::look_at_rh(eye, target, Vec3::Y);
     let proj = Mat4::perspective_rh(40.0f32.to_radians(), aspect, 0.5, 500.0);
     let mut draws = Vec::new();
-    let body = Mat4::from_rotation_y(time * 0.5);
+    let bob = (time * 2.5).sin() * 0.026;
+    let pitch = (time * 1.4).sin() * 0.016;
+    let steer = (time * 1.1).sin() * 0.16;
+    let yaw = 2.45 + time * 0.48;
+    // Sleek 3D circular glossy turntable pedestal (matches v2_workshop_kart / v2_kart_upgrade)
+    draws.push(Draw3d {
+        mesh: assets.turntable,
+        model: Mat4::from_translation(Vec3::new(0.0, -0.05, 0.0)) * Mat4::from_rotation_y(yaw),
+        tint: [1.0, 1.0, 1.0, 1.0],
+    });
+    // Grounded soft studio contact shadow directly on the pearl-white turntable deck
+    draws.push(Draw3d {
+        mesh: assets.shadow,
+        model: Mat4::from_translation(Vec3::new(0.0, -0.01, 0.0))
+            * Mat4::from_rotation_y(yaw)
+            * Mat4::from_scale(Vec3::new(2.65, 1.0, 3.65)),
+        tint: [0.06, 0.08, 0.14, 0.48],
+    });
+    let body = Mat4::from_translation(Vec3::new(0.0, bob, 0.0))
+        * Mat4::from_rotation_y(yaw)
+        * Mat4::from_rotation_x(pitch);
     match &assets.full {
-        Some(f) => f.draws(&mut draws, body, 0.0, 0.0),
-        None => assets.kart.draws(&mut draws, body, assets.color, 0.0, 0.0),
+        Some(f) => f.draws(&mut draws, body, steer, 0.0),
+        None => assets.kart.draws(&mut draws, body, assets.color, steer, 0.0),
     }
-    World { camera: Camera { view_proj: proj * view, eye }, draws, sky: [0.5, 0.5, 0.5], fog_density: 0.0, sun_dir: Vec3::new(-0.45, -0.8, -0.35), overlay: true }
+    World {
+        camera: Camera {
+            view_proj: proj * view,
+            eye,
+        },
+        draws,
+        sky: [0.5, 0.5, 0.5],
+        fog_density: 0.0,
+        sun_dir: Vec3::new(-0.45, -0.8, -0.35),
+        overlay: true,
+        particles: Vec::new(),
+        boost_fx: 0.0,
+    }
 }
 
 impl Drive {
@@ -553,26 +955,50 @@ impl DriveAssets {
     }
 
     /// Loads the textured kart + driver of `folder` (kept in the shared texture cache) without changing the selected kart.
-    pub fn load_other_kart(&mut self, scene: &mut Scene3d, assets: &Path, folder: &str) -> Option<crate::fullkart::FullKart> {
+    pub fn load_other_kart(
+        &mut self,
+        scene: &mut Scene3d,
+        assets: &Path,
+        folder: &str,
+    ) -> Option<crate::fullkart::FullKart> {
         load_full(scene, &mut self.textures, assets, folder)
     }
 
     /// Makes `folder` the active kart (model and base spec); false when it does not exist.
     pub fn select_folder(&mut self, scene: &mut Scene3d, assets: &Path, folder: &str) -> bool {
-        let Some(index) = self.folders.iter().position(|f| f == folder) else { return false };
-        if index != self.index {
-            let step = index as i32 - self.index as i32;
-            self.cycle(scene, assets, step);
+        if let Some(index) = self.folders.iter().position(|f| f == folder) {
+            if index != self.index {
+                let step = index as i32 - self.index as i32;
+                self.cycle(scene, assets, step);
+            }
+            return self.index == index;
         }
-        self.index == index
+        // 2.9.x upgrade skins live under pak/cars/<theme>/cargeom and are not in the pak/cargeom roster.
+        let Ok(kart) = KartMeshes::load(scene, assets, folder) else {
+            return false;
+        };
+        self.kart = kart;
+        self.car_spec = build_car_spec(assets, folder).unwrap_or_else(|_| self.car_spec.clone());
+        self.color = kart_color(folder);
+        self.full = load_full(scene, &mut self.textures, assets, folder);
+        self.folders.push(folder.to_string());
+        self.index = self.folders.len() - 1;
+        true
     }
 }
 
 impl DriveAssets {
     /// Loads a textured model of `assets292` (`rel` below `assets292/`, e.g. `pak/envobjects/coin.xgm`) through the shared texture cache.
-    pub fn load_xmodel(&mut self, scene: &mut Scene3d, assets: &Path, rel: &str) -> Option<crate::xmodel::XModel> {
+    pub fn load_xmodel(
+        &mut self,
+        scene: &mut Scene3d,
+        assets: &Path,
+        rel: &str,
+    ) -> Option<crate::xmodel::XModel> {
         let root = assets.parent()?.join("assets292");
-        let tx = self.textures.get_or_insert_with(|| crate::xmodel::TextureIndex::new(&root));
+        let tx = self
+            .textures
+            .get_or_insert_with(|| crate::xmodel::TextureIndex::new(&root));
         crate::xmodel::XModel::load(scene, tx, &root.join(rel), true).ok()
     }
 }
@@ -586,6 +1012,20 @@ impl Drive {
         car.rb.vel = car.forward() * speed;
         self.car = car;
         self.phase = Phase::Driving;
+        self.cam.cut();
+        self.pull = 0.0;
+        self.pull_offset_now = Vec3::ZERO;
+    }
+
+    /// Resets the kart back onto the starting slingshot (`pose`, zero velocity) for multi-launch modes like Jenga.
+    pub fn respawn_to_slingshot(&mut self, pose: (Vec3, f32), ground: &dyn Ground) {
+        let spec = self.car.spec.clone();
+        let mut car = CarSim::new_on_ground(spec, &self.hubs, pose.0.x, pose.0.z, pose.0.y, pose.1);
+        snap_car_to_ground(&mut car, pose, ground);
+        car.rb.vel = Vec3::ZERO;
+        car.rb.ang_vel = Vec3::ZERO;
+        self.car = car;
+        self.phase = Phase::Slingshot;
         self.cam.cut();
         self.pull = 0.0;
         self.pull_offset_now = Vec3::ZERO;

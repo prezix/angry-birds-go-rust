@@ -25,8 +25,8 @@
 //! the host's particle system here: `finish` emits one [`CarEffect::Particle`] per strike and `on_integrate` is the base
 //! implementation.
 
-use super::*;
 use super::bomb::{area_ai_trigger_chance, spin360_effect};
+use super::*;
 
 /// `CTerenceRageAbility` (see the module docs).
 pub struct TerenceRageAbility {
@@ -145,23 +145,45 @@ impl Ability for TerenceRageAbility {
                 }
                 let d2 = (pos - o.pos).length_squared();
                 if d2 <= self.radius_sq {
-                    out.push(CarEffect::Damage { car: o.id, amount: self.damage, source: Some(kart.id) });
+                    out.push(CarEffect::Damage {
+                        car: o.id,
+                        amount: self.damage,
+                        source: Some(kart.id),
+                    });
                     if let Some(e) = spin360_effect(o, self.spin_time, self.spins) {
                         out.push(e);
                     }
-                    out.push(CarEffect::Particle { name: self.lightning_effect.clone(), car: Some(o.id), pos: o.pos });
-                    out.push(CarEffect::Other { tag: "ABKSound::CAbilityController::OnEvent(3)", car: Some(o.id), vals: [3.0, 0.0, 0.0, 0.0], pos: o.pos });
+                    out.push(CarEffect::Particle {
+                        name: self.lightning_effect.clone(),
+                        car: Some(o.id),
+                        pos: o.pos,
+                    });
+                    out.push(CarEffect::Other {
+                        tag: "ABKSound::CAbilityController::OnEvent(3)",
+                        car: Some(o.id),
+                        vals: [3.0, 0.0, 0.0, 0.0],
+                        pos: o.pos,
+                    });
                     hit = true;
                 }
             }
-            out.push(CarEffect::Other { tag: "CEnvObjectManager::GetNearbyPickups", car: Some(kart.id), vals: [10.0, self.radius, 0.0, 0.0], pos });
+            out.push(CarEffect::Other {
+                tag: "CEnvObjectManager::GetNearbyPickups",
+                car: Some(kart.id),
+                vals: [10.0, self.radius, 0.0, 0.0],
+                pos,
+            });
             if !hit {
                 let right = kart.up.cross(kart.forward);
                 for _ in 0..self.lightning_on_miss.max(0) {
                     let u = self.base.env.rand01();
                     let v = 2.0 * self.base.env.rand01() - 1.0;
                     let p = pos + kart.forward * (self.radius * u) + right * (self.radius * v);
-                    out.push(CarEffect::Particle { name: self.lightning_effect.clone(), car: None, pos: p });
+                    out.push(CarEffect::Particle {
+                        name: self.lightning_effect.clone(),
+                        car: None,
+                        pos: p,
+                    });
                 }
             }
         }
@@ -174,7 +196,9 @@ mod tests {
     use super::*;
 
     fn params() -> Option<AbilityParams> {
-        let xml = std::fs::read_to_string(format!("{}/xml/characters/charxml/char_004.xml", ASSETS292)).ok()?;
+        let xml =
+            std::fs::read_to_string(format!("{}/xml/characters/charxml/char_004.xml", ASSETS292))
+                .ok()?;
         AbilityParams::from_character_xml(&xml)
     }
 
@@ -199,7 +223,13 @@ mod tests {
     }
 
     fn kart() -> KartState {
-        KartState { id: 0, is_player: true, character: 3, pos: Vec3::new(0.0, 1.0, 0.0), ..Default::default() }
+        KartState {
+            id: 0,
+            is_player: true,
+            character: 3,
+            pos: Vec3::new(0.0, 1.0, 0.0),
+            ..Default::default()
+        }
     }
 
     #[test]
@@ -226,12 +256,17 @@ mod tests {
         let mut a = create_ability("TerenceRage", &p, 0.0).unwrap();
         let mut env = a.base().env.clone();
         env.effects = p.effects.clone();
-        env.others = vec![other(1, Vec3::new(6.0, 1.0, 0.0)), other(2, Vec3::new(20.0, 1.0, 0.0))];
+        env.others = vec![
+            other(1, Vec3::new(6.0, 1.0, 0.0)),
+            other(2, Vec3::new(20.0, 1.0, 0.0)),
+        ];
         a.set_env(env);
         let k = kart();
         let mut out = Vec::new();
         a.trigger_player(&k, &mut out);
-        assert!(out.iter().any(|e| matches!(e, CarEffect::Particle { name, .. } if name == "BigRedAbility")));
+        assert!(out
+            .iter()
+            .any(|e| matches!(e, CarEffect::Particle { name, .. } if name == "BigRedAbility")));
         out.clear();
         for _ in 0..120 {
             tick_ability(a.as_mut(), 1.0 / 60.0, &k, &mut out);
@@ -240,8 +275,12 @@ mod tests {
             }
         }
         assert!(!a.base().active);
-        assert!(out.iter().any(|e| matches!(e, CarEffect::Damage { car: 1, amount, .. } if *amount == 15.0)));
-        assert!(!out.iter().any(|e| matches!(e, CarEffect::Damage { car: 2, .. })));
+        assert!(out
+            .iter()
+            .any(|e| matches!(e, CarEffect::Damage { car: 1, amount, .. } if *amount == 15.0)));
+        assert!(!out
+            .iter()
+            .any(|e| matches!(e, CarEffect::Damage { car: 2, .. })));
         assert!(out.iter().any(|e| matches!(e, CarEffect::SpinOut { car: 1, time, spins } if *time == 2.0 && *spins == 1.0)));
         let bolts: Vec<_> = out.iter().filter(|e| matches!(e, CarEffect::Particle { name, car: None, .. } if name == "BigRedAbilityImpact")).collect();
         assert!(bolts.is_empty(), "no lightning on miss after a hit");
@@ -262,7 +301,18 @@ mod tests {
         a.finish(&k, &mut out);
         let bolts: Vec<Vec3> = out
             .iter()
-            .filter_map(|e| if let CarEffect::Particle { name, car: None, pos } = e { (name == "BigRedAbilityImpact").then_some(*pos) } else { None })
+            .filter_map(|e| {
+                if let CarEffect::Particle {
+                    name,
+                    car: None,
+                    pos,
+                } = e
+                {
+                    (name == "BigRedAbilityImpact").then_some(*pos)
+                } else {
+                    None
+                }
+            })
             .collect();
         assert_eq!(bolts.len(), 3);
         for b in bolts {
@@ -279,7 +329,10 @@ mod tests {
         a.load_values(&p);
         let mut env = a.base.env.clone();
         env.progress_value = 5.0;
-        env.others = vec![other(1, Vec3::new(5.0, 1.0, 0.0)), other(2, Vec3::new(500.0, 1.0, 0.0))];
+        env.others = vec![
+            other(1, Vec3::new(5.0, 1.0, 0.0)),
+            other(2, Vec3::new(500.0, 1.0, 0.0)),
+        ];
         a.set_env(env);
         a.my_pos = Vec3::new(0.0, 1.0, 0.0);
         assert!((a.ai_trigger_chance() - 0.5).abs() < 1e-6);

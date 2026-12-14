@@ -14,11 +14,15 @@ impl Loc {
         }
         let count = u32::from_le_bytes([data[0x10], data[0x11], data[0x12], data[0x13]]) as usize;
         let mut at = 0x78usize;
-        let mut next = |at: &mut usize| -> Option<String> {
+        let next = |at: &mut usize| -> Option<String> {
             if *at >= data.len() {
                 return None;
             }
-            let end = *at + data[*at..].iter().position(|&b| b == 0).unwrap_or(data.len() - *at);
+            let end = *at
+                + data[*at..]
+                    .iter()
+                    .position(|&b| b == 0)
+                    .unwrap_or(data.len() - *at);
             let s = String::from_utf8_lossy(&data[*at..end]).into_owned();
             *at = end + 1;
             Some(s)

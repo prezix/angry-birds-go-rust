@@ -8,16 +8,30 @@ use super::*;
 /// `CRedSpeedAbility::OnCarIntegrate @001cf7c8`, `COvertakeSpeedAbility::OnCarIntegrate @001cf5a8`,
 /// `CBlueSpeedAbility::OnCarIntegrate @001be368`: while the ability is running a forward force of
 /// `rb+0x98 * SpeedForce` (an impulse in carsim's convention), then `CBaseAbility::OnCarIntegrate`.
-fn speed_force_integrate<A: Ability + ?Sized>(a: &mut A, force: f32, kart: &KartState, out: &mut Vec<CarEffect>) {
+fn speed_force_integrate<A: Ability + ?Sized>(
+    a: &mut A,
+    force: f32,
+    kart: &KartState,
+    out: &mut Vec<CarEffect>,
+) {
     if a.base().active {
-        out.push(CarEffect::BodyForce { car: kart.id, force_local: Vec3::new(0.0, 0.0, a.base().env.physics_dt * force), at_local: Vec3::ZERO });
+        out.push(CarEffect::BodyForce {
+            car: kart.id,
+            force_local: Vec3::new(0.0, 0.0, a.base().env.physics_dt * force),
+            at_local: Vec3::ZERO,
+        });
     }
     base_on_integrate(a, kart, out);
 }
 
 /// `max(CGame+0x3298, 2.0)` request (player triggers of Red / Blue / Yellow abilities).
 fn grace_effect(kart: &KartState) -> CarEffect {
-    CarEffect::Other { tag: "CGame+0x3298=max(old,2.0)", car: Some(kart.id), vals: [GAME_ABILITY_GRACE_TIME, 0.0, 0.0, 0.0], pos: kart.pos }
+    CarEffect::Other {
+        tag: "CGame+0x3298=max(old,2.0)",
+        car: Some(kart.id),
+        vals: [GAME_ABILITY_GRACE_TIME, 0.0, 0.0, 0.0],
+        pos: kart.pos,
+    }
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -42,17 +56,31 @@ impl SpeedAbility {
     pub fn new(level: f32) -> SpeedAbility {
         let mut base = AbilityBase::new(level);
         base.cam_behind_mod = 1.0;
-        SpeedAbility { base, spent: false, integrate_scalar: 3, slowmo_scalar: 2.5 }
+        SpeedAbility {
+            base,
+            spent: false,
+            integrate_scalar: 3,
+            slowmo_scalar: 2.5,
+        }
     }
 
     fn set_time_scale(&self, kart: &KartState, scalar: i32, out: &mut Vec<CarEffect>) {
-        out.push(CarEffect::SetTimeScale { car: kart.id, scale: scalar as f32, integrate_scalar: scalar });
+        out.push(CarEffect::SetTimeScale {
+            car: kart.id,
+            scale: scalar as f32,
+            integrate_scalar: scalar,
+        });
         if self.base.env.part_bodies > 0 {
             // The same two stores go to every attached part body (`*(*(CCar+0x548)+0xe1c)` of them).
             out.push(CarEffect::Other {
                 tag: "SetTimeScale(part bodies)",
                 car: Some(kart.id),
-                vals: [scalar as f32, scalar as f32, self.base.env.part_bodies as f32, 0.0],
+                vals: [
+                    scalar as f32,
+                    scalar as f32,
+                    self.base.env.part_bodies as f32,
+                    0.0,
+                ],
                 pos: kart.pos,
             });
         }
@@ -102,12 +130,20 @@ impl Ability for SpeedAbility {
                 });
             }
             // CGame::EnterSlowMo(this, scale, hold, ramp_in, ramp_out): scale = 1/s, hold = s * (+0x10), ramps 0 / 0.
-            out.push(CarEffect::SlowMo { scale: 1.0 / self.slowmo_scalar, seconds: self.slowmo_scalar * self.base.duration });
+            out.push(CarEffect::SlowMo {
+                scale: 1.0 / self.slowmo_scalar,
+                seconds: self.slowmo_scalar * self.base.duration,
+            });
             out.push(grace_effect(kart));
         }
         self.set_time_scale(kart, self.integrate_scalar, out);
         if kart.is_player {
-            out.push(CarEffect::Other { tag: "CPilotAnimationHandler::SetAnimRate", car: Some(kart.id), vals: [self.slowmo_scalar, 0.0, 0.0, 0.0], pos: kart.pos });
+            out.push(CarEffect::Other {
+                tag: "CPilotAnimationHandler::SetAnimRate",
+                car: Some(kart.id),
+                vals: [self.slowmo_scalar, 0.0, 0.0, 0.0],
+                pos: kart.pos,
+            });
         }
     }
 
@@ -120,9 +156,19 @@ impl Ability for SpeedAbility {
         self.set_time_scale(kart, 1, out);
         base_finish(self, kart, out);
         if kart.is_player {
-            out.push(CarEffect::Other { tag: "CPilotAnimationHandler::SetAnimRate", car: Some(kart.id), vals: [1.0, 0.0, 0.0, 0.0], pos: kart.pos });
+            out.push(CarEffect::Other {
+                tag: "CPilotAnimationHandler::SetAnimRate",
+                car: Some(kart.id),
+                vals: [1.0, 0.0, 0.0, 0.0],
+                pos: kart.pos,
+            });
         }
-        out.push(CarEffect::Other { tag: "ABKSound::CMusicController::SetMusicSpeed", car: Some(kart.id), vals: [0.0, 0.0, 0.0, 0.0], pos: kart.pos });
+        out.push(CarEffect::Other {
+            tag: "ABKSound::CMusicController::SetMusicSpeed",
+            car: Some(kart.id),
+            vals: [0.0, 0.0, 0.0, 0.0],
+            pos: kart.pos,
+        });
     }
 
     /// `CSpeedAbility::CanTriggerAbility @001cfe28`.
@@ -148,7 +194,12 @@ impl Ability for SpeedAbility {
                 None
             };
             if let Some(m) = music {
-                out.push(CarEffect::Other { tag: "ABKSound::CMusicController::SetMusicSpeed", car: Some(kart.id), vals: [m, 0.0, 0.0, 0.0], pos: kart.pos });
+                out.push(CarEffect::Other {
+                    tag: "ABKSound::CMusicController::SetMusicSpeed",
+                    car: Some(kart.id),
+                    vals: [m, 0.0, 0.0, 0.0],
+                    pos: kart.pos,
+                });
             }
         }
         base_update(self, dt, kart, out);
@@ -176,7 +227,12 @@ impl RedSpeedAbility {
     pub fn new(level: f32) -> RedSpeedAbility {
         let mut base = AbilityBase::new(level);
         base.cam_behind_mod = 1.0;
-        RedSpeedAbility { base, spent: false, steering_multiplier: 1.0, speed_force: 0.0 }
+        RedSpeedAbility {
+            base,
+            spent: false,
+            steering_multiplier: 1.0,
+            speed_force: 0.0,
+        }
     }
 }
 
@@ -260,7 +316,11 @@ impl BlueSpeedAbility {
     pub fn new(level: f32) -> BlueSpeedAbility {
         let mut base = AbilityBase::new(level);
         base.cam_behind_mod = 1.0;
-        BlueSpeedAbility { base, steering_multiplier: 1.0, speed_force: 0.0 }
+        BlueSpeedAbility {
+            base,
+            steering_multiplier: 1.0,
+            speed_force: 0.0,
+        }
     }
 }
 
@@ -321,7 +381,11 @@ impl Ability for BlueSpeedAbility {
     /// `CBlueSpeedAbility::OnCarCamBehindMod @001be148`: the base formula without the `CamBehindMod >= 0` guard.
     fn on_cam_behind_mod(&self, _input: f32) -> f32 {
         let d = self.duration();
-        let rem = if self.base.time_remaining <= 0.0 { 0.0 } else { self.base.time_remaining };
+        let rem = if self.base.time_remaining <= 0.0 {
+            0.0
+        } else {
+            self.base.time_remaining
+        };
         (1.0 - (d - rem) / d) * self.base.cam_behind_mod
     }
 }
@@ -373,7 +437,12 @@ impl OvertakeSpeedAbility {
     }
 
     fn restore(&mut self, kart: &KartState, out: &mut Vec<CarEffect>) {
-        out.push(CarEffect::Other { tag: "CCar+0x1b50", car: Some(kart.id), vals: [0.0; 4], pos: kart.pos });
+        out.push(CarEffect::Other {
+            tag: "CCar+0x1b50",
+            car: Some(kart.id),
+            vals: [0.0; 4],
+            pos: kart.pos,
+        });
         out.push(CarEffect::Other {
             tag: "AI speed factors (+0x12c,+0x130) restore",
             car: Some(kart.id),
@@ -418,7 +487,12 @@ impl Ability for OvertakeSpeedAbility {
         if self.base.active {
             return;
         }
-        out.push(CarEffect::Other { tag: "CCar+0x1b50", car: Some(kart.id), vals: [1.0, 0.0, 0.0, 0.0], pos: kart.pos });
+        out.push(CarEffect::Other {
+            tag: "CCar+0x1b50",
+            car: Some(kart.id),
+            vals: [1.0, 0.0, 0.0, 0.0],
+            pos: kart.pos,
+        });
         self.saved_ai_factors = self.base.env.ai_boost_factors;
         out.push(CarEffect::Other {
             tag: "AI speed factors (+0x12c,+0x130) set",

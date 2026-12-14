@@ -111,17 +111,38 @@ pub struct Contact {
 }
 
 /// Sphere (kart) against the smackable's oriented bounding box.
-pub fn kart_contact(s: &Smackable, kart_pos: Vec3, kart_vel: Vec3, kart_radius: f32) -> Option<Contact> {
+pub fn kart_contact(
+    s: &Smackable,
+    kart_pos: Vec3,
+    kart_vel: Vec3,
+    kart_radius: f32,
+) -> Option<Contact> {
     let (closest, inside) = s.closest_point_on_box(kart_pos);
     let d = kart_pos - closest;
     let dist = d.length();
     if !inside && dist >= kart_radius {
         return None;
     }
-    let normal = if inside || dist < 1e-5 { (kart_pos - s.center()).normalize_or_zero() } else { d / dist };
-    let normal = if normal == Vec3::ZERO { Vec3::Y } else { normal };
+    let normal = if inside || dist < 1e-5 {
+        (kart_pos - s.center()).normalize_or_zero()
+    } else {
+        d / dist
+    };
+    let normal = if normal == Vec3::ZERO {
+        Vec3::Y
+    } else {
+        normal
+    };
     let rel = kart_vel - s.vel;
-    Some(Contact { normal, depth: if inside { kart_radius } else { kart_radius - dist }, closing_speed: -rel.dot(normal) })
+    Some(Contact {
+        normal,
+        depth: if inside {
+            kart_radius
+        } else {
+            kart_radius - dist
+        },
+        closing_speed: -rel.dot(normal),
+    })
 }
 
 /// Hit magnitude fed into `accum` (see the module doc: impulse of an elastic hit against a heavy kart).

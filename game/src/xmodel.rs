@@ -16,7 +16,9 @@ impl TextureIndex {
         let mut by_stem = HashMap::new();
         let mut pending = vec![root.join("textures")];
         while let Some(dir) = pending.pop() {
-            let Ok(read) = std::fs::read_dir(&dir) else { continue };
+            let Ok(read) = std::fs::read_dir(&dir) else {
+                continue;
+            };
             for e in read.flatten() {
                 let p = e.path();
                 if p.is_dir() {
@@ -29,21 +31,32 @@ impl TextureIndex {
                 }
             }
         }
-        TextureIndex { by_stem, cache: HashMap::new() }
+        TextureIndex {
+            by_stem,
+            cache: HashMap::new(),
+        }
     }
 
     /// Uploads (once) the texture called `name` (`abk_red kart colour_levelone.tga`, stem or file name).
     pub fn texture(&mut self, scene: &mut Scene3d, name: &str) -> Option<TexId> {
         let stem = name.rsplit(['/', '\\']).next().unwrap_or(name);
-        let stem = stem.rsplit_once('.').map(|(s, _)| s).unwrap_or(stem).to_ascii_lowercase();
+        let stem = stem
+            .rsplit_once('.')
+            .map(|(s, _)| s)
+            .unwrap_or(stem)
+            .to_ascii_lowercase();
         if let Some(c) = self.cache.get(&stem) {
             return *c;
         }
-        let id = self.by_stem.get(&stem).and_then(|p| image::open(p).ok()).map(|img| {
-            let img = img.to_rgba8();
-            let (w, h) = img.dimensions();
-            scene.add_texture(w, h, img.into_raw())
-        });
+        let id = self
+            .by_stem
+            .get(&stem)
+            .and_then(|p| image::open(p).ok())
+            .map(|img| {
+                let img = img.to_rgba8();
+                let (w, h) = img.dimensions();
+                scene.add_texture(w, h, img.into_raw())
+            });
         self.cache.insert(stem, id);
         id
     }
@@ -52,16 +65,24 @@ impl TextureIndex {
 /// A model on the GPU: its draw parts and the node (helper) transforms.
 pub struct XModel {
     pub parts: Vec<(MeshId, bool)>,
+    /// Mesh name of each part (prop clips key their transform on this).
+    pub part_names: Vec<String>,
     pub nodes: Vec<xgm::Node>,
     pub bounds: ([f32; 3], [f32; 3]),
 }
 
 impl XModel {
     /// `skip_outline`: drop the `*_outline` meshes (the cartoon outline shells).
-    pub fn load(scene: &mut Scene3d, textures: &mut TextureIndex, path: &Path, skip_outline: bool) -> Result<XModel, String> {
+    pub fn load(
+        scene: &mut Scene3d,
+        textures: &mut TextureIndex,
+        path: &Path,
+        skip_outline: bool,
+    ) -> Result<XModel, String> {
         let data = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
         let model = xgm::parse(&data).map_err(|e| format!("{}: {e}", path.display()))?;
         let mut parts = Vec::new();
+        let mut part_names = Vec::new();
         let (mut lo, mut hi) = ([f32::MAX; 3], [f32::MIN; 3]);
         for mesh in &model.meshes {
             if skip_outline && mesh.name.to_ascii_lowercase().contains("outline") {
@@ -98,7 +119,12 @@ impl XModel {
                         data.vertices.push(TVertex3 {
                             pos: positions[k],
                             normal: n,
-                            color: [c[0] as f32 / 255.0, c[1] as f32 / 255.0, c[2] as f32 / 255.0, 1.0],
+                            color: [
+                                c[0] as f32 / 255.0,
+                                c[1] as f32 / 255.0,
+                                c[2] as f32 / 255.0,
+                                1.0,
+                            ],
                             uv: mesh.uvs.get(k).copied().unwrap_or([0.0, 0.0]),
                         });
                         (data.vertices.len() - 1) as u32
@@ -113,30 +139,118 @@ impl XModel {
                         t.swap(1, 2);
                     }
                 }
-                let tex_name = sub.material.and_then(|m| model.materials.get(m)).and_then(|m| m.textures.iter().find(|t| t.0 == 0).or(m.textures.first())).map(|t| t.1.clone());
+                let mat_ref = sub.material.and_then(|m| model.materials.get(m));
+                let tex_name = mat_ref
+                    .and_then(|m| m.textures.iter().find(|t| t.0 == 0).or(m.textures.first()))
+                    .map(|t| t.1.clone());
+                let style = classify_surface_style(
+                    mat_ref.map(|m| m.name.as_str()).unwrap_or(""),
+                    tex_name.as_deref().unwrap_or(""),
+                    path.to_str().unwrap_or(""),
+                );
                 let tex = tex_name.and_then(|n| textures.texture(scene, &n));
                 match tex {
-                    Some(t) => parts.push((scene.add_tex_mesh(&data, t), true)),
+                    Some(t) => {
+                        parts.push((scene.add_styled_tex_mesh(&data, t, style), true));
+                        part_names.push(mesh.name.clone());
+                    }
                     None => {
                         let plain = crate::render3d::MeshData {
-                            vertices: data.vertices.iter().map(|v| crate::render3d::Vertex3 { pos: v.pos, normal: v.normal, color: [0.7, 0.7, 0.7, 1.0] }).collect(),
+                            vertices: data
+                                .vertices
+                                .iter()
+                                .map(|v| crate::render3d::Vertex3 {
+                                    pos: v.pos,
+                                    normal: v.normal,
+                                    color: [0.7, 0.7, 0.7, 1.0],
+                                })
+                                .collect(),
                             indices: data.indices.clone(),
                         };
                         parts.push((scene.add_mesh(&plain), false));
+                        part_names.push(mesh.name.clone());
                     }
                 }
             }
         }
-        Ok(XModel { parts, nodes: model.nodes, bounds: (lo, hi) })
+        Ok(XModel {
+            parts,
+            part_names,
+            nodes: model.nodes,
+            bounds: (lo, hi),
+        })
     }
 
     pub fn node(&self, name: &str) -> Option<&xgm::Node> {
-        self.nodes.iter().find(|n| n.name.eq_ignore_ascii_case(name))
+        self.nodes
+            .iter()
+            .find(|n| n.name.eq_ignore_ascii_case(name))
     }
 
     pub fn draws(&self, out: &mut Vec<crate::render3d::Draw3d>, model: Mat4, tint: [f32; 4]) {
         for (mesh, _) in &self.parts {
-            out.push(crate::render3d::Draw3d { mesh: *mesh, model, tint });
+            out.push(crate::render3d::Draw3d {
+                mesh: *mesh,
+                model,
+                tint,
+            });
         }
+    }
+
+    /// Same as [`Self::draws`], with each part multiplied by its prop-clip delta at `time`.
+    pub fn draws_posed(
+        &self,
+        out: &mut Vec<crate::render3d::Draw3d>,
+        model: Mat4,
+        tint: [f32; 4],
+        clip: &crate::propanim::PropClip,
+        time: f32,
+    ) {
+        for (i, (mesh, _)) in self.parts.iter().enumerate() {
+            let name = self.part_names.get(i).map(|s| s.as_str()).unwrap_or("");
+            out.push(crate::render3d::Draw3d {
+                mesh: *mesh,
+                model: model * clip.delta(name, time),
+                tint,
+            });
+        }
+    }
+}
+
+/// Maps `.xgm` material names (`ABG_CAR1_{Flat,Glossy,Metal}`) & asset paths to Angry Birds Go! IBL matcap styles.
+fn classify_surface_style(
+    mat_name: &str,
+    tex_name: &str,
+    model_path: &str,
+) -> crate::render3d::SurfaceStyle {
+    use crate::render3d::SurfaceStyle;
+    let m = mat_name.to_ascii_lowercase();
+    let t = tex_name.to_ascii_lowercase();
+    let p = model_path.to_ascii_lowercase();
+    if m.contains("gold") || p.contains("coin") || t.contains("coin") || m.contains("coin") {
+        SurfaceStyle::Gold
+    } else if m.contains("gem")
+        || m.contains("ice")
+        || m.contains("glass")
+        || p.contains("gem")
+        || p.contains("_ice_")
+        || p.contains("glass")
+    {
+        SurfaceStyle::Gem
+    } else if m.contains("metal") || m.contains("chrome") {
+        SurfaceStyle::Metal
+    } else if m.contains("flat") || m.contains("matte") || p.contains("wood") {
+        SurfaceStyle::Flat
+    } else if m.contains("gloss")
+        || m.contains("char")
+        || p.contains("character")
+        || p.contains("fruit")
+        || p.contains("banana")
+        || p.contains("melon")
+        || p.contains("straw")
+    {
+        SurfaceStyle::Glossy
+    } else {
+        SurfaceStyle::Glossy
     }
 }

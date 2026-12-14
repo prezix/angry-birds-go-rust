@@ -37,22 +37,29 @@ pub fn attr_f32(n: &Node, name: &str) -> Option<f32> {
     n.attribute(name).and_then(|s| s.trim().parse::<f32>().ok())
 }
 pub fn attr_bool(n: &Node, name: &str) -> Option<bool> {
-    n.attribute(name).map(|s| matches!(s.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"))
+    n.attribute(name)
+        .map(|s| matches!(s.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"))
 }
 /// `<Name value="..."/>` child helper (used all over `energy.xml` / `economy.xml`).
 pub fn child<'a, 'b>(n: &Node<'a, 'b>, name: &str) -> Option<Node<'a, 'b>> {
-    n.children().find(|c| c.is_element() && c.tag_name().name() == name)
+    n.children()
+        .find(|c| c.is_element() && c.tag_name().name() == name)
 }
 pub fn child_value_f32(n: &Node, name: &str) -> Option<f32> {
     let c = child(n, name)?;
-    c.attribute("value").and_then(|s| s.trim().parse().ok()).or_else(|| c.text().and_then(|t| t.trim().parse().ok()))
+    c.attribute("value")
+        .and_then(|s| s.trim().parse().ok())
+        .or_else(|| c.text().and_then(|t| t.trim().parse().ok()))
 }
 pub fn child_value_i32(n: &Node, name: &str) -> Option<i32> {
     let c = child(n, name)?;
-    c.attribute("value").and_then(|s| s.trim().parse().ok()).or_else(|| c.text().and_then(|t| t.trim().parse().ok()))
+    c.attribute("value")
+        .and_then(|s| s.trim().parse().ok())
+        .or_else(|| c.text().and_then(|t| t.trim().parse().ok()))
 }
 pub fn elems<'a, 'b>(n: &Node<'a, 'b>, name: &'static str) -> impl Iterator<Item = Node<'a, 'b>> {
-    n.children().filter(move |c| c.is_element() && c.tag_name().name() == name)
+    n.children()
+        .filter(move |c| c.is_element() && c.tag_name().name() == name)
 }
 
 /// Duration strings used by `dailyraces.xml` / tournaments: `1d`, `7d`, `6h`, `30m`, `45s` (seconds if bare).
@@ -86,7 +93,13 @@ pub enum Stat {
     Grip = 4,
 }
 impl Stat {
-    pub const ALL: [Stat; 5] = [Stat::TopSpeed, Stat::Acceleration, Stat::Strength, Stat::Handling, Stat::Grip];
+    pub const ALL: [Stat; 5] = [
+        Stat::TopSpeed,
+        Stat::Acceleration,
+        Stat::Strength,
+        Stat::Handling,
+        Stat::Grip,
+    ];
     pub fn name(self) -> &'static str {
         match self {
             Stat::TopSpeed => "TopSpeed",
@@ -97,7 +110,10 @@ impl Stat {
         }
     }
     pub fn from_name(s: &str) -> Option<Stat> {
-        Stat::ALL.iter().copied().find(|st| st.name().eq_ignore_ascii_case(s))
+        Stat::ALL
+            .iter()
+            .copied()
+            .find(|st| st.name().eq_ignore_ascii_case(s))
     }
     pub fn idx(self) -> usize {
         self as usize
@@ -579,7 +595,10 @@ pub struct MetaData {
 impl MetaData {
     /// `root` is the `assets292` directory.
     pub fn load(root: &Path) -> Result<MetaData, String> {
-        let mut d = MetaData { root: root.to_path_buf(), ..Default::default() };
+        let mut d = MetaData {
+            root: root.to_path_buf(),
+            ..Default::default()
+        };
         let global = root.join("xml/xml/global");
         let misc = root.join("xml/gameplay/misc");
 
@@ -590,7 +609,10 @@ impl MetaData {
         d.energy = Some(parse_energy(&t)?);
         let mut karts = Vec::new();
         // file order = episode order (Seedway, RockyRoad, Air, Stunt, SubZero)
-        for (i, f) in ["seedway", "rockyroad", "air", "stunt", "subzero"].iter().enumerate() {
+        for (i, f) in ["seedway", "rockyroad", "air", "stunt", "subzero"]
+            .iter()
+            .enumerate()
+        {
             let t = read_text(&global.join(format!("kartdefinition_{f}.xml")))?;
             karts.extend(parse_kart_defs(&t, i as i32)?);
         }
@@ -601,7 +623,9 @@ impl MetaData {
         // ---- optional (best effort) ----
         macro_rules! opt {
             ($path:expr, $f:expr) => {
-                match read_text(&$path).and_then(|t| $f(&t).map_err(|e| format!("{}: {e}", $path.display()))) {
+                match read_text(&$path)
+                    .and_then(|t| $f(&t).map_err(|e| format!("{}: {e}", $path.display())))
+                {
                     Ok(v) => Some(v),
                     Err(e) => {
                         d.warnings.push(e);
@@ -646,7 +670,13 @@ impl MetaData {
         if let Some(v) = opt!(global.join("dailyraces.xml"), parse_daily_races) {
             d.daily_races = v;
         }
-        for f in ["ep1speedway", "ep2offroad", "ep3flying", "ep4stunt", "ep5snow"] {
+        for f in [
+            "ep1speedway",
+            "ep2offroad",
+            "ep3flying",
+            "ep4stunt",
+            "ep5snow",
+        ] {
             if let Some(v) = opt!(misc.join(format!("karttype_{f}.xml")), parse_kart_type) {
                 d.kart_types.push(v);
             }
@@ -672,31 +702,62 @@ impl MetaData {
         if let Some(v) = opt!(global.join("lmptracks.xml"), parse_lmp) {
             d.lmp_tracks = v;
         }
-        if let Some(v) = opt!(root.join("xml/unlockdata/unlockinfo.xml"), parse_unlock_info) {
+        if let Some(v) = opt!(
+            root.join("xml/unlockdata/unlockinfo.xml"),
+            parse_unlock_info
+        ) {
             d.unlock_info = v;
         }
         d.score_config_present = global.join("scoreconfig.xml").exists();
-        if let Some(v) = opt!(root.join("xml/xml/tournament/tournament.xml"), parse_tournaments) {
+        if let Some(v) = opt!(
+            root.join("xml/xml/tournament/tournament.xml"),
+            parse_tournaments
+        ) {
             d.tournaments = v;
         }
-        if let Some(v) = opt!(root.join("xml/xml/tournament/tournamenttypes.xml"), parse_tournament_types) {
+        if let Some(v) = opt!(
+            root.join("xml/xml/tournament/tournamenttypes.xml"),
+            parse_tournament_types
+        ) {
             d.tournament_types = v;
         }
-        if let Some(v) = opt!(global.join("tournamentnames.xml"), |t: &str| -> Result<usize, String> {
+        if let Some(v) = opt!(global.join("tournamentnames.xml"), |t: &str| -> Result<
+            usize,
+            String,
+        > {
             let doc = roxmltree::Document::parse(t).map_err(|e| e.to_string())?;
-            Ok(doc.descendants().filter(|n| n.tag_name().name() == "Adjective").count())
+            Ok(doc
+                .descendants()
+                .filter(|n| n.tag_name().name() == "Adjective")
+                .count())
         }) {
             d.tournament_adjectives = v;
         }
-        if let Some(v) = opt!(misc.join("poweruptweakables.xml"), |t: &str| -> Result<Vec<String>, String> {
+        if let Some(v) = opt!(misc.join("poweruptweakables.xml"), |t: &str| -> Result<
+            Vec<String>,
+            String,
+        > {
             let doc = roxmltree::Document::parse(t).map_err(|e| e.to_string())?;
-            Ok(doc.root_element().children().filter(|n| n.is_element()).map(|n| n.tag_name().name().to_string()).collect())
+            Ok(doc
+                .root_element()
+                .children()
+                .filter(|n| n.is_element())
+                .map(|n| n.tag_name().name().to_string())
+                .collect())
         }) {
             d.powerup_tweakable_names = v;
         }
-        if let Some(v) = opt!(misc.join("gameplaytweakables.xml"), |t: &str| -> Result<Vec<String>, String> {
+        if let Some(v) = opt!(misc.join("gameplaytweakables.xml"), |t: &str| -> Result<
+            Vec<String>,
+            String,
+        > {
             let doc = roxmltree::Document::parse(t).map_err(|e| e.to_string())?;
-            Ok(doc.root_element().children().filter(|n| n.is_element()).map(|n| n.tag_name().name().to_string()).collect())
+            Ok(doc
+                .root_element()
+                .children()
+                .filter(|n| n.is_element())
+                .map(|n| n.tag_name().name().to_string())
+                .collect())
         }) {
             d.gameplay_tweakable_sections = v;
         }
@@ -739,8 +800,10 @@ pub fn parse_energy(t: &str) -> Result<EnergyCfg, String> {
     let d = doc(t)?;
     let r = d.root_element();
     Ok(EnergyCfg {
-        starting_amount: child_value_i32(&r, "StartingAmount").ok_or("energy.xml: StartingAmount")?,
-        recharge_secs: child_value_i32(&r, "RechargeTimePerBlock").ok_or("energy.xml: RechargeTimePerBlock")? as i64,
+        starting_amount: child_value_i32(&r, "StartingAmount")
+            .ok_or("energy.xml: StartingAmount")?,
+        recharge_secs: child_value_i32(&r, "RechargeTimePerBlock")
+            .ok_or("energy.xml: RechargeTimePerBlock")? as i64,
         gem_refill_cost: child_value_i32(&r, "GemRefillCost").unwrap_or(0),
         advert_recharge_absolute: child_value_i32(&r, "AdvertRechargeAbsolute").unwrap_or(0),
         advert_recharge_ratio: child_value_f32(&r, "AdvertRechargeRatio").unwrap_or(0.0),
@@ -760,7 +823,9 @@ pub fn parse_metagame(t: &str) -> Result<MetagameCfg, String> {
             .map(|u| XpUpgrade {
                 kart_rarity: attr(&u, "kartRarity").and_then(rarity_index).unwrap_or(4),
                 part_rarity: attr(&u, "partRarity").and_then(rarity_index).unwrap_or(3),
-                multiplier: attr_i32(&u, "amountMultiplier").or_else(|| attr_f32(&u, "amountMultiplier").map(|f| f as i32)).unwrap_or(1),
+                multiplier: attr_i32(&u, "amountMultiplier")
+                    .or_else(|| attr_f32(&u, "amountMultiplier").map(|f| f as i32))
+                    .unwrap_or(1),
             })
             .collect()
     };
@@ -774,7 +839,13 @@ pub fn parse_metagame(t: &str) -> Result<MetagameCfg, String> {
     }
     if let Some(l) = child(&r, "Leaderboard") {
         m.leaderboard_segments = elems(&l, "Segment")
-            .map(|s| (attr_i32(&s, "rankMin").unwrap_or(0), attr_i32(&s, "rankMax").unwrap_or(0), attr_i32(&s, "segmentID").unwrap_or(0)))
+            .map(|s| {
+                (
+                    attr_i32(&s, "rankMin").unwrap_or(0),
+                    attr_i32(&s, "rankMax").unwrap_or(0),
+                    attr_i32(&s, "segmentID").unwrap_or(0),
+                )
+            })
             .collect();
     }
     Ok(m)
@@ -835,7 +906,9 @@ pub fn parse_upgrade_levels(t: &str) -> Result<HashMap<String, Vec<TierLevels>>,
         for tn in elems(&k, "Tier") {
             let mut tl = TierLevels::default();
             for s in elems(&tn, "Stats") {
-                let Some(stat) = attr(&s, "Stat").and_then(Stat::from_name) else { continue };
+                let Some(stat) = attr(&s, "Stat").and_then(Stat::from_name) else {
+                    continue;
+                };
                 tl.stats[stat.idx()].push(StatLevel {
                     modifier: attr_f32(&s, "Modifier").unwrap_or(0.0),
                     cost_tokens: attr_i32(&s, "Cost").unwrap_or(0),
@@ -863,7 +936,8 @@ pub fn parse_event_defs(t: &str) -> Result<EventDefData, String> {
     if let Some(c) = child(&r, "Campaign") {
         e.default_xp_reward = attr_i32(&c, "defaultXPReward").unwrap_or(0);
         e.default_coin_reward = attr_i32(&c, "defaultCoinReward").unwrap_or(0);
-        e.max_range_to_search_for_rewards = attr_i32(&c, "iMaxRangeToSearchForRewards").unwrap_or(0);
+        e.max_range_to_search_for_rewards =
+            attr_i32(&c, "iMaxRangeToSearchForRewards").unwrap_or(0);
         for ce in elems(&c, "CampaignEvent") {
             e.campaign.push(CampaignEvent {
                 tag: attr(&ce, "tag").unwrap_or("").to_string(),
@@ -900,9 +974,16 @@ pub fn parse_event_defs(t: &str) -> Result<EventDefData, String> {
 pub fn parse_map(t: &str) -> Result<CampaignMap, String> {
     let d = doc(t)?;
     let r = d.root_element();
-    let mut m = CampaignMap { width: attr_i32(&r, "width").unwrap_or(0), height: attr_i32(&r, "height").unwrap_or(0), chapters: vec![] };
+    let mut m = CampaignMap {
+        width: attr_i32(&r, "width").unwrap_or(0),
+        height: attr_i32(&r, "height").unwrap_or(0),
+        chapters: vec![],
+    };
     for c in elems(&r, "Chapter") {
-        let mut ch = MapChapter { title: attr(&c, "title").unwrap_or("").to_string(), tiles: vec![] };
+        let mut ch = MapChapter {
+            title: attr(&c, "title").unwrap_or("").to_string(),
+            tiles: vec![],
+        };
         for tl in elems(&c, "MapTile") {
             ch.tiles.push(MapTile {
                 x: attr_i32(&tl, "x").unwrap_or(0),
@@ -919,15 +1000,22 @@ pub fn parse_map(t: &str) -> Result<CampaignMap, String> {
 
 fn gacha_item(n: &Node) -> GachaItem {
     let mut reward = Reward::parse(n);
-    let min = attr_i32(n, "MinQuantity").or_else(|| attr_i32(n, "Quantity")).unwrap_or(1);
-    let max = attr_i32(n, "MaxQuantity").or_else(|| attr_i32(n, "Quantity")).unwrap_or(min);
+    let min = attr_i32(n, "MinQuantity")
+        .or_else(|| attr_i32(n, "Quantity"))
+        .unwrap_or(1);
+    let max = attr_i32(n, "MaxQuantity")
+        .or_else(|| attr_i32(n, "Quantity"))
+        .unwrap_or(min);
     reward.quantity = min;
     GachaItem {
         weighting: attr_i32(n, "weighting").unwrap_or(1),
         reward,
         min_quantity: min,
         max_quantity: max,
-        quantity_random_type: match attr(n, "QuantityRandomType").map(|s| s.to_ascii_lowercase()).as_deref() {
+        quantity_random_type: match attr(n, "QuantityRandomType")
+            .map(|s| s.to_ascii_lowercase())
+            .as_deref()
+        {
             Some("normal") => 0,
             Some("fixed") | Some("constant") => 2,
             Some(_) => 1,
@@ -967,15 +1055,27 @@ pub fn parse_gacha(t: &str) -> Result<GachaData, String> {
         g.ad_toolbox_spin_interval = attr_i64(&gp, "adToolboxSpinInterval").unwrap_or(0);
         g.ftue_reward = child(&gp, "FTUEReward").map(|n| gacha_item(&n));
         for p in elems(&gp, "Pool") {
-            g.pools.push(GachaPool { id: attr(&p, "id").unwrap_or("").to_string(), items: elems(&p, "Item").map(|i| gacha_item(&i)).collect() });
+            g.pools.push(GachaPool {
+                id: attr(&p, "id").unwrap_or("").to_string(),
+                items: elems(&p, "Item").map(|i| gacha_item(&i)).collect(),
+            });
         }
     }
     Ok(g)
 }
 
 fn gradient(n: &Node) -> Gradient {
-    let f = |name: &str| child(n, name).and_then(|c| c.text()).and_then(|t| t.trim().parse::<f32>().ok()).unwrap_or(0.0);
-    Gradient { m: f("m"), c: f("c"), t: f("t") }
+    let f = |name: &str| {
+        child(n, name)
+            .and_then(|c| c.text())
+            .and_then(|t| t.trim().parse::<f32>().ok())
+            .unwrap_or(0.0)
+    };
+    Gradient {
+        m: f("m"),
+        c: f("c"),
+        t: f("t"),
+    }
 }
 
 pub fn parse_economy(t: &str) -> Result<Economy, String> {
@@ -994,23 +1094,43 @@ pub fn parse_economy(t: &str) -> Result<Economy, String> {
         e.powerup_ftue_unlock = child_value_i32(&f, "PowerupFTUEUnlock").unwrap_or(0);
         e.powerup_level_requirement = child_value_i32(&f, "PowerupLevelRequirement").unwrap_or(0);
         e.luxury_toolbox_ftue_unlock = child_value_i32(&f, "LuxuryToolboxFTUEUnlock").unwrap_or(0);
-        e.loading_ad_unlock_campaign_level = child_value_i32(&f, "LoadingAdUnlockCampaignLevel").unwrap_or(0);
+        e.loading_ad_unlock_campaign_level =
+            child_value_i32(&f, "LoadingAdUnlockCampaignLevel").unwrap_or(0);
         e.shop_toolbox_ad_unlock_rank = child_value_i32(&f, "ShopToolboxAdUnlockRank").unwrap_or(0);
     }
     if let Some(w) = child(&r, "WeeklyRetryCost") {
-        e.weekly_retry_cost = elems(&w, "repetition").map(|x| (attr_i32(&x, "value").unwrap_or(0), attr_i32(&x, "cost").unwrap_or(0))).collect();
+        e.weekly_retry_cost = elems(&w, "repetition")
+            .map(|x| {
+                (
+                    attr_i32(&x, "value").unwrap_or(0),
+                    attr_i32(&x, "cost").unwrap_or(0),
+                )
+            })
+            .collect();
     }
-    e.edit_license_cost = child(&r, "EditLicenseCost").and_then(|c| attr_i32(&c, "value")).unwrap_or(0);
+    e.edit_license_cost = child(&r, "EditLicenseCost")
+        .and_then(|c| attr_i32(&c, "value"))
+        .unwrap_or(0);
     if let Some(m) = child(&r, "MissingMaterialsConverter") {
         e.missing_materials_gems = elems(&m, "GemValue")
-            .map(|g| (attr(&g, "type").unwrap_or("").to_string(), attr_i32(&g, "gems").unwrap_or(0), attr_bool(&g, "roundUp").unwrap_or(false)))
+            .map(|g| {
+                (
+                    attr(&g, "type").unwrap_or("").to_string(),
+                    attr_i32(&g, "gems").unwrap_or(0),
+                    attr_bool(&g, "roundUp").unwrap_or(false),
+                )
+            })
             .collect();
     }
     if let Some(u) = child(&r, "UpgradeCost") {
         e.upgrade_cost_gradients = elems(&u, "Gradient").map(|g| gradient(&g)).collect();
-        for c in u.children().filter(|c| c.is_element() && c.tag_name().name().ends_with("CostWeight")) {
+        for c in u
+            .children()
+            .filter(|c| c.is_element() && c.tag_name().name().ends_with("CostWeight"))
+        {
             if let Some(v) = c.text().and_then(|t| t.trim().parse::<f32>().ok()) {
-                e.upgrade_cost_weights.insert(c.tag_name().name().to_string(), v);
+                e.upgrade_cost_weights
+                    .insert(c.tag_name().name().to_string(), v);
             }
         }
     }
@@ -1021,8 +1141,14 @@ pub fn parse_economy(t: &str) -> Result<Economy, String> {
         if let Some(g) = child(&b, "Gradient") {
             e.bird_ability_cost = gradient(&g);
         }
-        e.bird_ability_cost_before_race = child(&b, "CostBeforeRace").and_then(|c| c.text()).and_then(|t| t.trim().parse().ok()).unwrap_or(0);
-        e.bird_ability_max = child(&b, "MaxAbility").and_then(|c| c.text()).and_then(|t| t.trim().parse().ok()).unwrap_or(0);
+        e.bird_ability_cost_before_race = child(&b, "CostBeforeRace")
+            .and_then(|c| c.text())
+            .and_then(|t| t.trim().parse().ok())
+            .unwrap_or(0);
+        e.bird_ability_max = child(&b, "MaxAbility")
+            .and_then(|c| c.text())
+            .and_then(|t| t.trim().parse().ok())
+            .unwrap_or(0);
     }
     if let Some(g) = child(&r, "GemsRewards") {
         for c in g.children().filter(|c| c.is_element()) {
@@ -1033,7 +1159,10 @@ pub fn parse_economy(t: &str) -> Result<Economy, String> {
     }
     if let Some(en) = child(&r, "Earnings") {
         e.earnings_gradients = elems(&en, "Gradient").map(|g| gradient(&g)).collect();
-        for c in en.children().filter(|c| c.is_element() && c.tag_name().name() != "Gradient") {
+        for c in en
+            .children()
+            .filter(|c| c.is_element() && c.tag_name().name() != "Gradient")
+        {
             if let Some(v) = c.text().and_then(|t| t.trim().parse::<f32>().ok()) {
                 e.earnings.insert(c.tag_name().name().to_string(), v);
             }
@@ -1042,11 +1171,22 @@ pub fn parse_economy(t: &str) -> Result<Economy, String> {
         e.starting_gems = e.earnings.get("StartingGems").copied().unwrap_or(0.0) as i32;
     }
     if let Some(ro) = child(&r, "Roulette") {
-        for c in ro.children().filter(|c| c.is_element() && attr(c, "weight").is_some()) {
-            e.roulette.push((c.tag_name().name().to_string(), attr_f32(&c, "weight").unwrap_or(0.0), attr_f32(&c, "loyalty_bonus").unwrap_or(0.0)));
+        for c in ro
+            .children()
+            .filter(|c| c.is_element() && attr(c, "weight").is_some())
+        {
+            e.roulette.push((
+                c.tag_name().name().to_string(),
+                attr_f32(&c, "weight").unwrap_or(0.0),
+                attr_f32(&c, "loyalty_bonus").unwrap_or(0.0),
+            ));
         }
     }
-    e.unlock_all_episodes = child(&r, "EpisodeUnlocking").and_then(|c| child(&c, "UnlockAll")).and_then(|c| c.text()).map(|t| t.trim() == "true").unwrap_or(false);
+    e.unlock_all_episodes = child(&r, "EpisodeUnlocking")
+        .and_then(|c| child(&c, "UnlockAll"))
+        .and_then(|c| c.text())
+        .map(|t| t.trim() == "true")
+        .unwrap_or(false);
     if let Some(c) = child(&r, "Campaign") {
         e.campaign_repeat_reward = attr_bool(&c, "campaignRepeatReward").unwrap_or(false);
         e.cc_diff_limit = attr_i32(&c, "ccDiffLimit").unwrap_or(0);
@@ -1056,52 +1196,111 @@ pub fn parse_economy(t: &str) -> Result<Economy, String> {
             let list = elems(&sect, "Gift")
                 .map(|g| GiftChance {
                     chance: attr_f32(&g, "chance").unwrap_or(0.0),
-                    rewards: elems(&g, "Reward").map(|x| (attr(&x, "type").unwrap_or("").to_string(), attr(&x, "specific").unwrap_or("").to_string())).collect(),
+                    rewards: elems(&g, "Reward")
+                        .map(|x| {
+                            (
+                                attr(&x, "type").unwrap_or("").to_string(),
+                                attr(&x, "specific").unwrap_or("").to_string(),
+                            )
+                        })
+                        .collect(),
                 })
                 .collect();
-            e.gift_chances.insert(sect.tag_name().name().to_string(), list);
+            e.gift_chances
+                .insert(sect.tag_name().name().to_string(), list);
         }
     }
     if let Some(cc) = child(&r, "CurrencyConversion") {
         for conv in elems(&cc, "Conversion").filter(|c| attr(c, "id") == Some("SoftToHard")) {
             if let Some(rates) = child(&conv, "Rates") {
-                e.soft_to_hard = elems(&rates, "Rate").map(|x| (attr_i32(&x, "sourceAmount").unwrap_or(0), attr_i32(&x, "targetAmount").unwrap_or(0))).collect();
+                e.soft_to_hard = elems(&rates, "Rate")
+                    .map(|x| {
+                        (
+                            attr_i32(&x, "sourceAmount").unwrap_or(0),
+                            attr_i32(&x, "targetAmount").unwrap_or(0),
+                        )
+                    })
+                    .collect();
             }
         }
     }
     if let Some(ec) = child(&r, "EnergyCost") {
         e.energy_cost = elems(&ec, "Cost")
-            .map(|c| (attr(&c, "type").unwrap_or("").to_string(), attr(&c, "difficulty").unwrap_or("").to_string(), attr_i32(&c, "energyCost").unwrap_or(1)))
+            .map(|c| {
+                (
+                    attr(&c, "type").unwrap_or("").to_string(),
+                    attr(&c, "difficulty").unwrap_or("").to_string(),
+                    attr_i32(&c, "energyCost").unwrap_or(1),
+                )
+            })
             .collect();
     }
-    e.telepod_lockout = child(&r, "Telepods").and_then(|c| attr_i64(&c, "telepodLockOut")).unwrap_or(0);
+    e.telepod_lockout = child(&r, "Telepods")
+        .and_then(|c| attr_i64(&c, "telepodLockOut"))
+        .unwrap_or(0);
     if let Some(s) = child(&r, "Score") {
         e.score_multiplier = attr_f32(&s, "fMultiplier").unwrap_or(0.0);
         e.score_addition = attr_f32(&s, "fAddition").unwrap_or(0.0);
-        e.star_multipliers = [attr_f32(&s, "fOneStarMultiplier").unwrap_or(1.0), attr_f32(&s, "fTwoStarMultiplier").unwrap_or(1.0), attr_f32(&s, "fThreeStarMultiplier").unwrap_or(1.0)];
+        e.star_multipliers = [
+            attr_f32(&s, "fOneStarMultiplier").unwrap_or(1.0),
+            attr_f32(&s, "fTwoStarMultiplier").unwrap_or(1.0),
+            attr_f32(&s, "fThreeStarMultiplier").unwrap_or(1.0),
+        ];
     }
-    e.starter_bundle_unlock_rank = child(&r, "StarterBundle").and_then(|c| attr_i32(&c, "unlockRank")).unwrap_or(0);
-    e.blueprint_conversion_multiplier = child(&r, "BlueprintConversion").and_then(|c| attr_f32(&c, "multiplier")).unwrap_or(1.0);
+    e.starter_bundle_unlock_rank = child(&r, "StarterBundle")
+        .and_then(|c| attr_i32(&c, "unlockRank"))
+        .unwrap_or(0);
+    e.blueprint_conversion_multiplier = child(&r, "BlueprintConversion")
+        .and_then(|c| attr_f32(&c, "multiplier"))
+        .unwrap_or(1.0);
     if let Some(da) = child(&r, "DifficultyAdjust") {
-        e.difficulty_adjust = elems(&da, "Difficulty").map(|x| (attr(&x, "value").unwrap_or("").to_string(), attr_i32(&x, "relativeCC").unwrap_or(0))).collect();
+        e.difficulty_adjust = elems(&da, "Difficulty")
+            .map(|x| {
+                (
+                    attr(&x, "value").unwrap_or("").to_string(),
+                    attr_i32(&x, "relativeCC").unwrap_or(0),
+                )
+            })
+            .collect();
     }
     if let Some(ai) = child(&r, "AISkill") {
         if let Some(rc) = child(&ai, "Race") {
-            e.ai_skill_race = (attr_f32(&rc, "min").unwrap_or(0.0), attr_f32(&rc, "max").unwrap_or(0.0));
+            e.ai_skill_race = (
+                attr_f32(&rc, "min").unwrap_or(0.0),
+                attr_f32(&rc, "max").unwrap_or(0.0),
+            );
         }
         if let Some(v) = child(&ai, "SkillVariance") {
-            e.ai_skill_variance = (attr_f32(&v, "min").unwrap_or(0.0), attr_f32(&v, "max").unwrap_or(0.0));
+            e.ai_skill_variance = (
+                attr_f32(&v, "min").unwrap_or(0.0),
+                attr_f32(&v, "max").unwrap_or(0.0),
+            );
         }
         if let Some(sb) = child(&ai, "SkillBase") {
-            e.ai_skill_base = elems(&sb, "Difficulty").map(|x| (attr(&x, "value").unwrap_or("").to_string(), attr_f32(&x, "skillBase").unwrap_or(0.0))).collect();
+            e.ai_skill_base = elems(&sb, "Difficulty")
+                .map(|x| {
+                    (
+                        attr(&x, "value").unwrap_or("").to_string(),
+                        attr_f32(&x, "skillBase").unwrap_or(0.0),
+                    )
+                })
+                .collect();
         }
     }
-    e.mega_coin = child(&r, "MegaCoin").and_then(|c| attr_i32(&c, "value")).unwrap_or(0);
+    e.mega_coin = child(&r, "MegaCoin")
+        .and_then(|c| attr_i32(&c, "value"))
+        .unwrap_or(0);
     if let Some(s) = child(&r, "EndOfSessionAd") {
-        e.end_of_session_ad = (attr_i64(&s, "rewardDelay").unwrap_or(0), attr_i32(&s, "energyReward").unwrap_or(0), attr_i32(&s, "energyTrigger").unwrap_or(0));
+        e.end_of_session_ad = (
+            attr_i64(&s, "rewardDelay").unwrap_or(0),
+            attr_i32(&s, "energyReward").unwrap_or(0),
+            attr_i32(&s, "energyTrigger").unwrap_or(0),
+        );
     }
     if let Some(c) = child(&r, "RaceAbilityCosts") {
-        e.race_ability_costs = elems(&c, "Cost").filter_map(|x| attr_i32(&x, "value")).collect();
+        e.race_ability_costs = elems(&c, "Cost")
+            .filter_map(|x| attr_i32(&x, "value"))
+            .collect();
     }
     Ok(e)
 }
@@ -1111,24 +1310,69 @@ pub fn parse_char_levelling(t: &str) -> Result<CharacterLevelling, String> {
     let wrapped = format!("<W>{t}</W>");
     let d = doc(&wrapped)?;
     let mut c = CharacterLevelling::default();
-    let list = |name: &str| d.descendants().find(|n| n.is_element() && n.tag_name().name() == name);
+    let list = |name: &str| {
+        d.descendants()
+            .find(|n| n.is_element() && n.tag_name().name() == name)
+    };
     if let Some(l) = list("Levels") {
-        c.thresholds = elems(&l, "Threshold").map(|n| (attr_i32(&n, "xp").unwrap_or(0), attr_i32(&n, "level").unwrap_or(0))).collect();
+        c.thresholds = elems(&l, "Threshold")
+            .map(|n| {
+                (
+                    attr_i32(&n, "xp").unwrap_or(0),
+                    attr_i32(&n, "level").unwrap_or(0),
+                )
+            })
+            .collect();
     }
     if let Some(n) = list("Race") {
-        c.race = elems(&n, "Reward").map(|x| (attr_i32(&x, "position").unwrap_or(0), attr_i32(&x, "xp").unwrap_or(0))).collect();
+        c.race = elems(&n, "Reward")
+            .map(|x| {
+                (
+                    attr_i32(&x, "position").unwrap_or(0),
+                    attr_i32(&x, "xp").unwrap_or(0),
+                )
+            })
+            .collect();
     }
     if let Some(n) = list("TimeTrial") {
-        c.time_trial = elems(&n, "Reward").map(|x| (attr_f32(&x, "time_diff").unwrap_or(0.0), attr_i32(&x, "xp").unwrap_or(0))).collect();
+        c.time_trial = elems(&n, "Reward")
+            .map(|x| {
+                (
+                    attr_f32(&x, "time_diff").unwrap_or(0.0),
+                    attr_i32(&x, "xp").unwrap_or(0),
+                )
+            })
+            .collect();
     }
     if let Some(n) = list("FruitRush") {
-        c.fruit_rush = elems(&n, "Reward").map(|x| (attr_f32(&x, "remaining_fruit_proportion").unwrap_or(0.0), attr_i32(&x, "xp").unwrap_or(0))).collect();
+        c.fruit_rush = elems(&n, "Reward")
+            .map(|x| {
+                (
+                    attr_f32(&x, "remaining_fruit_proportion").unwrap_or(0.0),
+                    attr_i32(&x, "xp").unwrap_or(0),
+                )
+            })
+            .collect();
     }
     if let Some(n) = list("BossBattle") {
-        c.boss_battle = elems(&n, "Reward").map(|x| (attr_i32(&x, "position").unwrap_or(0), attr_i32(&x, "xp").unwrap_or(0))).collect();
+        c.boss_battle = elems(&n, "Reward")
+            .map(|x| {
+                (
+                    attr_i32(&x, "position").unwrap_or(0),
+                    attr_i32(&x, "xp").unwrap_or(0),
+                )
+            })
+            .collect();
     }
     if let Some(n) = list("ChallengeMode") {
-        c.challenge_mode = elems(&n, "Reward").map(|x| (attr_i32(&x, "stars").unwrap_or(0), attr_i32(&x, "xp").unwrap_or(0))).collect();
+        c.challenge_mode = elems(&n, "Reward")
+            .map(|x| {
+                (
+                    attr_i32(&x, "stars").unwrap_or(0),
+                    attr_i32(&x, "xp").unwrap_or(0),
+                )
+            })
+            .collect();
     }
     Ok(c)
 }
@@ -1148,7 +1392,9 @@ pub fn parse_achievements(t: &str) -> Result<Vec<AchievementDef>, String> {
 
 pub fn parse_challenges(t: &str) -> Result<Vec<ChallengeDef>, String> {
     let d = doc(t)?;
-    let Some(c) = child(&d.root_element(), "Challenges") else { return Ok(vec![]) };
+    let Some(c) = child(&d.root_element(), "Challenges") else {
+        return Ok(vec![]);
+    };
     Ok(c.children()
         .filter(|n| n.is_element())
         .map(|n| ChallengeDef {
@@ -1169,7 +1415,14 @@ pub fn parse_episode_config(t: &str) -> Result<Vec<EpisodeConfig>, String> {
             powerup_kart: attr(&e, "powerup_kart").unwrap_or("").to_string(),
             energy_cost: attr_i32(&e, "energy_cost").unwrap_or(1),
             kart_pack: attr(&e, "kart_pack").unwrap_or("").to_string(),
-            tiers: elems(&e, "Tier").map(|tr| tr.children().filter(|c| c.is_element()).filter_map(|c| attr(&c, "m_cEventDefinitionFile").map(|s| s.to_string())).collect()).collect(),
+            tiers: elems(&e, "Tier")
+                .map(|tr| {
+                    tr.children()
+                        .filter(|c| c.is_element())
+                        .filter_map(|c| attr(&c, "m_cEventDefinitionFile").map(|s| s.to_string()))
+                        .collect()
+                })
+                .collect(),
         })
         .collect())
 }
@@ -1177,15 +1430,28 @@ pub fn parse_episode_config(t: &str) -> Result<Vec<EpisodeConfig>, String> {
 pub fn parse_mp_rank(t: &str) -> Result<MpRankCfg, String> {
     // three top level elements (SPRank_Config, TBMRank_Config, SBMRank_Config) - parse them one by one
     let mut m = MpRankCfg::default();
-    for (tag, dst) in [("SPRank_Config", 0), ("TBMRank_Config", 1), ("SBMRank_Config", 2)] {
-        let (Some(a), Some(b)) = (t.find(&format!("<{tag}>")), t.find(&format!("</{tag}>"))) else { continue };
+    for (tag, dst) in [
+        ("SPRank_Config", 0),
+        ("TBMRank_Config", 1),
+        ("SBMRank_Config", 2),
+    ] {
+        let (Some(a), Some(b)) = (t.find(&format!("<{tag}>")), t.find(&format!("</{tag}>"))) else {
+            continue;
+        };
         let frag = &t[a..b + tag.len() + 3];
         let d = doc(frag)?;
         let list: Vec<(String, i32)> = d
             .root_element()
             .children()
             .filter(|c| c.is_element())
-            .map(|c| (attr(&c, "name").unwrap_or_else(|| c.tag_name().name()).to_string(), attr_i32(&c, "value").unwrap_or(0)))
+            .map(|c| {
+                (
+                    attr(&c, "name")
+                        .unwrap_or_else(|| c.tag_name().name())
+                        .to_string(),
+                    attr_i32(&c, "value").unwrap_or(0),
+                )
+            })
             .collect();
         match dst {
             0 => m.sp_rank = list,
@@ -1198,7 +1464,13 @@ pub fn parse_mp_rank(t: &str) -> Result<MpRankCfg, String> {
 
 pub fn parse_track_times(t: &str) -> Result<Vec<Vec<f32>>, String> {
     let d = doc(t)?;
-    Ok(elems(&d.root_element(), "Episode").map(|e| elems(&e, "Tier").filter_map(|x| attr_f32(&x, "time")).collect()).collect())
+    Ok(elems(&d.root_element(), "Episode")
+        .map(|e| {
+            elems(&e, "Tier")
+                .filter_map(|x| attr_f32(&x, "time"))
+                .collect()
+        })
+        .collect())
 }
 
 pub fn parse_daily_races(t: &str) -> Result<DailyRaces, String> {
@@ -1219,14 +1491,21 @@ pub fn parse_daily_races(t: &str) -> Result<DailyRaces, String> {
             }
             if let Some(mr) = child(&x, "MilestoneRewards") {
                 for m in elems(&mr, "Milestone") {
-                    item.milestones.push((attr_i32(&m, "score").unwrap_or(0), elems(&m, "Reward").map(|y| Reward::parse(&y)).collect()));
+                    item.milestones.push((
+                        attr_i32(&m, "score").unwrap_or(0),
+                        elems(&m, "Reward").map(|y| Reward::parse(&y)).collect(),
+                    ));
                 }
             }
             dr.rewards.push(item);
         }
     }
     if let Some(m) = child(&r, "Multiplier") {
-        dr.multiplier_easy_medium_hard = (attr_i32(&m, "easy").unwrap_or(1), attr_i32(&m, "medium").unwrap_or(2), attr_i32(&m, "hard").unwrap_or(3));
+        dr.multiplier_easy_medium_hard = (
+            attr_i32(&m, "easy").unwrap_or(1),
+            attr_i32(&m, "medium").unwrap_or(2),
+            attr_i32(&m, "hard").unwrap_or(3),
+        );
     }
     Ok(dr)
 }
@@ -1234,7 +1513,10 @@ pub fn parse_daily_races(t: &str) -> Result<DailyRaces, String> {
 pub fn parse_kart_type(t: &str) -> Result<KartTypeFile, String> {
     let d = doc(t)?;
     let r = d.root_element();
-    let mut f = KartTypeFile { id: attr(&r, "ID").unwrap_or("").to_string(), karts: vec![] };
+    let mut f = KartTypeFile {
+        id: attr(&r, "ID").unwrap_or("").to_string(),
+        karts: vec![],
+    };
     for k in elems(&r, "Kart") {
         f.karts.push(KartTypeKart {
             id: attr(&k, "ID").unwrap_or("").to_string(),
@@ -1242,9 +1524,19 @@ pub fn parse_kart_type(t: &str) -> Result<KartTypeFile, String> {
             tier: attr_i32(&k, "tier").unwrap_or(0),
             upgrades_to: attr(&k, "upgrades_to").unwrap_or("").to_string(),
             energy: attr_i32(&k, "energy").unwrap_or(0),
-            num_upgrade_levels: child(&k, "NumUpgradeLevels").and_then(|c| c.text()).and_then(|t| t.trim().parse().ok()).unwrap_or(0),
-            cost_type: child(&k, "CostType").and_then(|c| c.text()).unwrap_or("").trim().to_string(),
-            cost_amount: child(&k, "CostAmount").and_then(|c| c.text()).and_then(|t| t.trim().parse().ok()).unwrap_or(0),
+            num_upgrade_levels: child(&k, "NumUpgradeLevels")
+                .and_then(|c| c.text())
+                .and_then(|t| t.trim().parse().ok())
+                .unwrap_or(0),
+            cost_type: child(&k, "CostType")
+                .and_then(|c| c.text())
+                .unwrap_or("")
+                .trim()
+                .to_string(),
+            cost_amount: child(&k, "CostAmount")
+                .and_then(|c| c.text())
+                .and_then(|t| t.trim().parse().ok())
+                .unwrap_or(0),
         });
     }
     Ok(f)
@@ -1252,9 +1544,21 @@ pub fn parse_kart_type(t: &str) -> Result<KartTypeFile, String> {
 
 pub fn parse_ftue(t: &str) -> Result<Vec<FtueState>, String> {
     let d = doc(t)?;
-    let split = |s: Option<&str>| -> Vec<String> { s.map(|s| s.split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect()).unwrap_or_default() };
+    let split = |s: Option<&str>| -> Vec<String> {
+        s.map(|s| {
+            s.split(',')
+                .map(|x| x.trim().to_string())
+                .filter(|x| !x.is_empty())
+                .collect()
+        })
+        .unwrap_or_default()
+    };
     Ok(elems(&d.root_element(), "State")
-        .map(|s| FtueState { name: attr(&s, "name").unwrap_or("").to_string(), previous_states: split(attr(&s, "previousStates")), prerequisites: split(attr(&s, "prerequisites")) })
+        .map(|s| FtueState {
+            name: attr(&s, "name").unwrap_or("").to_string(),
+            previous_states: split(attr(&s, "previousStates")),
+            prerequisites: split(attr(&s, "prerequisites")),
+        })
         .collect())
 }
 
@@ -1274,35 +1578,74 @@ pub fn parse_migration(t: &str) -> Result<MigrationRewards, String> {
         }
     }
     if let Some(kc) = child(&r, "KartConversion") {
-        m.kart_gems = elems(&kc, "Kart").map(|k| (attr(&k, "old").unwrap_or("").to_string(), attr_i32(&k, "gems").unwrap_or(0))).collect();
+        m.kart_gems = elems(&kc, "Kart")
+            .map(|k| {
+                (
+                    attr(&k, "old").unwrap_or("").to_string(),
+                    attr_i32(&k, "gems").unwrap_or(0),
+                )
+            })
+            .collect();
     }
     Ok(m)
 }
 
 pub fn parse_features(t: &str) -> Result<Vec<(String, bool)>, String> {
     let d = doc(t)?;
-    Ok(d.descendants().filter(|n| n.is_element() && n.tag_name().name() == "Setting").map(|s| (attr(&s, "feature").unwrap_or("").to_string(), attr_bool(&s, "enabled").unwrap_or(false))).collect())
+    Ok(d.descendants()
+        .filter(|n| n.is_element() && n.tag_name().name() == "Setting")
+        .map(|s| {
+            (
+                attr(&s, "feature").unwrap_or("").to_string(),
+                attr_bool(&s, "enabled").unwrap_or(false),
+            )
+        })
+        .collect())
 }
 
 pub fn parse_tracklist(t: &str) -> Result<Vec<(i32, Vec<i32>)>, String> {
     let d = doc(t)?;
     let r = d.root_element();
-    Ok(elems(&r, "Theme").map(|th| (attr_i32(&th, "num").unwrap_or(0), elems(&th, "Run").filter_map(|x| attr_i32(&x, "num")).collect())).collect())
+    Ok(elems(&r, "Theme")
+        .map(|th| {
+            (
+                attr_i32(&th, "num").unwrap_or(0),
+                elems(&th, "Run")
+                    .filter_map(|x| attr_i32(&x, "num"))
+                    .collect(),
+            )
+        })
+        .collect())
 }
 
 pub fn parse_newsfeed(t: &str) -> Result<Vec<(String, i32)>, String> {
     // spacingFormat="<<  %s  <<" has raw `<` inside an attribute value (the original reader accepts it)
     let fixed = t.replace("<<", "&lt;&lt;");
     let d = doc(&fixed)?;
-    Ok(elems(&d.root_element(), "String").map(|s| (attr(&s, "string").unwrap_or("").to_string(), attr_i32(&s, "weighting").unwrap_or(1))).collect())
+    Ok(elems(&d.root_element(), "String")
+        .map(|s| {
+            (
+                attr(&s, "string").unwrap_or("").to_string(),
+                attr_i32(&s, "weighting").unwrap_or(1),
+            )
+        })
+        .collect())
 }
 
 pub fn parse_types(t: &str) -> Result<HashMap<(String, String), String>, String> {
     let d = doc(t)?;
     let mut m = HashMap::new();
     for e in elems(&d.root_element(), "Entry") {
-        if let Some(img) = elems(&e, "Images").find_map(|i| attr(&i, "Medium").map(|s| s.to_string())) {
-            m.insert((attr(&e, "Type").unwrap_or("").to_string(), attr(&e, "SubType").unwrap_or("").to_string()), img);
+        if let Some(img) =
+            elems(&e, "Images").find_map(|i| attr(&i, "Medium").map(|s| s.to_string()))
+        {
+            m.insert(
+                (
+                    attr(&e, "Type").unwrap_or("").to_string(),
+                    attr(&e, "SubType").unwrap_or("").to_string(),
+                ),
+                img,
+            );
         }
     }
     Ok(m)
@@ -1311,7 +1654,19 @@ pub fn parse_types(t: &str) -> Result<HashMap<(String, String), String>, String>
 pub fn parse_lmp(t: &str) -> Result<Vec<(String, Vec<(String, i32)>)>, String> {
     let d = doc(t)?;
     Ok(elems(&d.root_element(), "Episode")
-        .map(|e| (attr(&e, "theme").unwrap_or("").to_string(), elems(&e, "Track").map(|x| (attr(&x, "trackName").unwrap_or("").to_string(), attr_i32(&x, "trackNumber").unwrap_or(0))).collect()))
+        .map(|e| {
+            (
+                attr(&e, "theme").unwrap_or("").to_string(),
+                elems(&e, "Track")
+                    .map(|x| {
+                        (
+                            attr(&x, "trackName").unwrap_or("").to_string(),
+                            attr_i32(&x, "trackNumber").unwrap_or(0),
+                        )
+                    })
+                    .collect(),
+            )
+        })
         .collect())
 }
 
@@ -1319,8 +1674,17 @@ pub fn parse_unlock_info(t: &str) -> Result<Vec<(Vec<String>, i32)>, String> {
     let d = doc(t)?;
     Ok(elems(&d.root_element(), "Unlock")
         .map(|u| {
-            let items = child(&u, "UnlockItems").and_then(|c| c.text()).unwrap_or("").split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
-            let n = child(&u, "IntNumberOFUnlocks").and_then(|c| c.text()).and_then(|t| t.trim().parse().ok()).unwrap_or(0);
+            let items = child(&u, "UnlockItems")
+                .and_then(|c| c.text())
+                .unwrap_or("")
+                .split(',')
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .collect();
+            let n = child(&u, "IntNumberOFUnlocks")
+                .and_then(|c| c.text())
+                .and_then(|t| t.trim().parse().ok())
+                .unwrap_or(0);
             (items, n)
         })
         .collect())
@@ -1329,7 +1693,9 @@ pub fn parse_unlock_info(t: &str) -> Result<Vec<(Vec<String>, i32)>, String> {
 pub fn parse_tournaments(t: &str) -> Result<Vec<TournamentDef>, String> {
     let d = doc(t)?;
     Ok(d.descendants()
-        .filter(|n| n.is_element() && n.tag_name().name() == "Tournament" && attr(n, "ID").is_some())
+        .filter(|n| {
+            n.is_element() && n.tag_name().name() == "Tournament" && attr(n, "ID").is_some()
+        })
         .map(|n| TournamentDef {
             id: attr(&n, "ID").unwrap_or("").to_string(),
             start: attr_i64(&n, "Start").unwrap_or(0) as u64,
@@ -1342,5 +1708,7 @@ pub fn parse_tournaments(t: &str) -> Result<Vec<TournamentDef>, String> {
 
 pub fn parse_tournament_types(t: &str) -> Result<Vec<String>, String> {
     let d = doc(t)?;
-    Ok(elems(&d.root_element(), "Tournament").map(|n| attr(&n, "type").unwrap_or("").to_string()).collect())
+    Ok(elems(&d.root_element(), "Tournament")
+        .map(|n| attr(&n, "type").unwrap_or("").to_string())
+        .collect())
 }

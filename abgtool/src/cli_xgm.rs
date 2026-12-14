@@ -31,12 +31,19 @@ fn load(path: &str) -> Result<Xgm, String> {
 }
 
 fn walk(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), String> {
-    let mut entries: Vec<_> = fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))?.flatten().map(|e| e.path()).collect();
+    let mut entries: Vec<_> = fs::read_dir(dir)
+        .map_err(|e| format!("{}: {e}", dir.display()))?
+        .flatten()
+        .map(|e| e.path())
+        .collect();
     entries.sort();
     for p in entries {
         if p.is_dir() {
             walk(&p, out)?;
-        } else if p.extension().map_or(false, |e| e.eq_ignore_ascii_case("xgm")) {
+        } else if p
+            .extension()
+            .map_or(false, |e| e.eq_ignore_ascii_case("xgm"))
+        {
             out.push(p);
         }
     }
@@ -59,15 +66,34 @@ fn bounds(x: &Xgm) -> ([f32; 3], [f32; 3]) {
 
 fn info(path: &str) -> Result<(), String> {
     let x = load(path)?;
-    println!("version 0x{:08X}, {} chunks, {} meshes, {} materials, {} skeletons, {} nodes", x.version, x.chunks.len(), x.meshes.len(), x.materials.len(), x.skeletons.len(), x.nodes.len());
+    println!(
+        "version 0x{:08X}, {} chunks, {} meshes, {} materials, {} skeletons, {} nodes",
+        x.version,
+        x.chunks.len(),
+        x.meshes.len(),
+        x.materials.len(),
+        x.skeletons.len(),
+        x.nodes.len()
+    );
     let mut ids: BTreeMap<u32, usize> = BTreeMap::new();
     for c in &x.chunks {
         *ids.entry(c.id & 0xFFFF).or_default() += 1;
     }
-    println!("chunk ids: {}", ids.iter().map(|(k, v)| format!("0x{k:02X}x{v}")).collect::<Vec<_>>().join(" "));
+    println!(
+        "chunk ids: {}",
+        ids.iter()
+            .map(|(k, v)| format!("0x{k:02X}x{v}"))
+            .collect::<Vec<_>>()
+            .join(" ")
+    );
     let (lo, hi) = bounds(&x);
     if lo[0] <= hi[0] {
-        println!("model bbox {lo:?} .. {hi:?} size {:.3} x {:.3} x {:.3}", hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
+        println!(
+            "model bbox {lo:?} .. {hi:?} size {:.3} x {:.3} x {:.3}",
+            hi[0] - lo[0],
+            hi[1] - lo[1],
+            hi[2] - lo[2]
+        );
     }
     for (i, m) in x.meshes.iter().enumerate() {
         println!(
@@ -79,11 +105,34 @@ fn info(path: &str) -> Result<(), String> {
                 "  flags 0x{:X}, radius {:.3}, uv scale {:?} bias {:?}, normals {}, colors {}, uvs {}, uvs2 {}, tangents {}",
                 m.mesh_flags, m.radius, m.uv_scale, m.uv_bias, m.normals.len(), m.colors.len(), m.uvs.len(), m.uvs2.len(), m.tangents.len()
             );
-            println!("  mesh matrix {:?} anim_matrix {:?}", m.matrix, m.anim_matrix);
-            println!("  elements: {}", m.elements.iter().map(|e| format!("(type 0x{:X} usage {}.{} @{})", e.kind, e.usage, e.usage_index, e.offset)).collect::<Vec<_>>().join(" "));
+            println!(
+                "  mesh matrix {:?} anim_matrix {:?}",
+                m.matrix, m.anim_matrix
+            );
+            println!(
+                "  elements: {}",
+                m.elements
+                    .iter()
+                    .map(|e| format!(
+                        "(type 0x{:X} usage {}.{} @{})",
+                        e.kind, e.usage, e.usage_index, e.offset
+                    ))
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            );
             for (si, s) in m.submeshes.iter().enumerate() {
-                let mat = s.material.and_then(|i| x.materials.get(i).map(|m| format!("{i}:{}", m.name))).unwrap_or_else(|| "-".into());
-                println!("  part {si}: {} tris @ index {}, vertices {}+{}, skinned {}, material {mat}", s.tri_count, s.first_index, s.first_vertex, s.vertex_count, s.skinned());
+                let mat = s
+                    .material
+                    .and_then(|i| x.materials.get(i).map(|m| format!("{i}:{}", m.name)))
+                    .unwrap_or_else(|| "-".into());
+                println!(
+                    "  part {si}: {} tris @ index {}, vertices {}+{}, skinned {}, material {mat}",
+                    s.tri_count,
+                    s.first_index,
+                    s.first_vertex,
+                    s.vertex_count,
+                    s.skinned()
+                );
             }
             if let Some(k) = &m.skin {
                 println!("  skin: {} bones, {} skinned vertices, {} blocks, {} weight bytes, flags {:?}, skeleton {:?}", k.num_bones, k.skinned_vertices, k.blocks.len(), k.weight_bytes, k.flags, m.skeleton);
@@ -97,16 +146,27 @@ fn info(path: &str) -> Result<(), String> {
         );
     }
     for (i, s) in x.skeletons.iter().enumerate() {
-        println!("skeleton {i}: {} bones, physique type {} frames {}", s.bones.len(), s.physique_type, s.physique_frames);
+        println!(
+            "skeleton {i}: {} bones, physique type {} frames {}",
+            s.bones.len(),
+            s.physique_type,
+            s.physique_frames
+        );
         for (b, bone) in s.bones.iter().enumerate() {
             println!(
                 "  bone {b:2} {:<18} parent {:>4} rest pos {:?} rot {:?}",
-                bone.name, bone.parent.map_or("-".to_string(), |p| p.to_string()), bone.rest_position, bone.rest_rotation
+                bone.name,
+                bone.parent.map_or("-".to_string(), |p| p.to_string()),
+                bone.rest_position,
+                bone.rest_rotation
             );
         }
     }
     for n in &x.nodes {
-        println!("node {:<22} pos {:?} rot {:?} (engine {:?}) scale {:?} frames {}", n.name, n.position, n.rotation, n.rotation_engine, n.scale, n.frames);
+        println!(
+            "node {:<22} pos {:?} rot {:?} (engine {:?}) scale {:?} frames {}",
+            n.name, n.position, n.rotation, n.rotation_engine, n.scale, n.frames
+        );
     }
     for (id, name) in &x.collisions {
         println!("collision chunk 0x{id:02X} \"{name}\"");
@@ -119,7 +179,11 @@ fn obj(path: &str, out: &str) -> Result<(), String> {
     let mut text = xgm::to_obj(&x);
     let mtl_path = Path::new(out).with_extension("mtl");
     if !x.materials.is_empty() {
-        let name = mtl_path.file_name().and_then(|n| n.to_str()).unwrap_or("model.mtl").to_string();
+        let name = mtl_path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("model.mtl")
+            .to_string();
         text = text.replacen("mtllib model.mtl", &format!("mtllib {name}"), 1);
         fs::write(&mtl_path, xgm::to_mtl(&x)).map_err(|e| e.to_string())?;
     }
@@ -153,7 +217,11 @@ fn skin(path: &str) -> Result<(), String> {
         let names: Vec<String> = bones
             .iter()
             .map(|(b, n)| {
-                let nm = m.skeleton.and_then(|s| x.skeletons[s].bones.get(*b as usize)).map(|b| b.name.clone()).unwrap_or_default();
+                let nm = m
+                    .skeleton
+                    .and_then(|s| x.skeletons[s].bones.get(*b as usize))
+                    .map(|b| b.name.clone())
+                    .unwrap_or_default();
                 format!("{b}:{nm}({n})")
             })
             .collect();
@@ -171,7 +239,8 @@ fn scan(dir: &str) -> Result<(), String> {
     let mut platforms: BTreeMap<u16, usize> = BTreeMap::new();
     let mut layouts: BTreeMap<String, usize> = BTreeMap::new();
     let (mut ok, mut failed, mut no_mesh, mut invalid) = (0usize, 0usize, 0usize, 0usize);
-    let (mut verts, mut tris, mut skinned_meshes, mut skel, mut mats, mut nodes, mut nan) = (0usize, 0usize, 0usize, 0usize, 0usize, 0usize, 0usize);
+    let (mut verts, mut tris, mut skinned_meshes, mut skel, mut mats, mut nodes, mut nan) =
+        (0usize, 0usize, 0usize, 0usize, 0usize, 0usize, 0usize);
     let mut max_infl = 0usize;
     for file in &files {
         let data = match fs::read(file) {
@@ -204,10 +273,21 @@ fn scan(dir: &str) -> Result<(), String> {
                         skinned_meshes += 1;
                     }
                     if m.platform == 6 {
-                        let key = m.elements.iter().map(|e| format!("{}.{}:0x{:X}", e.usage, e.usage_index, e.kind)).collect::<Vec<_>>().join(" ");
-                        *layouts.entry(format!("stride {} flags {} [{key}]", m.stride, m.mesh_flags)).or_default() += 1;
+                        let key = m
+                            .elements
+                            .iter()
+                            .map(|e| format!("{}.{}:0x{:X}", e.usage, e.usage_index, e.kind))
+                            .collect::<Vec<_>>()
+                            .join(" ");
+                        *layouts
+                            .entry(format!(
+                                "stride {} flags {} [{key}]",
+                                m.stride, m.mesh_flags
+                            ))
+                            .or_default() += 1;
                     }
-                    max_infl = max_infl.max(m.influences.iter().copied().max().unwrap_or(0) as usize);
+                    max_infl =
+                        max_infl.max(m.influences.iter().copied().max().unwrap_or(0) as usize);
                     if m.positions.iter().any(|p| p.iter().any(|v| !v.is_finite())) {
                         nan += 1;
                     }
@@ -228,7 +308,14 @@ fn scan(dir: &str) -> Result<(), String> {
         }
     }
     println!("files {}: parsed {ok}, failed {failed}, without a mesh chunk {no_mesh}, meshes failing validation {invalid}, meshes with NaN {nan}", files.len());
-    println!("versions: {}", versions.iter().map(|(k, v)| format!("0x{k:08X}:{v}")).collect::<Vec<_>>().join(" "));
+    println!(
+        "versions: {}",
+        versions
+            .iter()
+            .map(|(k, v)| format!("0x{k:08X}:{v}"))
+            .collect::<Vec<_>>()
+            .join(" ")
+    );
     println!("mesh platforms (id: meshes): {platforms:?}");
     println!("totals: {verts} vertices, {tris} triangles, {skinned_meshes} skinned meshes (max influences {max_infl}), {skel} skeletons, {mats} materials, {nodes} nodes");
     println!("vertex strides (stride: meshes): {strides:?}");
@@ -236,7 +323,14 @@ fn scan(dir: &str) -> Result<(), String> {
     for (k, v) in &layouts {
         println!("  {v:5} x {k}");
     }
-    println!("chunk ids (id: count): {}", chunk_ids.iter().map(|(k, v)| format!("0x{k:02X}:{v}")).collect::<Vec<_>>().join(" "));
+    println!(
+        "chunk ids (id: count): {}",
+        chunk_ids
+            .iter()
+            .map(|(k, v)| format!("0x{k:02X}:{v}"))
+            .collect::<Vec<_>>()
+            .join(" ")
+    );
     Ok(())
 }
 
@@ -246,6 +340,13 @@ fn kart_check(root: &str) -> Result<(), String> {
     for p in &problems {
         println!("PROBLEM {p}");
     }
-    println!("{checked} kart variants (folder x LOD) checked, {} problems", problems.len());
-    if problems.is_empty() { Ok(()) } else { Err(format!("{} problems", problems.len())) }
+    println!(
+        "{checked} kart variants (folder x LOD) checked, {} problems",
+        problems.len()
+    );
+    if problems.is_empty() {
+        Ok(())
+    } else {
+        Err(format!("{} problems", problems.len()))
+    }
 }

@@ -331,7 +331,11 @@ fn next_tag(src: &str, from: usize) -> Option<Tag<'_>> {
             j += 1;
         }
     }
-    Some(Tag { name, attrs, end: j })
+    Some(Tag {
+        name,
+        attrs,
+        end: j,
+    })
 }
 
 impl EventHeader {
@@ -406,7 +410,16 @@ impl EventHeader {
                     if let Some(v) = t.attr("ai_upgrade") {
                         h.ai_upgrade = atoi(v);
                     }
-                    for (k, n) in ["timer_veryeasy", "timer_easy", "timer_medium", "timer_hard", "timer_impossible"].iter().enumerate() {
+                    for (k, n) in [
+                        "timer_veryeasy",
+                        "timer_easy",
+                        "timer_medium",
+                        "timer_hard",
+                        "timer_impossible",
+                    ]
+                    .iter()
+                    .enumerate()
+                    {
                         if let Some(v) = t.attr(n) {
                             h.timer[k] = strtod(v);
                         }
@@ -644,7 +657,8 @@ pub fn check_game_over_condition(locals: &[LocalPlayerStatus]) -> bool {
     }
     let mut done = 0usize;
     for l in &locals[..n] {
-        let d = l.car_4d4_set || (!l.finish_line_crossed && !l.mode_state_running) || !l.car_1ae8_set;
+        let d =
+            l.car_4d4_set || (!l.finish_line_crossed && !l.mode_state_running) || !l.car_1ae8_set;
         if d {
             done += 1;
         }
@@ -664,7 +678,9 @@ pub const RELATIVE_CC_DEFAULT: [i32; 5] = [4, 0, -2, -4, -8];
 /// Read the five `relativeCC` values from `economy.xml` text (document order = tier order).
 pub fn relative_cc_from_economy(xml: &str) -> Option<[i32; 5]> {
     let doc = roxmltree::Document::parse(xml).ok()?;
-    let da = doc.descendants().find(|n| n.has_tag_name("DifficultyAdjust"))?;
+    let da = doc
+        .descendants()
+        .find(|n| n.has_tag_name("DifficultyAdjust"))?;
     let mut out = RELATIVE_CC_DEFAULT;
     let mut i = 0;
     for c in da.children().filter(|n| n.has_tag_name("Difficulty")) {
@@ -713,7 +729,12 @@ pub struct FruitCounterCfg {
 impl Default for FruitCounterCfg {
     /// ctor `@ 001f1b74`: 0, 1.0, 0, 1.0 (the shipped xml overrides min score with 0.125)
     fn default() -> Self {
-        FruitCounterCfg { percent_for_min: 0.0, percent_for_max: 1.0, min_score: 0.0, max_score: 1.0 }
+        FruitCounterCfg {
+            percent_for_min: 0.0,
+            percent_for_max: 1.0,
+            min_score: 0.0,
+            max_score: 1.0,
+        }
     }
 }
 
@@ -734,7 +755,12 @@ impl Default for TimeCounterCfg {
     /// UNRESOLVED: the ctor `@ 001f22xx` defaults are loaded from literal-pool pairs that were not decoded
     /// (only `+0x3fc = 15.0` and `+0x404 = 1.0` are visible); the shipped xml always supplies all four, so those are used.
     fn default() -> Self {
-        TimeCounterCfg { percent_over_for_max: 0.0, percent_over_for_min: 0.35, max_score: 1.0, min_score: 0.125 }
+        TimeCounterCfg {
+            percent_over_for_max: 0.0,
+            percent_over_for_min: 0.35,
+            max_score: 1.0,
+            min_score: 0.125,
+        }
     }
 }
 
@@ -751,7 +777,10 @@ impl ScoreConfig {
         let doc = roxmltree::Document::parse(xml).ok()?;
         let mut cfg = ScoreConfig::default();
         let text = |n: roxmltree::Node, name: &str| -> Option<f32> {
-            n.children().find(|c| c.has_tag_name(name)).and_then(|c| c.text()).map(strtod)
+            n.children()
+                .find(|c| c.has_tag_name(name))
+                .and_then(|c| c.text())
+                .map(strtod)
         };
         for n in doc.descendants() {
             if n.has_tag_name("ScoreCounterFinishingFruit") {
@@ -787,7 +816,11 @@ impl ScoreConfig {
 
     /// Load from the shipped assets (`assets292/xml/xml/global/scoreconfig.xml`).
     pub fn load() -> Option<ScoreConfig> {
-        let s = std::fs::read_to_string(format!("{}/xml/xml/global/scoreconfig.xml", super::types::ASSETS292)).ok()?;
+        let s = std::fs::read_to_string(format!(
+            "{}/xml/xml/global/scoreconfig.xml",
+            super::types::ASSETS292
+        ))
+        .ok()?;
         ScoreConfig::from_xml(&s)
     }
 }
@@ -819,10 +852,17 @@ pub fn finishing_fruit_score(percent: f32, race_cc: i32, cfg: &FruitCounterCfg) 
 // reconstruction pairs `MaxTimeScore (+0x404)` with `MinTimeScore (+0x408)` by analogy with the fruit counter and
 // divides by `PercentOverForMinScore` exactly like the visible `fVar7 / fVar6`; with the shipped values
 // (PercentOverForMax = 0) `(t - lo) / (hi - lo)` and `t / hi` are identical.
-pub fn finishing_time_score(time_left: f32, duration: f32, race_cc: i32, cfg: &TimeCounterCfg) -> i32 {
+pub fn finishing_time_score(
+    time_left: f32,
+    duration: f32,
+    race_cc: i32,
+    cfg: &TimeCounterCfg,
+) -> i32 {
     let max = race_max_score(race_cc) as f32;
     let over = -time_left / duration;
-    let t = over.max(cfg.percent_over_for_max).min(cfg.percent_over_for_min);
+    let t = over
+        .max(cfg.percent_over_for_max)
+        .min(cfg.percent_over_for_min);
     let hi = max * cfg.max_score;
     let lo = max * cfg.min_score;
     (hi + (t / cfg.percent_over_for_min) * (lo - hi)) as i32
@@ -968,7 +1008,9 @@ impl Default for ModeParams {
 impl ModeParams {
     /// `CGame::CalcDifficultyAdjustEnum @ 0011b800` (non-multiplayer branch).
     pub fn tier(&self) -> DifficultyTier {
-        self.tier_override.unwrap_or_else(|| get_difficulty_adjust(self.event_cc, self.kart_cc, &self.relative_cc))
+        self.tier_override.unwrap_or_else(|| {
+            get_difficulty_adjust(self.event_cc, self.kart_cc, &self.relative_cc)
+        })
     }
 }
 
@@ -985,7 +1027,11 @@ pub fn apply_finish(
 ) -> bool {
     let mut star_completion = false;
     data.won = won;
-    data.state = if won { CarModeState::Completed } else { CarModeState::Failed };
+    data.state = if won {
+        CarModeState::Completed
+    } else {
+        CarModeState::Failed
+    };
     if !is_player || event_index < 0 {
         if event_index == -1 {
             data.state = CarModeState::Failed;
@@ -1062,20 +1108,45 @@ mod tests {
         assert_eq!(get_difficulty_adjust(50, 50, &r), DifficultyTier::Easy);
         assert_eq!(get_difficulty_adjust(52, 50, &r), DifficultyTier::Medium);
         assert_eq!(get_difficulty_adjust(54, 50, &r), DifficultyTier::Hard);
-        assert_eq!(get_difficulty_adjust(55, 50, &r), DifficultyTier::Impossible);
+        assert_eq!(
+            get_difficulty_adjust(55, 50, &r),
+            DifficultyTier::Impossible
+        );
     }
 
     #[test]
     fn shipped_economy_and_scoreconfig() {
-        let p = format!("{}/xml/gameplay/misc/economy.xml", super::super::types::ASSETS292);
+        let p = format!(
+            "{}/xml/gameplay/misc/economy.xml",
+            super::super::types::ASSETS292
+        );
         if let Ok(s) = std::fs::read_to_string(p) {
             assert_eq!(relative_cc_from_economy(&s), Some([4, 0, -2, -4, -8]));
         }
         if let Some(c) = ScoreConfig::load() {
-            assert_eq!(c.fruit, FruitCounterCfg { percent_for_min: 0.0, percent_for_max: 1.0, min_score: 0.125, max_score: 1.0 });
-            assert_eq!(c.time, TimeCounterCfg { percent_over_for_max: 0.0, percent_over_for_min: 0.35, max_score: 1.0, min_score: 0.125 });
+            assert_eq!(
+                c.fruit,
+                FruitCounterCfg {
+                    percent_for_min: 0.0,
+                    percent_for_max: 1.0,
+                    min_score: 0.125,
+                    max_score: 1.0
+                }
+            );
+            assert_eq!(
+                c.time,
+                TimeCounterCfg {
+                    percent_over_for_max: 0.0,
+                    percent_over_for_min: 0.35,
+                    max_score: 1.0,
+                    min_score: 0.125
+                }
+            );
         }
-        let p = format!("{}/xml/gameplay/misc/tracktimes.xml", super::super::types::ASSETS292);
+        let p = format!(
+            "{}/xml/gameplay/misc/tracktimes.xml",
+            super::super::types::ASSETS292
+        );
         if let Ok(s) = std::fs::read_to_string(p) {
             let t = load_track_times(&s);
             assert_eq!(t.len(), 5);
@@ -1087,14 +1158,26 @@ mod tests {
     fn game_over_condition_and_race_max() {
         assert_eq!(race_max_score(55), 8250);
         assert!(check_game_over_condition(&[]));
-        let running = LocalPlayerStatus { car_4d4_set: false, finish_line_crossed: false, mode_state_running: true, car_1ae8_set: true };
-        let done = LocalPlayerStatus { finish_line_crossed: true, mode_state_running: false, ..running };
+        let running = LocalPlayerStatus {
+            car_4d4_set: false,
+            finish_line_crossed: false,
+            mode_state_running: true,
+            car_1ae8_set: true,
+        };
+        let done = LocalPlayerStatus {
+            finish_line_crossed: true,
+            mode_state_running: false,
+            ..running
+        };
         // finished = state not running and no finish-line flag... the original counts (1b60==0 && state!=1) as done
-        let finished_no_flag = LocalPlayerStatus { finish_line_crossed: false, mode_state_running: false, ..running };
+        let finished_no_flag = LocalPlayerStatus {
+            finish_line_crossed: false,
+            mode_state_running: false,
+            ..running
+        };
         assert!(!check_game_over_condition(&[running]));
         assert!(!check_game_over_condition(&[done]));
         assert!(check_game_over_condition(&[finished_no_flag]));
         assert!(!check_game_over_condition(&[finished_no_flag, running]));
     }
-
 }

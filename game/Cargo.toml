@@ -13,8 +13,9 @@ glam = "0.32.1"
 image = { version = "0.25.10", default-features = false, features = ["png"] }
 # The asset readers (models, archives, textures) live in the abgtool library next to this crate.
 abgtool = { path = "../abgtool" }
-# Audio: pure-Rust mp3 decoding (symphonia) + cpal output. The game's music and sfx are all mp3.
+# Audio: pure-Rust mp3 (symphonia) + pure-Rust Opus (.xopus via mousiki) + cpal output.
 rodio = { version = "0.22.2", default-features = false, features = ["playback", "mp3"] }
+mousiki = "0.2.1"
 roxmltree = "0.21.1"
 
 [profile.release]

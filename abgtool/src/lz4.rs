@@ -23,7 +23,8 @@ pub fn decompress(src: &[u8], expected: usize) -> Result<Vec<u8>, String> {
         if i >= src.len() {
             break; // the last sequence has no match
         }
-        let offset = u16::from_le_bytes([src[i], *src.get(i + 1).ok_or("lz4: truncated offset")?]) as usize;
+        let offset =
+            u16::from_le_bytes([src[i], *src.get(i + 1).ok_or("lz4: truncated offset")?]) as usize;
         i += 2;
         let mut len = (token & 15) as usize;
         if len == 15 {
@@ -38,7 +39,10 @@ pub fn decompress(src: &[u8], expected: usize) -> Result<Vec<u8>, String> {
         }
         len += 4;
         if offset == 0 || offset > out.len() {
-            return Err(format!("lz4: bad match offset {offset} at output {}", out.len()));
+            return Err(format!(
+                "lz4: bad match offset {offset} at output {}",
+                out.len()
+            ));
         }
         let start = out.len() - offset;
         for k in 0..len {
@@ -47,7 +51,10 @@ pub fn decompress(src: &[u8], expected: usize) -> Result<Vec<u8>, String> {
         }
     }
     if out.len() != expected {
-        return Err(format!("lz4: produced {} bytes, expected {expected}", out.len()));
+        return Err(format!(
+            "lz4: produced {} bytes, expected {expected}",
+            out.len()
+        ));
     }
     Ok(out)
 }

@@ -36,8 +36,18 @@ impl CSpline {
         let n = s.points.len();
         let mut points: Vec<SplinePoint> = (0..n)
             .map(|i| {
-                let e = s.extra.get(i).copied().unwrap_or([0.0, 1.0, 0.0, 0.0, 20.0, 20.0, 0.0]);
-                SplinePoint { pos: Vec3::from(s.points[i]), normal: Vec3::new(e[0], e[1], e[2]), left_w: e[4], right_w: e[5], ..Default::default() }
+                let e = s
+                    .extra
+                    .get(i)
+                    .copied()
+                    .unwrap_or([0.0, 1.0, 0.0, 0.0, 20.0, 20.0, 0.0]);
+                SplinePoint {
+                    pos: Vec3::from(s.points[i]),
+                    normal: Vec3::new(e[0], e[1], e[2]),
+                    left_w: e[4],
+                    right_w: e[5],
+                    ..Default::default()
+                }
             })
             .collect();
         let mut dist = 0.0f32;
@@ -61,7 +71,11 @@ impl CSpline {
             last.tangent = prev.tangent;
             last.right = last.normal.cross(prev.tangent);
         }
-        CSpline { name: s.name.clone(), points, length: dist }
+        CSpline {
+            name: s.name.clone(),
+            points,
+            length: dist,
+        }
     }
 
     pub fn count(&self) -> usize {
@@ -93,12 +107,16 @@ impl CSpline {
 
     pub fn left_width(&self, t: f32) -> f32 {
         let i = self.clamp_index(t);
-        self.points[i].left_w.min(self.points[self.next_index(i)].left_w)
+        self.points[i]
+            .left_w
+            .min(self.points[self.next_index(i)].left_w)
     }
 
     pub fn right_width(&self, t: f32) -> f32 {
         let i = self.clamp_index(t);
-        self.points[i].right_w.min(self.points[self.next_index(i)].right_w)
+        self.points[i]
+            .right_w
+            .min(self.points[self.next_index(i)].right_w)
     }
 }
 

@@ -6,11 +6,14 @@
 //! the power-ups `SpeedBooster` (-> `CarInput::boost`), `KingSling` (launch scale) and `AutoRepair`.
 //! Not wired (see PORT_STATUS.md Update 9): every ability that `abilities.rs` has not ported (only the speed boosts exist),
 //! particles / sounds requested by effects, time-scale / gravity / downforce effects, body part rigid bodies, car-car collisions.
-use crate::abilities::{AbilityEconomy, AbilityParams, CarAbilitySlot, RaceAbilityCtx};
+use crate::abilities::{AbilityEconomy, AbilityParams, CarAbilitySlot};
 use crate::carsim::CarSim;
 use crate::damage::{Bodywork, CollisionInput, DamageEvent, OtherBody};
 use crate::modes::types::{CarEffect, KartState};
-use crate::powerups::{integrate_powerups, king_sling_launch_scale, DebugTweakables, EPowerup, PlayerPowerups, PowerupInput, PowerupVfx};
+use crate::powerups::{
+    integrate_powerups, king_sling_launch_scale, DebugTweakables, EPowerup, PlayerPowerups,
+    PowerupInput, PowerupVfx,
+};
 use glam::Vec3;
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -32,6 +35,7 @@ pub struct PlayerExtras {
     pub unsupported: BTreeSet<String>,
     pub steer_multiplier: f32,
     pub boost: bool,
+    pub boost_time: f32,
     pub hits: u32,
     pub damage_events: u32,
     pub triggers: u32,
@@ -40,7 +44,13 @@ pub struct PlayerExtras {
 /// The driver (xml `<Name>`) of a kart folder such as `kart_bluebird_upgrade2`.
 pub fn character_of_kart_folder(folder: &str) -> &'static str {
     let rest = folder.trim_start_matches("kart_");
-    let stem = rest.split("_upgrade").next().unwrap_or(rest).split('_').next().unwrap_or(rest);
+    let stem = rest
+        .split("_upgrade")
+        .next()
+        .unwrap_or(rest)
+        .split('_')
+        .next()
+        .unwrap_or(rest);
     match stem {
         "red" => "Red",
         "bluebird" | "blue" => "Blue",
@@ -83,10 +93,21 @@ fn canonical_character(name: &str) -> String {
 pub fn character_file_indexed(root: &Path, name: &str) -> Option<(String, u8)> {
     let want = canonical_character(name);
     for i in 1..=16 {
-        let p = root.join("xml/characters/charxml").join(format!("char_{i:03}.xml"));
-        let Ok(xml) = std::fs::read_to_string(&p) else { continue };
-        let Ok(doc) = roxmltree::Document::parse(&xml) else { continue };
-        let n = doc.root_element().children().find(|c| c.tag_name().name() == "Name").and_then(|c| c.text()).unwrap_or("");
+        let p = root
+            .join("xml/characters/charxml")
+            .join(format!("char_{i:03}.xml"));
+        let Ok(xml) = std::fs::read_to_string(&p) else {
+            continue;
+        };
+        let Ok(doc) = roxmltree::Document::parse(&xml) else {
+            continue;
+        };
+        let n = doc
+            .root_element()
+            .children()
+            .find(|c| c.tag_name().name() == "Name")
+            .and_then(|c| c.text())
+            .unwrap_or("");
         if n.eq_ignore_ascii_case(&want) {
             return Some((xml, (i - 1) as u8));
         }
@@ -100,7 +121,13 @@ fn character_file(root: &Path, name: &str) -> Option<String> {
 
 /// Build the ability slot of a kart driven by `character`: its bird ability (`CreateAbility`), optionally the boss weapons of
 /// `boss_xml` (`CCar::LoadBossAbilities`). Returns the slot, the ability name and the character byte.
-pub fn build_ability_slot(root: &Path, character: &str, level: f32, is_player: bool, boss_xml: Option<&str>) -> (CarAbilitySlot, String, u8, Vec<Option<usize>>) {
+pub fn build_ability_slot(
+    root: &Path,
+    character: &str,
+    level: f32,
+    is_player: bool,
+    boss_xml: Option<&str>,
+) -> (CarAbilitySlot, String, u8, Vec<Option<usize>>) {
     let (xml, ch) = character_file_indexed(root, character).unwrap_or_default();
     let mut ability = None;
     let mut name = String::new();
@@ -113,7 +140,8 @@ pub fn build_ability_slot(root: &Path, character: &str, level: f32, is_player: b
     let mut map = Vec::new();
     if let Some(bx) = boss_xml {
         for i in 0..AbilityParams::boss_ability_count(bx) {
-            let made = AbilityParams::from_boss_xml(bx, i).and_then(|p| crate::abilities::create_boss_ability(&p.ty.clone(), &p, level));
+            let made = AbilityParams::from_boss_xml(bx, i)
+                .and_then(|p| crate::abilities::create_boss_ability(&p.ty.clone(), &p, level));
             match made {
                 Some(a) => {
                     if slot.push_boss(a) {
@@ -133,8 +161,14 @@ pub fn build_ability_slot(root: &Path, character: &str, level: f32, is_player: b
 impl PlayerExtras {
     pub fn new(root: &Path, character: &str, fragility: f32, level: f32) -> PlayerExtras {
         let (slot, name, _ch, _) = build_ability_slot(root, character, level, true, None);
-        let economy = std::fs::read_to_string(root.join("xml_gameplay/misc/economy.xml")).map(|x| AbilityEconomy::from_economy_xml(&x)).unwrap_or_default();
-        let tweaks = DebugTweakables::from_xml(&std::fs::read_to_string(root.join("xml_gameplay/misc/debugtweakables.xml")).unwrap_or_default()).unwrap_or_default();
+        let economy = std::fs::read_to_string(root.join("xml_gameplay/misc/economy.xml"))
+            .map(|x| AbilityEconomy::from_economy_xml(&x))
+            .unwrap_or_default();
+        let tweaks = DebugTweakables::from_xml(
+            &std::fs::read_to_string(root.join("xml_gameplay/misc/debugtweakables.xml"))
+                .unwrap_or_default(),
+        )
+        .unwrap_or_default();
         PlayerExtras {
             bodywork: Bodywork::new(Vec::new(), fragility),
             ability: slot,
@@ -148,6 +182,7 @@ impl PlayerExtras {
             unsupported: BTreeSet::new(),
             steer_multiplier: 1.0,
             boost: false,
+            boost_time: 0.0,
             hits: 0,
             damage_events: 0,
             triggers: 0,
@@ -168,14 +203,23 @@ impl PlayerExtras {
     }
 
     /// One frame: ability clocks (per-frame `OnCarUpdate`, per-physics-step `OnCarIntegrate`), bodywork wear, power-up frame.
-    pub fn update(&mut self, dt: f32, kart: &KartState, car: &mut CarSim, wear_sum: f32, repairing: bool) {
+    pub fn update(
+        &mut self,
+        dt: f32,
+        kart: &KartState,
+        car: &mut CarSim,
+        wear_sum: f32,
+        repairing: bool,
+    ) -> Vec<CarEffect> {
         // (the ability clocks / effects are driven by `eventrun::abilityrun`, which owns the environment of every kart)
         let _ = (car, &mut self.accum);
         let mut ev = Vec::new();
-        self.bodywork.wear_step(dt, kart.speed, kart.wheels_on_ground, wear_sum, &mut ev);
+        self.bodywork
+            .wear_step(dt, kart.speed, kart.wheels_on_ground, wear_sum, &mut ev);
         self.bodywork.update(dt, 1.0, &mut ev);
         let active_autorepair = self.powerups.is_active(1);
-        self.bodywork.autorepair_update(dt, active_autorepair, &mut ev);
+        self.bodywork
+            .autorepair_update(dt, active_autorepair, &mut ev);
         self.damage_events += ev.len() as u32;
         // power-ups
         let inp = PowerupInput {
@@ -192,20 +236,72 @@ impl PlayerExtras {
         };
         let frame = integrate_powerups(&inp, &self.powerups, &mut self.vfx, &self.tweaks);
         self.boost = frame.boost;
-        let _ = frame.effects;
+        if self.boost {
+            self.boost_time += dt;
+        } else {
+            self.boost_time = 0.0;
+        }
+        frame.effects
+    }
+
+    /// `CCar::GetCamBehindMod` SpeedBooster contribution while active.
+    pub fn speed_boost_cam_behind(&self, speed: f32) -> Option<f32> {
+        if !self.boost {
+            return None;
+        }
+        let m = crate::powerups::boost_cam_behind_mod(speed, self.boost_time, &self.tweaks);
+        (m > 0.001).then_some(m)
     }
 
     /// A smackable hit pushed the kart by `kart_dv`: the damage maths of `CCar::CollisionCallback`. The impulse is rebuilt from the
     /// item's velocity change (NOT original: the original reads the physics contact impulse, carsim has no chassis contacts).
-    pub fn on_smackable_hit(&mut self, kart_dv: Vec3, type_id: u32, pos: Vec3, forward: Vec3, up: Vec3, rot: glam::Quat, mass: f32) -> bool {
+    pub fn on_smackable_hit(
+        &mut self,
+        kart_dv: Vec3,
+        type_id: u32,
+        pos: Vec3,
+        forward: Vec3,
+        up: Vec3,
+        rot: glam::Quat,
+        mass: f32,
+    ) -> bool {
         self.hits += 1;
         let mass = if mass > 0.0 { mass } else { 1.0 };
         let mut c = CollisionInput::simple(kart_dv * mass * 2.0, pos + forward * 1.5, mass, up);
-        c.other = OtherBody::Smackable { type_id: type_id as i32 };
+        c.other = OtherBody::Smackable {
+            type_id: type_id as i32,
+        };
         c.self_is_player = true;
         let (_, ev) = self.bodywork.apply_impact(&c, pos, rot, &mut []);
         self.damage_events += ev.len() as u32;
-        ev.iter().any(|e| matches!(e, DamageEvent::PilotEjected { .. }))
+        ev.iter()
+            .any(|e| matches!(e, DamageEvent::PilotEjected { .. }))
+    }
+
+    /// A kart-vs-kart collision pushed the player's kart by `kart_dv`: routes through the original
+    /// `CCar::CollisionCallback` damage & camera-shake maths (`OtherBody::Car`).
+    pub fn on_kart_hit(
+        &mut self,
+        kart_dv: Vec3,
+        hit_pos: Vec3,
+        pos: Vec3,
+        up: Vec3,
+        rot: glam::Quat,
+        mass: f32,
+        other_height_above: f32,
+    ) -> bool {
+        self.hits += 1;
+        let mass = if mass > 0.0 { mass } else { 1.0 };
+        let mut c = CollisionInput::simple(kart_dv * mass * 2.0, hit_pos, mass, up);
+        c.other = OtherBody::Car {
+            has_player: false,
+            height_above: other_height_above,
+        };
+        c.self_is_player = true;
+        let (_, ev) = self.bodywork.apply_impact(&c, pos, rot, &mut []);
+        self.damage_events += ev.len() as u32;
+        ev.iter()
+            .any(|e| matches!(e, DamageEvent::PilotEjected { .. }))
     }
 
     pub fn pilot_detached(&self) -> bool {
@@ -214,7 +310,11 @@ impl PlayerExtras {
 
     /// Max damage accumulator, for the HUD (the damage the pilot ejection rule looks at).
     pub fn damage_level(&self) -> f32 {
-        self.bodywork.side_damage.iter().cloned().fold(0.0, f32::max)
+        self.bodywork
+            .side_damage
+            .iter()
+            .cloned()
+            .fold(0.0, f32::max)
     }
 
     /// The ability button: `CCar::TriggerAbility` through the slot (clock, charges and reuse delay checked there).
@@ -230,26 +330,42 @@ impl PlayerExtras {
         self.powerups.chosen[p as usize] = true;
     }
 
+    pub fn toggle_powerup(&mut self, p: EPowerup) -> bool {
+        let idx = p as usize;
+        self.powerups.chosen[idx] = !self.powerups.chosen[idx];
+        self.powerups.chosen[idx]
+    }
+
     fn apply(&mut self, effects: Vec<CarEffect>, car: &mut CarSim) {
         for e in effects {
             match e {
-                CarEffect::BodyForce { force_local, at_local, .. } => car.rb.apply_body_force(force_local, at_local),
+                CarEffect::BodyForce {
+                    force_local,
+                    at_local,
+                    ..
+                } => car.rb.apply_body_force(force_local, at_local),
                 CarEffect::WorldForce { force, at, .. } => car.rb.apply_world_force(force, at),
                 CarEffect::SetSteeringMultiplier { mul, .. } => self.steer_multiplier = mul,
                 CarEffect::Particle { .. } | CarEffect::Sound { .. } => {
-                    self.unsupported.insert("particles / sounds of abilities".into());
+                    self.unsupported
+                        .insert("particles / sounds of abilities".into());
                 }
                 CarEffect::SetTimeScale { .. } => {
-                    self.unsupported.insert("SetTimeScale (per-car physics time dilation)".into());
+                    self.unsupported
+                        .insert("SetTimeScale (per-car physics time dilation)".into());
                 }
-                CarEffect::SetGravityMultiplier { .. } | CarEffect::SetDownforceMultiplier { .. } => {
-                    self.unsupported.insert("gravity / downforce multipliers".into());
+                CarEffect::SetGravityMultiplier { mul, .. } => {
+                    car.rb.gravity.y = car.tweaks.gravity_scale * -9.8 * mul;
+                }
+                CarEffect::SetDownforceMultiplier { mul, .. } => {
+                    car.downforce_mul = mul;
                 }
                 CarEffect::Other { tag, .. } => {
                     self.unsupported.insert(format!("Other:{tag}"));
                 }
                 other => {
-                    self.unsupported.insert(format!("{:?}", std::mem::discriminant(&other)));
+                    self.unsupported
+                        .insert(format!("{:?}", std::mem::discriminant(&other)));
                 }
             }
         }

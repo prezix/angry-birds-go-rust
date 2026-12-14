@@ -40,7 +40,12 @@ pub struct SeedRushCarData {
 impl SeedRushCarData {
     /// `CGameModeSeedRushData::CGameModeSeedRushData @ 0017f044` / `Reset @ 0017ef28`.
     pub fn new(threshold: i32) -> Self {
-        SeedRushCarData { base: CarModeData::default(), collected: 0, threshold, fraction: 0.0 }
+        SeedRushCarData {
+            base: CarModeData::default(),
+            collected: 0,
+            threshold,
+            fraction: 0.0,
+        }
     }
 
     /// `CGameModeSeedRushData::Update @ 0017eec0`: base update, then `fraction = (float)collected / (float)threshold`
@@ -123,7 +128,10 @@ impl SeedRushMode {
             coins: vec![0; n],
             coin_fx: Vec::new(),
             local_car: Some(0),
-            totals: ScoreTotals { base_score: params.base_score, bonus_raw: 0 },
+            totals: ScoreTotals {
+                base_score: params.base_score,
+                bonus_raw: 0,
+            },
             fruit_counter_set: false,
             position_counter_raw: None,
             mode_state: ModeState::Running,
@@ -217,31 +225,57 @@ impl SeedRushMode {
 
     /// `CPickupSeedRushToken::OnCarInRadius @ 001e871c` (the part after the radius test). `large` = `CPickupSeedRushTokenLarge`
     /// (`@ 001eada8`), which only increments the count.
-    pub fn token_pickup(&mut self, car: CarId, large: bool, events: &mut Vec<ModeEvent>, effects: &mut Vec<CarEffect>) {
+    pub fn token_pickup(
+        &mut self,
+        car: CarId,
+        large: bool,
+        events: &mut Vec<ModeEvent>,
+        effects: &mut Vec<CarEffect>,
+    ) {
         if car >= self.cars.len() || !self.is_player[car] {
             return; // `if (car+0x1af0 != 0)` gate: AI karts never collect
         }
         if large {
             self.cars[car].collected += 1;
-            events.push(ModeEvent::Other { tag: "FruitCollected", value: self.cars[car].collected as f32 });
+            events.push(ModeEvent::Other {
+                tag: "FruitCollected",
+                value: self.cars[car].collected as f32,
+            });
             return;
         }
         if self.coin_state < 2 {
             self.cars[car].collected += 1;
-            events.push(ModeEvent::Other { tag: "FruitCollected", value: self.cars[car].collected as f32 });
+            events.push(ModeEvent::Other {
+                tag: "FruitCollected",
+                value: self.cars[car].collected as f32,
+            });
             // CAchievementsManager "PickUpFruit", CSeasonalContentManager::UpdateChallenges(3, 1.0), challenge event
-            events.push(ModeEvent::Other { tag: "Achievement:PickUpFruit", value: 1.0 });
+            events.push(ModeEvent::Other {
+                tag: "Achievement:PickUpFruit",
+                value: 1.0,
+            });
             if self.cars[car].threshold <= self.cars[car].collected && self.coin_state == 0 {
                 // ShowCoins-equivalent block: state = 1, UI sound 0x22
                 self.coin_state = 1;
                 self.coin_timer1 = 0.0;
                 self.coin_timer2 = 0.0;
-                events.push(ModeEvent::Other { tag: "UiSoundEvent", value: 0x22 as f32 });
+                events.push(ModeEvent::Other {
+                    tag: "UiSoundEvent",
+                    value: 0x22 as f32,
+                });
             }
         } else {
             self.coins[car] += 1;
-            effects.push(CarEffect::Other { tag: "AddCoin", car: Some(car), vals: [1.0, 0.0, 0.0, 0.0], pos: Vec3::ZERO });
-            events.push(ModeEvent::Other { tag: "Achievement:PickUpCoins", value: 1.0 });
+            effects.push(CarEffect::Other {
+                tag: "AddCoin",
+                car: Some(car),
+                vals: [1.0, 0.0, 0.0, 0.0],
+                pos: Vec3::ZERO,
+            });
+            events.push(ModeEvent::Other {
+                tag: "Achievement:PickUpCoins",
+                value: 1.0,
+            });
         }
     }
 
@@ -254,9 +288,19 @@ impl SeedRushMode {
         let won = self.cars[car].event_completed(); // GetEventCompleted @ 0017ead4
         let pos = self.cars[car].base.position;
         let bonus_coins = 0; // GetBonusCoins @ 0017eacc
-        let star_completion = apply_finish(&mut self.cars[car].base, won, is_player, self.params.event_index, pos, bonus_coins);
+        let star_completion = apply_finish(
+            &mut self.cars[car].base,
+            won,
+            is_player,
+            self.params.event_index,
+            pos,
+            bonus_coins,
+        );
         if star_completion {
-            events.push(ModeEvent::Other { tag: "AddCurrentEventStarCompletion", value: 1.0 });
+            events.push(ModeEvent::Other {
+                tag: "AddCurrentEventStarCompletion",
+                value: 1.0,
+            });
         }
         let local = is_player && self.local_car == Some(car);
         if local {
@@ -270,15 +314,25 @@ impl SeedRushMode {
             self.position_counter_raw = Some(finishing_position_score(8, self.params.event_cc));
             if !self.fruit_counter_set {
                 self.fruit_counter_set = true;
-                self.totals.bonus_raw =
-                    finishing_fruit_score(self.cars[car].fraction, self.params.event_cc, &self.params.score_cfg.fruit);
+                self.totals.bonus_raw = finishing_fruit_score(
+                    self.cars[car].fraction,
+                    self.params.event_cc,
+                    &self.params.score_cfg.fruit,
+                );
             }
             self.totals.base_score = self.params.base_score;
             let total = self.totals.total();
             self.stars = stars_from_total(total, &self.header.stars);
             self.mode_state = if won { ModeState::Won } else { ModeState::Lost };
-            events.push(ModeEvent::ScoreChanged { car, score: total as i64 });
-            events.push(ModeEvent::Finished { won, score: total as i64, stars: self.stars });
+            events.push(ModeEvent::ScoreChanged {
+                car,
+                score: total as i64,
+            });
+            events.push(ModeEvent::Finished {
+                won,
+                score: total as i64,
+                stars: self.stars,
+            });
         }
     }
 
@@ -307,7 +361,13 @@ impl GameModeRules for SeedRushMode {
 
     /// `CGameModeSeedRush::Update @ 0017f1a8`: `CPickupSeedRushToken::UpdateCoinTransformation(dt)` then
     /// `CGameMode::Update` -> `ProcessUpdate` (mode clock + per-car `CGameModeSeedRushData::Update`).
-    fn update(&mut self, dt: f32, karts: &[KartState], effects: &mut Vec<CarEffect>, _events: &mut Vec<ModeEvent>) {
+    fn update(
+        &mut self,
+        dt: f32,
+        karts: &[KartState],
+        effects: &mut Vec<CarEffect>,
+        _events: &mut Vec<ModeEvent>,
+    ) {
         effects.append(&mut self.coin_fx);
         self.update_coin_transformation(dt);
         self.mode_elapsed += dt;
@@ -335,7 +395,11 @@ impl GameModeRules for SeedRushMode {
                 self.pending_effects(fx);
             }
             ModeInput::KartFinished { car, .. } => self.finish(*car, events),
-            ModeInput::Other { tag: "seed_rush_token_large", car: Some(car), .. } => {
+            ModeInput::Other {
+                tag: "seed_rush_token_large",
+                car: Some(car),
+                ..
+            } => {
                 let mut fx = Vec::new();
                 self.token_pickup(*car, true, events, &mut fx);
             }
@@ -385,12 +449,21 @@ mod tests {
     }
 
     fn kart(id: usize, player: bool, pos: u32) -> KartState {
-        KartState { id, is_player: player, race_position: pos, race_time: 1.0, ..KartState::default() }
+        KartState {
+            id,
+            is_player: player,
+            race_position: pos,
+            race_time: 1.0,
+            ..KartState::default()
+        }
     }
 
     #[test]
     fn real_eventdef_seed_rush() {
-        let Some(h) = load_header("eventdef_episode01/eventdef_episode01_event03_stage00.xml") else { return };
+        let Some(h) = load_header("eventdef_episode01/eventdef_episode01_event03_stage00.xml")
+        else {
+            return;
+        };
         assert_eq!(h.kind(), GameModeKind::SeedRush);
         assert_eq!(h.kartcount, 2);
         assert_eq!(h.fruit_rush_mode, FruitRushMode::Fruit);
@@ -399,14 +472,21 @@ mod tests {
         assert_eq!(token_threshold(&h, DifficultyTier::VeryEasy), 90);
         assert_eq!(token_threshold(&h, DifficultyTier::Medium), 100);
         assert_eq!(token_threshold(&h, DifficultyTier::Impossible), 110);
-        let m = SeedRushMode::load("eventdef_episode01/eventdef_episode01_event03_stage00.xml", params(55, DifficultyTier::Medium)).unwrap();
+        let m = SeedRushMode::load(
+            "eventdef_episode01/eventdef_episode01_event03_stage00.xml",
+            params(55, DifficultyTier::Medium),
+        )
+        .unwrap();
         assert_eq!(m.threshold, 100);
         assert_eq!(m.name_key(false), "MODE_FRUIT_RUSH");
     }
 
     #[test]
     fn real_eventdef_icecream() {
-        let Some(h) = load_header("eventdef_episode04/eventdef_episode04_event03_stage00.xml") else { return };
+        let Some(h) = load_header("eventdef_episode04/eventdef_episode04_event03_stage00.xml")
+        else {
+            return;
+        };
         assert_eq!(h.fruit_rush_mode, FruitRushMode::IceCream);
         assert_eq!(h.seed_amount, [90, 100, 110, 120, 130]);
         assert_eq!(h.stars, [9500, 14500, 16500]);
@@ -440,7 +520,9 @@ mod tests {
         m.update(0.016, &karts, &mut fx, &mut ev);
         m.on_input(&ModeInput::KartFinished { car: 0, time: 40.0 }, &mut ev);
         assert_eq!(m.state(), ModeState::Won);
-        assert!(ev.iter().any(|e| matches!(e, ModeEvent::Finished { won: true, .. })));
+        assert!(ev
+            .iter()
+            .any(|e| matches!(e, ModeEvent::Finished { won: true, .. })));
     }
 
     #[test]
@@ -482,8 +564,18 @@ mod tests {
         assert_eq!(m.totals.bonus_raw, 8250);
         assert_eq!(m.score(), 13500 + 8300);
         assert_eq!(m.stars(), 1); // 21800 >= 21500, < 23500
-        // half the fruit: 8250*(0.125 + 0.875*0.5) = 4640 -> 4700
-        assert_eq!(finishing_fruit_score(0.5, 55, &FruitCounterCfg { min_score: 0.125, ..FruitCounterCfg::default() }), 4640);
+                                  // half the fruit: 8250*(0.125 + 0.875*0.5) = 4640 -> 4700
+        assert_eq!(
+            finishing_fruit_score(
+                0.5,
+                55,
+                &FruitCounterCfg {
+                    min_score: 0.125,
+                    ..FruitCounterCfg::default()
+                }
+            ),
+            4640
+        );
         assert_eq!(round_bonus_score(4640), 4700);
     }
 

@@ -52,7 +52,8 @@ impl Gate {
     /// (`dot(dir(A,B), dir(car,A)) < 0` and `dot(dir(B,A), dir(car,B)) < 0`, all directions normalised).
     pub fn car_between_posts(&self, car: Vec3) -> bool {
         let dir = |p: Vec3, q: Vec3| (p - q).normalize_or_zero();
-        dir(self.post_a, self.post_b).dot(dir(car, self.post_a)) < 0.0 && dir(self.post_b, self.post_a).dot(dir(car, self.post_b)) < 0.0
+        dir(self.post_a, self.post_b).dot(dir(car, self.post_a)) < 0.0
+            && dir(self.post_b, self.post_a).dot(dir(car, self.post_b)) < 0.0
     }
 
     /// One evaluation: `car_progress` and the gate's `spline_pos` are positions along the same spline; `time_left` is the race clock.
@@ -62,7 +63,13 @@ impl Gate {
             return None;
         }
         self.passed = true;
-        Some(if self.car_between_posts(car) { GateResult::Passed } else { GateResult::Missed { penalty: self.penalty } })
+        Some(if self.car_between_posts(car) {
+            GateResult::Passed
+        } else {
+            GateResult::Missed {
+                penalty: self.penalty,
+            }
+        })
     }
 }
 
@@ -109,11 +116,17 @@ mod tests {
         let mut g = gate();
         // not yet past the gate along the spline: nothing happens
         assert_eq!(g.evaluate(Vec3::new(0.0, 0.0, 1.0), 9.0, 30.0), None);
-        assert_eq!(g.evaluate(Vec3::new(0.0, 0.0, 1.0), 10.5, 30.0), Some(GateResult::Passed));
+        assert_eq!(
+            g.evaluate(Vec3::new(0.0, 0.0, 1.0), 10.5, 30.0),
+            Some(GateResult::Passed)
+        );
         // evaluated once only
         assert_eq!(g.evaluate(Vec3::new(40.0, 0.0, 1.0), 11.0, 30.0), None);
         let mut m = gate();
-        assert_eq!(m.evaluate(Vec3::new(9.0, 0.0, 1.0), 10.5, 30.0), Some(GateResult::Missed { penalty: 5.0 }));
+        assert_eq!(
+            m.evaluate(Vec3::new(9.0, 0.0, 1.0), 10.5, 30.0),
+            Some(GateResult::Missed { penalty: 5.0 })
+        );
         // no time left: the gate is ignored
         let mut z = gate();
         assert_eq!(z.evaluate(Vec3::ZERO, 11.0, 0.0), None);
@@ -125,7 +138,10 @@ mod tests {
         let w = wall_offsets(&g);
         assert_eq!(w.len(), 3);
         // rows 3, spacing 8: lateral offsets -12, -4, 4 (li - 1.5) * 8
-        assert_eq!(w.iter().map(|x| x.2).collect::<Vec<_>>(), vec![-12.0, -4.0, 4.0]);
+        assert_eq!(
+            w.iter().map(|x| x.2).collect::<Vec<_>>(),
+            vec![-12.0, -4.0, 4.0]
+        );
         assert_eq!(w[0].3, -7.5);
         assert_eq!(bonus_coins(12.9), 120);
         assert_eq!(bonus_coins(-3.0), 0);

@@ -150,6 +150,110 @@ pub struct Obstacle {
     pub radius: f32,
 }
 
+/// Tactical track target the smart AI can actively seek (boost pads, fruit/coins, hotspots).
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum AiTargetKind {
+    BoostPad,
+    Hotspot,
+    Pickup,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct AiTarget {
+    pub pos: Vec3,
+    pub radius: f32,
+    pub kind: AiTargetKind,
+    /// Relative desirability (e.g. BoostPad ~ 1.0..1.5, MegaCoin/Fruit ~ 0.8..1.2, Coin ~ 0.4).
+    pub priority: f32,
+}
+
+/// Distinct driving style per character/boss so AI opponents race with recognizable intent.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+pub enum AiPersonality {
+    #[default]
+    Balanced,
+    /// Clean racing line, aggressive apex cutting, high boost-pad discipline (Chuck, Stella, Hal, Senna).
+    ApexPro,
+    /// Physical wheel-to-wheel racer, active target-tracking rams & defensive blocking (Bomb, Terence, King Pig, Bosses).
+    Brawler,
+    /// Slipstream specialist: drafts leaders, hunts pads/pickups, slingshots out of corners (Blues, Matilda, Bubbles).
+    Opportunist,
+}
+
+impl AiPersonality {
+    pub fn for_character(character: &str, boss: bool) -> AiPersonality {
+        if boss {
+            return AiPersonality::Brawler;
+        }
+        let c = character.to_ascii_lowercase();
+        if c.contains("chuck")
+            || c.contains("yellow")
+            || c.contains("stella")
+            || c.contains("pink")
+            || c.contains("hal")
+            || c.contains("green")
+            || c.contains("senna")
+        {
+            AiPersonality::ApexPro
+        } else if c.contains("bomb")
+            || c.contains("black")
+            || c.contains("terence")
+            || c.contains("big_red")
+            || c.contains("king")
+            || c.contains("foreman")
+            || c.contains("moustache")
+        {
+            AiPersonality::Brawler
+        } else if c.contains("blue")
+            || c.contains("matilda")
+            || c.contains("white")
+            || c.contains("bubbles")
+            || c.contains("orange")
+            || c.contains("minion")
+        {
+            AiPersonality::Opportunist
+        } else {
+            AiPersonality::Balanced
+        }
+    }
+
+    pub fn apex_weight(self) -> f32 {
+        match self {
+            AiPersonality::ApexPro => 1.0,
+            AiPersonality::Opportunist => 0.80,
+            AiPersonality::Balanced => 0.72,
+            AiPersonality::Brawler => 0.62,
+        }
+    }
+
+    pub fn boost_pad_weight(self) -> f32 {
+        match self {
+            AiPersonality::ApexPro => 1.25,
+            AiPersonality::Opportunist => 1.35,
+            AiPersonality::Balanced => 1.0,
+            AiPersonality::Brawler => 0.85,
+        }
+    }
+
+    pub fn draft_weight(self) -> f32 {
+        match self {
+            AiPersonality::Opportunist => 1.30,
+            AiPersonality::ApexPro => 1.10,
+            AiPersonality::Balanced => 1.0,
+            AiPersonality::Brawler => 0.90,
+        }
+    }
+
+    pub fn ram_aggression(self) -> f32 {
+        match self {
+            AiPersonality::Brawler => 1.35,
+            AiPersonality::Balanced => 0.50,
+            AiPersonality::Opportunist => 0.35,
+            AiPersonality::ApexPro => 0.25,
+        }
+    }
+}
+
 /// Local human player as the rubber band sees it.
 #[derive(Clone, Debug)]
 pub struct PlayerObs {
@@ -263,6 +367,8 @@ pub struct AiCtx<'a> {
     pub player: Option<PlayerObs>,
     pub neighbors: &'a [Neighbor],
     pub obstacles: &'a [Obstacle],
+    /// Tactical targets ahead (boost pads, fruit/coins, hotspots).
+    pub targets: &'a [AiTarget],
     pub tweaks: AiTweaks,
     pub economy: &'a Economy,
     pub grip_scale: &'a dyn Fn(i32) -> f32,
@@ -325,7 +431,12 @@ pub fn ai_skill(eco: &Economy, adj: usize, range: (f32, f32), rng: &mut Rng) -> 
 
 /// `+0x1ac`: rubber banding enabled for this AI. Boss battle: `adj >= BossCatchupDifficulty`; others: campaign event without
 /// `disableCatchup` (or no campaign data) and `adj >= AICatchupDifficulty`.
-pub fn catchup_enabled(mode: GameMode, eco: &Economy, adj: usize, campaign_disable_catchup: Option<bool>) -> bool {
+pub fn catchup_enabled(
+    mode: GameMode,
+    eco: &Economy,
+    adj: usize,
+    campaign_disable_catchup: Option<bool>,
+) -> bool {
     if mode == GameMode::BossBattle {
         adj >= eco.boss_catchup_difficulty
     } else {
@@ -362,7 +473,13 @@ pub fn catchup_strength(ai_index: usize, rng: &mut Rng) -> f32 {
 /// * braking pass (`@0x00189a00..`): `table[i-1] = min(table[i-1], sqrt(min_j(table[i]... table[j+1]^2 + gripScale * gripBase * 9.8 * g * dist)))`
 ///   over the next 200 m (`DAT_0018975c`), the original stores into the PREVIOUS index (listing-confirmed off-by-one) and works in place.
 // UNRESOLVED: the ballistic jump pass (3 passes over a projectile integrated in 4 sub-steps per node) is not ported.
-pub fn calc_target_speed(track: &RaceTrack, spline_id: usize, spec: &CarSpecAi, grip_scale: &dyn Fn(i32) -> f32, gravity_scale: f32) -> Vec<f32> {
+pub fn calc_target_speed(
+    track: &RaceTrack,
+    spline_id: usize,
+    spec: &CarSpecAi,
+    grip_scale: &dyn Fn(i32) -> f32,
+    gravity_scale: f32,
+) -> Vec<f32> {
     let s = &track.splines[spline_id];
     let n = s.count();
     let mut table = vec![220.0f32; n];
@@ -373,7 +490,11 @@ pub fn calc_target_speed(track: &RaceTrack, spline_id: usize, spec: &CarSpecAi, 
     let brake_decel = grip_base * g; // `fVar32`: gripBase * 9.8 * dbg(0x28)
     for i in 0..n {
         let node = &s.nodes[i];
-        let gs = if node.phys_material == 0 { 1.0 } else { grip_scale(node.phys_material) };
+        let gs = if node.phys_material == 0 {
+            1.0
+        } else {
+            grip_scale(node.phys_material)
+        };
         let v = (gs * grip_base * accel * node.radius).sqrt();
         table[i] = table[i].min(v.max(30.0));
     }
@@ -381,7 +502,11 @@ pub fn calc_target_speed(track: &RaceTrack, spline_id: usize, spec: &CarSpecAi, 
         let mut prev: isize = -1;
         for i in 0..n {
             let node = &s.nodes[i];
-            let gs = if node.phys_material == 0 { 1.0 } else { grip_scale(node.phys_material) };
+            let gs = if node.phys_material == 0 {
+                1.0
+            } else {
+                grip_scale(node.phys_material)
+            };
             let mut best = table[i] * table[i];
             let mut j = i;
             let mut dist = 0.0f32;
@@ -458,10 +583,20 @@ pub struct AiParams {
     /// `CCar+0x1a88` initial spline id (`CGame::AddAI`)
     pub spline_id: usize,
     pub seed: u32,
+    /// Tactical driving personality for this opponent.
+    pub personality: AiPersonality,
 }
 impl Default for AiParams {
     fn default() -> Self {
-        AiParams { skill: 0.5, boss: false, catchup: false, catchup_strength: 1.0, spline_id: 0, seed: 1 }
+        AiParams {
+            skill: 0.5,
+            boss: false,
+            catchup: false,
+            catchup_strength: 1.0,
+            spline_id: 0,
+            seed: 1,
+            personality: AiPersonality::Balanced,
+        }
     }
 }
 
@@ -522,17 +657,33 @@ pub struct RaceAi {
     /// speed tables per spline id (`+0x2c + 4*id`)
     pub speed_tables: Vec<Vec<f32>>,
     pub spec: CarSpecAi,
+    /// Smart tactical AI state: driving personality, aerodynamic slipstream, committed overtake lane,
+    /// active target (boost pad / pickup / hotspot) and cornering apex offset.
+    pub personality: AiPersonality,
+    pub drafting: f32,
+    pub overtake_side: i8,
+    pub overtake_timer: f32,
+    pub active_target: Option<AiTargetKind>,
+    pub apex_bias: f32,
     prev_cell: i32,
     rng: Rng,
 }
 
 impl RaceAi {
     /// `CRaceAI::CRaceAI @00189ce8` (+ `Reset`): builds the per-spline speed tables (`CalcTargetSpeed` for every spline).
-    pub fn new(params: AiParams, track: &RaceTrack, spec: CarSpecAi, tw: &AiTweaks, grip_scale: &dyn Fn(i32) -> f32) -> RaceAi {
+    pub fn new(
+        params: AiParams,
+        track: &RaceTrack,
+        spec: CarSpecAi,
+        tw: &AiTweaks,
+        grip_scale: &dyn Fn(i32) -> f32,
+    ) -> RaceAi {
         let mut rng = Rng::new(params.seed);
         let jitter = rng.range(-0.02, 0.02);
         let skill = (params.skill + jitter).clamp(0.0, 1.0);
-        let tables = (0..track.splines.len()).map(|i| calc_target_speed(track, i, &spec, grip_scale, tw.gravity_scale)).collect();
+        let tables = (0..track.splines.len())
+            .map(|i| calc_target_speed(track, i, &spec, grip_scale, tw.gravity_scale))
+            .collect();
         let wheels = spec.wheel_peak_grip.len().max(1) as f32;
         let grip_base = spec.wheel_peak_grip.iter().sum::<f32>() / wheels * 5.0;
         let mut ai = RaceAi {
@@ -576,6 +727,16 @@ impl RaceAi {
             switch_cooldown: 0.0,
             speed_tables: tables,
             spec,
+            personality: if params.boss {
+                AiPersonality::Brawler
+            } else {
+                params.personality
+            },
+            drafting: 0.0,
+            overtake_side: 0,
+            overtake_timer: 0.0,
+            active_target: None,
+            apex_bias: 0.0,
             prev_cell: -1,
             rng,
         };
@@ -610,13 +771,26 @@ impl RaceAi {
         self.ability_timer = tw.initial_ability_delay;
         self.boss_ability_timer = tw.initial_ability_delay;
         self.ability_cooldown = 0.0;
+        self.drafting = 0.0;
+        self.overtake_side = 0;
+        self.overtake_timer = 0.0;
+        self.active_target = None;
+        self.apex_bias = 0.0;
         // slingshot: lateral -0.25..0.25, vertical -1.2..0.5, pull (skill*0.2 + 1) * 8.4 (the 8.4 m maximum pull of the player)
         self.sling_lateral = self.rng.range(-0.25, 0.25);
         self.sling_vertical = -1.2 + self.rng.unit() * 1.7;
         self.sling_pull = (self.skill * 0.2 + 1.0) * 8.4;
         // release delay: lerp(max, min, skill) + rand(+-offset), clamped into [min, max] (boss uses the Catapult delays)
-        let (lo, hi) = if self.boss { (tw.catapult_min_delay, tw.catapult_max_delay) } else { (tw.sling_min_delay, tw.sling_max_delay) };
-        let d = hi + (lo - hi) * self.skill + self.rng.range(-tw.sling_random_offset, tw.sling_random_offset);
+        let (lo, hi) = if self.boss {
+            (tw.catapult_min_delay, tw.catapult_max_delay)
+        } else {
+            (tw.sling_min_delay, tw.sling_max_delay)
+        };
+        let d = hi
+            + (lo - hi) * self.skill
+            + self
+                .rng
+                .range(-tw.sling_random_offset, tw.sling_random_offset);
         self.sling_delay = if lo <= d { d.min(hi) } else { lo };
     }
 
@@ -627,7 +801,13 @@ impl RaceAi {
     // ---- helpers ------------------------------------------------------------------------------------------
 
     /// `GetTargetSpeed @00187cd4`: interpolated table entry scaled by `clamp((100 - |lateral|) * 0.01, 0.5, 1)`.
-    pub fn target_speed_at(&self, spline_id: usize, pos: f32, lateral: f32, node_count: usize) -> f32 {
+    pub fn target_speed_at(
+        &self,
+        spline_id: usize,
+        pos: f32,
+        lateral: f32,
+        node_count: usize,
+    ) -> f32 {
         let t = &self.speed_tables[spline_id];
         let i = (pos as usize).min(node_count - 1);
         let nxt = if i + 1 < node_count { i + 1 } else { 0 };
@@ -643,9 +823,19 @@ impl RaceAi {
     }
 
     /// `CRaceAI::AimAtPoint @00187908` (listing). Returns (raw angle, steer command in -1..1).
-    pub fn aim_at_point(&self, obs: &CarObs, track: &RaceTrack, target: Vec3, scale: f32) -> (f32, f32) {
+    pub fn aim_at_point(
+        &self,
+        obs: &CarObs,
+        track: &RaceTrack,
+        target: Vec3,
+        scale: f32,
+    ) -> (f32, f32) {
         let airborne = self.spec.airborne_steer_scale > 0.0 && obs.air_time > 0.2;
-        let off = if airborne { 0.0 } else { self.spec.front_axle_offset };
+        let off = if airborne {
+            0.0
+        } else {
+            self.spec.front_axle_offset
+        };
         let mut d = target - (obs.pos + obs.forward * off);
         if airborne {
             // project out the component along n = up-in-the-vertical-plane of the spline direction at the car (listing @00187b70)
@@ -661,13 +851,27 @@ impl RaceAi {
         }
         let fwd = d.dot(obs.forward);
         let lat = d.dot(obs.right);
-        let angle = if fwd > 1e-5 { (lat / fwd).atan() } else if lat <= 0.0 { -std::f32::consts::FRAC_PI_2 } else { std::f32::consts::FRAC_PI_2 };
+        let angle = if fwd > 1e-5 {
+            (lat / fwd).atan()
+        } else if lat <= 0.0 {
+            -std::f32::consts::FRAC_PI_2
+        } else {
+            std::f32::consts::FRAC_PI_2
+        };
         let yaw = Self::local_yaw_rate(obs.orientation, obs.ang_vel);
         let same_sign = angle * yaw > 0.0;
         let steer;
         if airborne {
             // in the air: factor = same sign ? (up.y >= 0 ? (up.y - 0.5) * 2 : -1) : (the previous s15 = local yaw), steer = clamp(angle * factor * 3)
-            let factor = if same_sign { if obs.up.y >= 0.0 { (obs.up.y - 0.5) * 2.0 } else { -1.0 } } else { yaw };
+            let factor = if same_sign {
+                if obs.up.y >= 0.0 {
+                    (obs.up.y - 0.5) * 2.0
+                } else {
+                    -1.0
+                }
+            } else {
+                yaw
+            };
             steer = (angle * factor * 3.0).clamp(-1.0, 1.0);
         } else {
             let mut a = angle;
@@ -677,26 +881,45 @@ impl RaceAi {
                 let div = if k >= 0.0 { k + 1.0 } else { 1.0 };
                 a /= div;
             }
-            let ss = if self.spec.steering_speed_scale > 1e-6 { self.spec.steering_speed_scale } else { 30.0 };
+            let ss = if self.spec.steering_speed_scale > 1e-6 {
+                self.spec.steering_speed_scale
+            } else {
+                30.0
+            };
             let raw = 2.0 * a * (obs.speed / ss) - yaw;
             steer = (raw * 0.7).clamp(-1.0, 1.0);
         }
-        let cmd = if obs.pilot_detached { 0.0 } else { steer * scale };
+        let cmd = if obs.pilot_detached {
+            0.0
+        } else {
+            steer * scale
+        };
         (angle, cmd)
     }
 
     /// `CRaceAI::GetSteeringAssistValue @0018c65c` (the angle to a point 30 m ahead of the lookahead; sets lookahead 30). Returns the
     /// angle in radians (0 when slower than 5 m/s).
-    pub fn steering_assist_value(&mut self, obs: &CarObs, track: &RaceTrack, lookahead_m: f32) -> f32 {
+    pub fn steering_assist_value(
+        &mut self,
+        obs: &CarObs,
+        track: &RaceTrack,
+        lookahead_m: f32,
+    ) -> f32 {
         if obs.speed < 5.0 {
             return 0.0;
         }
         self.lookahead = 30.0;
-        let Some(s) = track.splines.get(obs.spline_id) else { return 0.0 };
+        let Some(s) = track.splines.get(obs.spline_id) else {
+            return 0.0;
+        };
         let (p, _) = s.lookahead(obs.spline_pos, lookahead_m);
         let (target, _) = s.info(p, 0.0);
         let airborne = self.spec.airborne_steer_scale > 0.0 && obs.air_time > 0.2;
-        let off = if airborne { 0.0 } else { self.spec.front_axle_offset };
+        let off = if airborne {
+            0.0
+        } else {
+            self.spec.front_axle_offset
+        };
         let d = target - (obs.pos + obs.forward * off);
         let fwd = d.dot(obs.forward);
         let lat = d.dot(obs.right);
@@ -717,7 +940,11 @@ impl RaceAi {
         let off = self.spec.front_axle_offset;
         let d = pos - (obs.pos + obs.forward * off);
         let fwd = d.dot(obs.forward);
-        let angle = if fwd > 1e-5 { (d.dot(obs.right) / fwd).atan().abs() } else { std::f32::consts::FRAC_PI_2 };
+        let angle = if fwd > 1e-5 {
+            (d.dot(obs.right) / fwd).atan().abs()
+        } else {
+            std::f32::consts::FRAC_PI_2
+        };
         if angle * obs.speed >= 30.0 {
             return false;
         }
@@ -747,8 +974,15 @@ impl RaceAi {
 
     /// `ShouldStartRamming @0018c524` (listing-free): `dist` = signed spline distance AI -> candidate; accept when it lies inside
     /// `(-Ram_Distance_Behind, Ram_Distance_Ahead)` and the lateral gap is < 1.5 m.
-    pub fn should_start_ramming(&self, tw: &AiTweaks, signed_dist_to_target: f32, lateral_gap: f32) -> bool {
-        signed_dist_to_target < tw.ram_distance_ahead && -tw.ram_distance_behind < signed_dist_to_target && lateral_gap < 1.5
+    pub fn should_start_ramming(
+        &self,
+        tw: &AiTweaks,
+        signed_dist_to_target: f32,
+        lateral_gap: f32,
+    ) -> bool {
+        signed_dist_to_target < tw.ram_distance_ahead
+            && -tw.ram_distance_behind < signed_dist_to_target
+            && lateral_gap < 1.5
     }
 
     /// `CRaceAI::UpdateRamAI @0018ab24` (subset): the interval timer + duration bookkeeping; the candidate search is done by the caller
@@ -773,11 +1007,21 @@ impl RaceAi {
 
     /// `CRaceAI::MatchSpeed @0018a3b0` (ghost cars): returns the new speed the car's linear velocity must be rescaled to, or None.
     /// `player_speed_along` = the ghost's speed along its own heading, `gap` = distance behind, `tolerance`.
-    pub fn match_speed(own_speed: f32, other_speed_along: f32, a: f32, b: f32, c: f32) -> Option<f32> {
+    pub fn match_speed(
+        own_speed: f32,
+        other_speed_along: f32,
+        a: f32,
+        b: f32,
+        c: f32,
+    ) -> Option<f32> {
         if other_speed_along < own_speed {
             if a < other_speed_along.sqrt() + (b - own_speed.sqrt()) {
                 let t = own_speed - (c + c);
-                let v = if other_speed_along <= t { other_speed_along } else { t };
+                let v = if other_speed_along <= t {
+                    other_speed_along
+                } else {
+                    t
+                };
                 return Some(if v > own_speed { own_speed } else { v });
             }
             return Some(other_speed_along.sqrt() + b - a);
@@ -791,17 +1035,24 @@ impl RaceAi {
     /// the safest cell near the current one; sets `lateral_target` (`+0x19c`), `cell` (`+0x158`), `forced_spline` (`+0x15c`) and caps the
     /// lookahead (`+0x198`).
     pub fn avoid_collisions(&mut self, obs: &CarObs, track: &RaceTrack, ctx: &AiCtx) {
-        let Some(s) = track.splines.get(obs.spline_id) else { return };
+        let Some(s) = track.splines.get(obs.spline_id) else {
+            return;
+        };
         let n = s.count();
         let pos = obs.spline_pos;
         let node = &s.nodes[(pos as usize).min(n - 1)];
         let my_dist = s.dist_at(pos);
         let hw = self.spec.half_width;
         let mut ttc = [NO_HIT; CELLS];
-        let cell_of = |lat: f32| -> i32 { (((lat + 15.0) * 1.3) as i32).clamp(0, CELLS as i32 - 1) };
+        let cell_of =
+            |lat: f32| -> i32 { (((lat + 15.0) * 1.3) as i32).clamp(0, CELLS as i32 - 1) };
         let race_t = ctx.race_clock_s;
         // early in the race the closing speed is scaled up so the AI reacts earlier: scale = time < 5 ? time * 0.2 : 1
-        let scale = if race_t < 5.0 { (race_t * 0.2).max(0.01) } else { 1.0 };
+        let scale = if race_t < 5.0 {
+            (race_t * 0.2).max(0.01)
+        } else {
+            1.0
+        };
         let closing_me = obs.vel.dot(node.dir) + 1.0;
         let mut min_forced: Option<(f32, usize)> = None;
         let fill = |lat: f32, half: f32, t: f32, cells: &mut [f32; CELLS]| {
@@ -814,8 +1065,17 @@ impl RaceAi {
             }
         };
         // smackables / obstacles (closest 100 within 200 m)
-        let mut obs_list: Vec<&Obstacle> = ctx.obstacles.iter().filter(|o| (o.pos - obs.pos).length_squared() < 40000.0).collect();
-        obs_list.sort_by(|a, b| (a.pos - obs.pos).length_squared().partial_cmp(&(b.pos - obs.pos).length_squared()).unwrap());
+        let mut obs_list: Vec<&Obstacle> = ctx
+            .obstacles
+            .iter()
+            .filter(|o| (o.pos - obs.pos).length_squared() < 40000.0)
+            .collect();
+        obs_list.sort_by(|a, b| {
+            (a.pos - obs.pos)
+                .length_squared()
+                .partial_cmp(&(b.pos - obs.pos).length_squared())
+                .unwrap()
+        });
         obs_list.truncate(100);
         for o in obs_list {
             let (op, _) = s.closest_pos(o.pos);
@@ -824,7 +1084,11 @@ impl RaceAi {
             let long = s.dist_at(op) - my_dist;
             if long >= -rad {
                 let gap = (long - rad).max(0.0);
-                let t = if closing_me > 0.0 { (gap / closing_me).min(NO_HIT) } else { NO_HIT };
+                let t = if closing_me > 0.0 {
+                    (gap / closing_me).min(NO_HIT)
+                } else {
+                    NO_HIT
+                };
                 fill(lat, rad, t, &mut ttc);
             }
         }
@@ -849,10 +1113,17 @@ impl RaceAi {
             // `gap / closing`; closing = (my velocity along my node) - (its velocity along its node)
             let closing = (closing_me - 1.0) - knode.dir.dot(k.vel);
             let gap = (long - rad).max(0.0);
-            let t = if closing + 1.0 > 0.0 { (gap / (closing + 1.0)).min(NO_HIT) } else { NO_HIT };
+            let t = if closing + 1.0 > 0.0 {
+                (gap / (closing + 1.0)).min(NO_HIT)
+            } else {
+                NO_HIT
+            };
             if long >= -rad && long < 200.0 {
                 fill(lat, rad, t, &mut ttc);
-                if k.is_competitor && long.abs() < 10.0 && min_forced.map_or(true, |m| long.abs() < m.0) {
+                if k.is_competitor
+                    && long.abs() < 10.0
+                    && min_forced.map_or(true, |m| long.abs() < m.0)
+                {
                     min_forced = Some((long.abs(), k.spline_id));
                 }
             }
@@ -862,24 +1133,166 @@ impl RaceAi {
         let look_end = s.lookahead(pos, self.lookahead.max(5.0)).0;
         let left = (s.min_left_width(pos, look_end) - hw).max(0.0);
         let right = (s.min_right_width(pos, look_end) - hw).max(0.0);
-        let (lo_cell, hi_cell) = if left + right <= 0.0 { (19, 19) } else { (cell_of(-left), cell_of(right)) };
-        let cur = (((obs.lateral + 15.0) * 40.0 / 30.0) as i32).clamp(0, CELLS as i32 - 1).clamp(lo_cell, hi_cell);
-        let prev = if self.cell < 0 { cur } else { self.cell.clamp(lo_cell, hi_cell) };
+        let (lo_cell, hi_cell) = if left + right <= 0.0 {
+            (19, 19)
+        } else {
+            (cell_of(-left), cell_of(right))
+        };
+        let cur = (((obs.lateral + 15.0) * 40.0 / 30.0) as i32)
+            .clamp(0, CELLS as i32 - 1)
+            .clamp(lo_cell, hi_cell);
+        let prev = if self.cell < 0 {
+            cur
+        } else {
+            self.cell.clamp(lo_cell, hi_cell)
+        };
         let safety = |c: i32| -> f32 {
             let t = |i: i32| ttc[i.clamp(0, CELLS as i32 - 1) as usize];
             let mid = if t(c) < NO_HIT { t(c) * 0.5 } else { 2.5 };
-            let l = if t(c - 1) < NO_HIT { t(c - 1) * 0.25 } else { 1.25 };
-            let r = if t(c + 1) < NO_HIT { t(c + 1) * 0.25 } else { 1.25 };
+            let l = if t(c - 1) < NO_HIT {
+                t(c - 1) * 0.25
+            } else {
+                1.25
+            };
+            let r = if t(c + 1) < NO_HIT {
+                t(c + 1) * 0.25
+            } else {
+                1.25
+            };
             mid + l + r
         };
         // UNRESOLVED: weights of the two distance terms (see module doc)
         let k = 0.01 / scale.max(0.01);
         let w_cur = 0.07 * scale * k;
         let w_prev = k * 0.05;
-        // the first distance term is measured from the DESIRED cell: 0x13 (19, the race line) when not ramming (the original stores 0x13
-        // in a global at @00188f50 and reads it back in the cost); the second from the previous choice (`+0x158`)
-        let desired = 0x13;
-        let cost = |c: i32| -> f32 { -safety(c) + w_cur * (c - desired).abs() as f32 + w_prev * (c - prev).abs() as f32 };
+
+        // ---- Smart Tactical Racing Line: Apex Cutting + Boost-Pad/Pickup Seeking + Overtake Lane ----
+        let mut desired_lat = 0.0f32;
+        self.active_target = None;
+        self.apex_bias = 0.0;
+
+        // 1) Corner Apex Cutting: read upcoming curvature using `dir_ahead.dot(node.side)`
+        // (positive = curving toward +lateral, so cutting inside shifts desired_lat in that same sign).
+        let (p_near, _) = s.lookahead(pos, (obs.speed * 0.65).clamp(16.0, 32.0));
+        let (p_far, _) = s.lookahead(pos, (obs.speed * 1.15).clamp(32.0, 56.0));
+        let d_near = s.nodes[(p_near as usize).min(n - 1)].dir;
+        let d_far = s.nodes[(p_far as usize).min(n - 1)].dir;
+        let turn_near = d_near.dot(node.side);
+        let turn_far = d_far.dot(node.side);
+        let turn_sig = turn_near * 0.68 + turn_far * 0.32;
+        if turn_sig.abs() > 0.045 {
+            let max_apex = if turn_sig > 0.0 { right } else { left };
+            let skill_k = (0.35 + 0.65 * self.skill) * self.personality.apex_weight();
+            let apex = (turn_sig * 4.2).clamp(-1.0, 1.0) * (max_apex * 0.62).min(4.2) * skill_k;
+            self.apex_bias = apex;
+            desired_lat = apex;
+        }
+
+        // 2) Tactical Target Seeking (Boost Pads, Hotspots, Fruit/MegaCoin Pickups):
+        // pick the highest-scoring safe reachable target ahead without ever steering into an obstacle cell.
+        if !ctx.targets.is_empty() && obs.speed > 4.0 {
+            let mut best_score = 0.0f32;
+            let mut best_lat = desired_lat;
+            let mut best_kind = None;
+            let pad_w = self.personality.boost_pad_weight();
+            for tgt in ctx.targets {
+                let d_vec = tgt.pos - obs.pos;
+                let d2 = d_vec.length_squared();
+                if d2 < 9.0 || d2 > 75.0 * 75.0 {
+                    continue;
+                }
+                let fwd_d = d_vec.dot(obs.forward);
+                if fwd_d < 4.0 {
+                    continue;
+                }
+                let lat_d = d_vec.dot(obs.right);
+                let ang = (lat_d / fwd_d).atan().abs();
+                // Must be smoothly reachable at current speed
+                if ang * obs.speed > 26.0 {
+                    continue;
+                }
+                let (tp, _) = s.new_pos((pos as usize).min(n - 1), tgt.pos);
+                let tlat = s.lateral_offset(tp, tgt.pos);
+                let tc = cell_of(tlat);
+                if tc < lo_cell || tc > hi_cell {
+                    continue;
+                }
+                // Never steer onto a target blocked by an imminent collision / TNT
+                if ttc[tc as usize] < 1.2 {
+                    continue;
+                }
+                let kind_w = match tgt.kind {
+                    AiTargetKind::BoostPad => 1.55 * pad_w,
+                    AiTargetKind::Hotspot => 1.10,
+                    AiTargetKind::Pickup => 0.95,
+                };
+                let dist = d2.sqrt();
+                let lat_pen = (tlat - obs.lateral).abs() * 0.045;
+                let score = (tgt.priority.max(0.2) * kind_w) / (dist * 0.05 + 1.0) - lat_pen;
+                if score > best_score {
+                    best_score = score;
+                    best_lat = tlat.clamp(-left, right);
+                    best_kind = Some(tgt.kind);
+                }
+            }
+            if let Some(kind) = best_kind {
+                // Blend strongly toward boost pads/pickups while respecting apex smoothness
+                let blend = if kind == AiTargetKind::BoostPad {
+                    0.88
+                } else {
+                    0.75
+                };
+                desired_lat = desired_lat * (1.0 - blend) + best_lat * blend;
+                self.active_target = Some(kind);
+            }
+        }
+
+        // 3) Decisive Overtake Lane Planner (with hysteresis lock so the AI never zigzags behind a bumper):
+        // find the closest slower/similar-speed kart directly ahead in our lane.
+        let mut ahead_blocker: Option<(f32, f32)> = None; // (long_dist, rival_lat)
+        for k in ctx.neighbors.iter().filter(|k| k.noncollide_timer < 5.0) {
+            let (kp, kd) = if k.spline_id == obs.spline_id {
+                (k.spline_pos, s.dist_at(k.spline_pos))
+            } else {
+                let (np, _) = s.new_pos((obs.spline_pos as usize).min(n - 1), k.pos);
+                (np, s.dist_at(np))
+            };
+            let mut long = kd - my_dist;
+            if long > s.length * 0.5 {
+                long -= s.length;
+            } else if long < -s.length * 0.5 {
+                long += s.length;
+            }
+            if long > 2.5 && long < 18.0 {
+                let klat = s.lateral_offset(kp, k.pos);
+                let closing = obs.speed - k.speed;
+                if (klat - obs.lateral).abs() < (hw + k.radius + 0.9) && closing > -2.5 {
+                    if ahead_blocker.map_or(true, |b| long < b.0) {
+                        ahead_blocker = Some((long, klat));
+                    }
+                }
+            }
+        }
+        if let Some((_, klat)) = ahead_blocker {
+            // Pick the wider, cleaner side once and hold it while overtaking
+            if self.overtake_side == 0 || self.overtake_timer <= 0.0 {
+                let clear_l = (klat + left).max(0.0);
+                let clear_r = (right - klat).max(0.0);
+                let l_cell = cell_of((klat - (hw * 2.0 + 1.4)).max(-left));
+                let r_cell = cell_of((klat + (hw * 2.0 + 1.4)).min(right));
+                let score_l = clear_l * 0.35 + safety(l_cell);
+                let score_r = clear_r * 0.35 + safety(r_cell);
+                self.overtake_side = if score_r >= score_l { 1 } else { -1 };
+                self.overtake_timer = 1.15;
+            }
+            let pass_lat = (klat + self.overtake_side as f32 * (hw * 2.0 + 1.5)).clamp(-left, right);
+            desired_lat = pass_lat;
+        }
+
+        let desired = cell_of(desired_lat).clamp(lo_cell, hi_cell);
+        let cost = |c: i32| -> f32 {
+            -safety(c) + w_cur * (c - desired).abs() as f32 + w_prev * (c - prev).abs() as f32
+        };
         let mut best = cur;
         let mut best_cost = cost(cur);
         for k in 1..CELLS as i32 {
@@ -913,12 +1326,20 @@ impl RaceAi {
         }
         self.lateral_target = (best as f32 + 0.5) * (1.0 / 1.3) - 15.0;
         // lookahead is capped by speed * min ttc between the current and the chosen cell (at least 4 m)
-        let (a, b) = if cur <= best { (cur, best) } else { (best, cur) };
+        let (a, b) = if cur <= best {
+            (cur, best)
+        } else {
+            (best, cur)
+        };
         let mut mt = NO_HIT;
         for c in a..=b {
             mt = mt.min(ttc[c as usize]);
         }
-        let cap = if mt < 1.0 { 4.0 } else { (obs.speed * mt).max(4.0) };
+        let cap = if mt < 1.0 {
+            4.0
+        } else {
+            (obs.speed * mt).max(4.0)
+        };
         if cap < self.lookahead {
             self.lookahead = cap;
         }
@@ -930,7 +1351,9 @@ impl RaceAi {
     pub fn update(&mut self, dt: f32, obs: &CarObs, track: &RaceTrack, ctx: &AiCtx) -> AiOutput {
         let mut out = AiOutput::new();
         let tw = &ctx.tweaks;
-        let Some(sp) = track.splines.get(obs.spline_id) else { return out };
+        let Some(sp) = track.splines.get(obs.spline_id) else {
+            return out;
+        };
         let node_count = sp.count();
 
         // not running (finished): steer toward the middle, brake hard (@0018af4c)
@@ -939,7 +1362,8 @@ impl RaceAi {
             out.input.brake = 1.0;
             return out;
         }
-        out.input.track_direction = Some(sp.nodes[(obs.spline_pos as usize).min(node_count - 1)].dir);
+        out.input.track_direction =
+            Some(sp.nodes[(obs.spline_pos as usize).min(node_count - 1)].dir);
 
         // `+0x150` (listing @0018b068..): bumped by the human -> 0.5 s without steering; counts down only while not bumped
         if !self.boss && obs.bumped_by_player {
@@ -954,7 +1378,10 @@ impl RaceAi {
         if self.hotspot_active {
             self.hotspot_timer -= dt;
             self.hotspot_d2 = (obs.pos - self.hotspot_target).length_squared();
-            if !(self.hotspot_timer < 0.0) && !(self.hotspot_d2 < 1.0) && !(obs.spline_pos > self.hotspot_spline_pos) {
+            if !(self.hotspot_timer < 0.0)
+                && !(self.hotspot_d2 < 1.0)
+                && !(obs.spline_pos > self.hotspot_spline_pos)
+            {
                 let (_, steer) = self.aim_at_point(obs, track, self.hotspot_target, 1.0);
                 out.input.steer = steer;
                 return out;
@@ -972,7 +1399,12 @@ impl RaceAi {
         // rubber band (@0018b6c4..0018b868)
         let race_running = ctx.race_clock_s > 0.0;
         self.band = 0.0;
-        if race_running && ctx.human_count == 1 && obs.is_competitor && (self.ramming || self.catchup) && !obs.is_player {
+        if race_running
+            && ctx.human_count == 1
+            && obs.is_competitor
+            && (self.ramming || self.catchup)
+            && !obs.is_player
+        {
             if let Some(pl) = &ctx.player {
                 let pl_line = track.splines.get(pl.spline_id).unwrap_or(sp);
                 let t = (pl.spline_pos / pl_line.finish_pos).clamp(0.0, 1.0);
@@ -1000,7 +1432,11 @@ impl RaceAi {
                 } else {
                     40.0
                 };
-                let f29 = if 50.0 - shift.abs() >= 0.0 { (50.0 - shift.abs()) * 0.02 } else { 0.0 };
+                let f29 = if 50.0 - shift.abs() >= 0.0 {
+                    (50.0 - shift.abs()) * 0.02
+                } else {
+                    0.0
+                };
                 self.band = ((shift + f26 * f29) * 0.02).clamp(lo, hi);
             }
         }
@@ -1023,10 +1459,15 @@ impl RaceAi {
             }
             if let Some([x, y, z]) = obs.slingshot_axes {
                 let fwd = (-z).normalize_or_zero();
-                let target = x.normalize_or_zero() * self.sling_lateral + fwd * (-self.sling_pull) + y.normalize_or_zero() * self.sling_vertical;
+                let target = x.normalize_or_zero() * self.sling_lateral
+                    + fwd * (-self.sling_pull)
+                    + y.normalize_or_zero() * self.sling_vertical;
                 let cur = obs.slingshot_offset;
                 let new = cur + (target - cur) * (dt * 3.5);
-                let mut cmd = SlingshotCmd { offset: new, release: false };
+                let mut cmd = SlingshotCmd {
+                    offset: new,
+                    release: false,
+                };
                 // release when the countdown is over (CountDownTime <= GoTime) and the delay ran out
                 if !(ctx.countdown_time > ctx.countdown_go_time) {
                     self.sling_delay -= dt;
@@ -1046,19 +1487,30 @@ impl RaceAi {
         self.target_speed = self.target_speed_at(obs.spline_id, pos, obs.lateral, node_count);
         // lookahead distance (`+0x198`): speed along the line * 0.5 + 2 (max 40), episode 4: speed * 0.6 + 3 (max 50)
         let node = &sp.nodes[(pos as usize).min(node_count - 1)];
-        let mut look = if ctx.episode == 4 { (obs.speed * 0.6 + 3.0).min(50.0) } else { (obs.vel.dot(node.dir) * 0.5 + 2.0).min(40.0) };
+        let mut look = if ctx.episode == 4 {
+            (obs.speed * 0.6 + 3.0).min(50.0)
+        } else {
+            (obs.vel.dot(node.dir) * 0.5 + 2.0).min(40.0)
+        };
         let end_pos = sp.lookahead(pos, look).0;
-        let w = sp.min_left_width(pos, end_pos).min(sp.min_right_width(pos, end_pos));
+        let w = sp
+            .min_left_width(pos, end_pos)
+            .min(sp.min_right_width(pos, end_pos));
         let wf = (w * 0.08 + 0.5).clamp(0.6, 1.0);
         look *= wf;
         // early-race cap: 26 - 4 t for the first 4 s, then 10 m
-        let cap = if ctx.race_clock_s < 4.0 { 26.0 - ctx.race_clock_s * 4.0 } else { 10.0 };
+        let cap = if ctx.race_clock_s < 4.0 {
+            26.0 - ctx.race_clock_s * 4.0
+        } else {
+            10.0
+        };
         self.lookahead = look.min(cap).min(120.0);
 
         // spline switching (`+0x1dc` cooldown, @0018bb68..)
         if self.switch_cooldown <= 0.0 {
             let eco = ctx.economy;
-            self.switch_cooldown = eco.spline_switch_cooldown.0 + (eco.spline_switch_cooldown.1 - eco.spline_switch_cooldown.0) * self.skill;
+            self.switch_cooldown = eco.spline_switch_cooldown.0
+                + (eco.spline_switch_cooldown.1 - eco.spline_switch_cooldown.0) * self.skill;
             let target = if self.forced_spline >= 0 {
                 Some(self.forced_spline as usize)
             } else {
@@ -1067,14 +1519,17 @@ impl RaceAi {
                     .splines
                     .iter()
                     .filter(|s| s.kind == SplineKind::Race)
-                    .map(|s| s.min_ai_weighting + self.skill * (s.max_ai_weighting - s.min_ai_weighting))
+                    .map(|s| {
+                        s.min_ai_weighting + self.skill * (s.max_ai_weighting - s.min_ai_weighting)
+                    })
                     .sum();
                 let r = self.rng.range(0.0, total);
                 let mut acc = 0.0;
                 let mut pick = None;
                 for (i, s) in track.splines.iter().enumerate() {
                     if s.kind == SplineKind::Race {
-                        acc += s.min_ai_weighting + self.skill * (s.max_ai_weighting - s.min_ai_weighting);
+                        acc += s.min_ai_weighting
+                            + self.skill * (s.max_ai_weighting - s.min_ai_weighting);
                         if r <= acc {
                             pick = Some(i);
                             break;
@@ -1103,13 +1558,71 @@ impl RaceAi {
         }
         self.avoid_collisions(obs, track, ctx);
         self.switch_cooldown -= dt;
-
-        // boss / ghost modes only: ramming
-        if self.boss || matches!(ctx.mode, GameMode::Qmr | GameMode::Tmr | GameMode::Lmr) {
-            self.update_ram_timers(&ctx.tweaks, dt);
+        if self.overtake_timer > 0.0 {
+            self.overtake_timer = (self.overtake_timer - dt).max(0.0);
+            if self.overtake_timer == 0.0 {
+                self.overtake_side = 0;
+            }
         }
 
-        // ability (@0018b1b4.., non-boss)
+        // ---- Smart Aerodynamic Slipstream / Drafting ----
+        // Trailing another kart within 5..28 m in the same lane builds slipstream momentum.
+        self.drafting = 0.0;
+        if obs.wheels_on_ground >= 2 && obs.speed > 12.0 {
+            let my_dist = sp.dist_at(pos);
+            for k in ctx.neighbors.iter().filter(|k| k.noncollide_timer < 5.0) {
+                let (kp, kd) = if k.spline_id == obs.spline_id {
+                    (k.spline_pos, sp.dist_at(k.spline_pos))
+                } else {
+                    let (np, _) = sp.new_pos((pos as usize).min(node_count - 1), k.pos);
+                    (np, sp.dist_at(np))
+                };
+                let mut long = kd - my_dist;
+                if long > sp.length * 0.5 {
+                    long -= sp.length;
+                } else if long < -sp.length * 0.5 {
+                    long += sp.length;
+                }
+                if long > 5.0 && long < 28.0 {
+                    let lat_gap = (sp.lateral_offset(kp, k.pos) - obs.lateral).abs();
+                    if lat_gap < 2.2 {
+                        let d_factor = (1.0 - (long - 5.0) / 23.0) * (1.0 - lat_gap / 2.2);
+                        self.drafting = self.drafting.max(d_factor.clamp(0.0, 1.0));
+                    }
+                }
+            }
+        }
+
+        // boss / ghost / Brawler wheel-to-wheel ramming
+        let can_ram = self.boss
+            || self.personality == AiPersonality::Brawler
+            || matches!(ctx.mode, GameMode::Qmr | GameMode::Tmr | GameMode::Lmr);
+        if can_ram {
+            self.update_ram_timers(&ctx.tweaks, dt);
+            if !self.is_ramming() && self.ram_interval_timer <= 0.0 && obs.wheels_on_ground >= 2 {
+                // Find the closest wheel-to-wheel rival inside the ram window (preferring the human player)
+                let mut best: Option<(usize, f32)> = None;
+                for k in ctx.neighbors.iter().filter(|k| k.noncollide_timer < 5.0) {
+                    if !k.is_competitor && !k.is_player {
+                        continue;
+                    }
+                    let d = sp.signed_distance_from_race_pos(obs.spline_pos, k.spline_pos);
+                    let lat_gap = (k.lateral - obs.lateral).abs();
+                    let extra_lat = if self.boss { 0.8 } else { 0.35 };
+                    if self.should_start_ramming(&ctx.tweaks, d, (lat_gap - extra_lat).max(0.0)) {
+                        let score = d.abs() - if k.is_player { 2.0 } else { 0.0 };
+                        if best.map_or(true, |b| score < b.1) {
+                            best = Some((k.id, score));
+                        }
+                    }
+                }
+                if let Some((tid, _)) = best {
+                    self.start_ramming(&ctx.tweaks, tid);
+                }
+            }
+        }
+
+        // ---- Context-Aware Tactical Ability Brain (@0018b1b4.., non-boss) ----
         if !self.boss {
             if let Some(ab) = &obs.ability {
                 if ab.ready {
@@ -1117,13 +1630,35 @@ impl RaceAi {
                     if ghost {
                         // chance per frame = dt * Ability_Chance_Fudge * progress * factor * charges > rand01
                         let progress = (pos / sp.finish_pos).clamp(0.0, 1.0);
-                        let chance = dt * ctx.tweaks.ability_chance_fudge * progress * ab.chance_factor * ab.charges as f32;
+                        let chance = dt
+                            * ctx.tweaks.ability_chance_fudge
+                            * progress
+                            * ab.chance_factor
+                            * ab.charges as f32;
                         if chance > self.rng.unit() {
                             out.trigger_ability = true;
                         }
                     } else if ab.charges > 0 {
                         self.ability_cooldown -= dt;
-                        if self.ability_cooldown <= 0.0 {
+                        // Smart gating: don't burn an ability mid-air or while slamming brakes into a hairpin
+                        let grounded_straight = obs.wheels_on_ground >= 2
+                            && obs.steer_angle.abs() < 0.38
+                            && obs.speed < self.target_speed * 0.98;
+                        let progress = (pos / sp.finish_pos.max(1.0)).clamp(0.0, 1.0);
+                        let tactical_now = if let Some(pl) = &ctx.player {
+                            let d_to_player =
+                                sp.signed_distance_from_race_pos(obs.spline_pos, pl.spline_pos);
+                            // Behind player, battling wheel-to-wheel, or final 25% sprint
+                            d_to_player > 6.0 || d_to_player.abs() < 16.0 || progress > 0.75
+                        } else {
+                            // No player ref (e.g. unit test / solo): fire when cooldown ready & grounded
+                            true
+                        };
+                        let overdue = self.ability_cooldown < -6.0;
+                        if self.ability_cooldown <= 0.0
+                            && grounded_straight
+                            && (tactical_now || overdue)
+                        {
                             self.ability_cooldown = ab.cooldown;
                             out.trigger_ability = true;
                         }
@@ -1137,8 +1672,16 @@ impl RaceAi {
         let brake: f32;
         if speed >= self.target_speed {
             // over the target: brake 1.0 (steer angle < 0.2 rad) else 0.6; a negative rubber band raises the floor
-            let base = if obs.steer_angle.abs() < 0.2 { 1.0 } else { 0.6 };
-            brake = if self.band >= 0.0 { base } else { base.max(-self.band).min(1.0) };
+            let base = if obs.steer_angle.abs() < 0.2 {
+                1.0
+            } else {
+                0.6
+            };
+            brake = if self.band >= 0.0 {
+                base
+            } else {
+                base.max(-self.band).min(1.0)
+            };
         } else {
             let total = self.band + self.skill;
             let x = if self.ability <= total {
@@ -1169,13 +1712,37 @@ impl RaceAi {
                     }
                 }
             }
+            // Aerodynamic slipstream push while drafting cleanly behind a leader
+            if self.drafting > 0.05 && (ctx.episode != 4 || obs.air_time < 0.1) {
+                let draft_acc = self.drafting
+                    * 10.5
+                    * (0.55 + 0.45 * self.skill)
+                    * self.personality.draft_weight();
+                out.accelerations.push((draft_acc, dt));
+            }
             brake = 0.0;
         }
         out.input.brake = brake;
 
-        // steering: ram target > hotspot-less normal lookahead point
-        let (steer, _) = if let (true, Some(_)) = (self.is_ramming(), self.ram_target) {
-            (self.aim_at_point(obs, track, obs.pos + obs.forward * 10.0, tw.ram_sharpness).1, 0.0)
+        // steering: real lead-predicted target-tracking ram > normal lookahead point
+        let (steer, _) = if let (true, Some(tid)) = (self.is_ramming(), self.ram_target) {
+            let target_pt = if let Some(nb) = ctx.neighbors.iter().find(|n| n.id == tid) {
+                // Predict intercept 0.22 s ahead, clamped strictly inside the track corridor so ramming never drives off cliffs
+                let lead = nb.pos + nb.vel * 0.22;
+                let (lp, _) = sp.new_pos((pos as usize).min(node_count - 1), lead);
+                let hw = self.spec.half_width + 0.3;
+                let min_l = -(sp.left_width(lp) - hw).max(0.0);
+                let max_r = (sp.right_width(lp) - hw).max(0.0);
+                let clamped_lat = sp.lateral_offset(lp, lead).clamp(min_l, max_r);
+                sp.info(lp, clamped_lat).0
+            } else {
+                let (lp, _) = sp.lookahead(pos, self.lookahead);
+                sp.info(lp, self.lateral_target).0
+            };
+            (
+                self.aim_at_point(obs, track, target_pt, tw.ram_sharpness).1,
+                0.0,
+            )
         } else {
             let (lp, _) = sp.lookahead(pos, self.lookahead);
             let (pt, _) = sp.info(lp, self.lateral_target);
@@ -1213,7 +1780,10 @@ impl RaceAi {
                     }
                     if (s.height(pos) - obs.pos.y).abs() < 4.0 {
                         let l = s.lateral_offset(pos, obs.pos);
-                        if l <= s.right_width(pos) && -s.left_width(pos) <= l && best.map_or(true, |b| l.abs() < b.1) {
+                        if l <= s.right_width(pos)
+                            && -s.left_width(pos) <= l
+                            && best.map_or(true, |b| l.abs() < b.1)
+                        {
                             best = Some((i, l.abs()));
                         }
                     }
@@ -1253,6 +1823,7 @@ impl RaceAi {
             player: None,
             neighbors: &[],
             obstacles: &[],
+            targets: &[],
             tweaks: AiTweaks::default(),
             economy: &eco,
             grip_scale: &f,
@@ -1260,9 +1831,15 @@ impl RaceAi {
         self.update(dt, obs, track, &ctx).input
     }
 
-    fn ram_lateral_gap(&self, _obs: &CarObs, _ctx: &AiCtx) -> f32 {
-        // UNRESOLVED: lateral distance to the ram target (needs the target kart; supplied through `Neighbor` by the caller)
-        0.0
+    fn ram_lateral_gap(&self, obs: &CarObs, ctx: &AiCtx) -> f32 {
+        let Some(tid) = self.ram_target else {
+            return 0.0;
+        };
+        ctx.neighbors
+            .iter()
+            .find(|n| n.id == tid)
+            .map(|n| n.lateral - obs.lateral)
+            .unwrap_or(0.0)
     }
 }
 
@@ -1277,7 +1854,9 @@ mod tests {
 
     fn straight(n: usize, step: f32) -> RaceTrack {
         let pts: Vec<[f32; 3]> = (0..n).map(|i| [0.0, 0.0, i as f32 * step]).collect();
-        let ex: Vec<[f32; 7]> = (0..n).map(|_| [0.0, 1.0, 0.0, 0.0, 10.0, 10.0, 0.0]).collect();
+        let ex: Vec<[f32; 7]> = (0..n)
+            .map(|_| [0.0, 1.0, 0.0, 0.0, 10.0, 10.0, 0.0])
+            .collect();
         RaceTrack::from_parts(&[("race_001".to_string(), pts, ex)], &[], &[], None)
     }
 
@@ -1289,7 +1868,9 @@ mod tests {
                 [100.0 * (1.0 - a.cos()), 0.0, 100.0 * a.sin()]
             })
             .collect();
-        let ex: Vec<[f32; 7]> = (0..n).map(|_| [0.0, 1.0, 0.0, 0.0, 12.0, 12.0, 0.0]).collect();
+        let ex: Vec<[f32; 7]> = (0..n)
+            .map(|_| [0.0, 1.0, 0.0, 0.0, 12.0, 12.0, 0.0])
+            .collect();
         RaceTrack::from_parts(&[("race_001".to_string(), pts, ex)], &[], &[], None)
     }
 
@@ -1302,10 +1883,25 @@ mod tests {
     }
 
     fn mk_ai(t: &RaceTrack, skill: f32) -> RaceAi {
-        RaceAi::new(AiParams { skill, seed: 3, ..Default::default() }, t, CarSpecAi::default(), &AiTweaks::default(), &|_| 1.0)
+        RaceAi::new(
+            AiParams {
+                skill,
+                seed: 3,
+                ..Default::default()
+            },
+            t,
+            CarSpecAi::default(),
+            &AiTweaks::default(),
+            &|_| 1.0,
+        )
     }
 
-    fn ctx<'a>(eco: &'a Economy, nb: &'a [Neighbor], ob: &'a [Obstacle], f: &'a dyn Fn(i32) -> f32) -> AiCtx<'a> {
+    fn ctx<'a>(
+        eco: &'a Economy,
+        nb: &'a [Neighbor],
+        ob: &'a [Obstacle],
+        f: &'a dyn Fn(i32) -> f32,
+    ) -> AiCtx<'a> {
         AiCtx {
             phase: Phase::Racing,
             mode: GameMode::Race,
@@ -1317,6 +1913,7 @@ mod tests {
             player: None,
             neighbors: nb,
             obstacles: ob,
+            targets: &[],
             tweaks: AiTweaks::default(),
             economy: eco,
             grip_scale: f,
@@ -1343,7 +1940,11 @@ mod tests {
         assert!(tab.iter().all(|v| *v >= 30.0 && *v <= 220.0));
         let s = straight(60, 10.0);
         let tab = calc_target_speed(&s, 0, &CarSpecAi::default(), &|_| 1.0, 2.0);
-        assert!(tab.iter().all(|v| (*v - 220.0).abs() < 1e-3), "{:?}", &tab[..3]);
+        assert!(
+            tab.iter().all(|v| (*v - 220.0).abs() < 1e-3),
+            "{:?}",
+            &tab[..3]
+        );
     }
 
     #[test]
@@ -1357,13 +1958,20 @@ mod tests {
         for i in 1..=30 {
             pts.push([12.0 + i as f32 * 10.0, 0.0, 312.0]);
         }
-        let ex: Vec<[f32; 7]> = (0..pts.len()).map(|_| [0.0, 1.0, 0.0, 0.0, 12.0, 12.0, 0.0]).collect();
+        let ex: Vec<[f32; 7]> = (0..pts.len())
+            .map(|_| [0.0, 1.0, 0.0, 0.0, 12.0, 12.0, 0.0])
+            .collect();
         let t = RaceTrack::from_parts(&[("race_001".to_string(), pts, ex)], &[], &[], None);
         let tab = calc_target_speed(&t, 0, &CarSpecAi::default(), &|_| 1.0, 2.0);
         let corner = tab[35];
         assert!(corner < 60.0, "{corner}");
         // the table 100 m before the corner is already below the open-road cap
-        assert!(tab[20] < 220.0 && tab[28] < tab[20], "{} {}", tab[20], tab[28]);
+        assert!(
+            tab[20] < 220.0 && tab[28] < tab[20],
+            "{} {}",
+            tab[20],
+            tab[28]
+        );
     }
 
     #[test]
@@ -1436,7 +2044,13 @@ mod tests {
         ai.skill = 0.9;
         let o = ai.update(0.016, &car_on(&t, 200.0, 0.0, 20.0), &t, &c);
         assert_eq!(o.input.brake, 0.0);
-        assert!(o.accelerations.iter().any(|(a, b)| (*a - 0.8 * 45.0).abs() < 1e-3 && *b == 0.016), "{:?}", o.accelerations);
+        assert!(
+            o.accelerations
+                .iter()
+                .any(|(a, b)| (*a - 0.8 * 45.0).abs() < 1e-3 && *b == 0.016),
+            "{:?}",
+            o.accelerations
+        );
     }
 
     #[test]
@@ -1450,11 +2064,23 @@ mod tests {
         let mut c = ctx(&eco, &[], &[], &f);
         let me = car_on(&t, 300.0, 0.0, 30.0);
         // player 100 m ahead and faster: band > 0 (AI is catching up), clamped to 0.8
-        c.player = Some(PlayerObs { speed: 40.0, spline_pos: t.splines[0].pos_from_distance(400.0), spline_id: 0, pos: Vec3::ZERO, started: true });
+        c.player = Some(PlayerObs {
+            speed: 40.0,
+            spline_pos: t.splines[0].pos_from_distance(400.0),
+            spline_id: 0,
+            pos: Vec3::ZERO,
+            started: true,
+        });
         ai.update(0.016, &me, &t, &c);
         assert!(ai.band > 0.1 && ai.band <= 0.8, "{}", ai.band);
         // player 100 m behind and slower: band < 0 (AI eases off)
-        c.player = Some(PlayerObs { speed: 20.0, spline_pos: t.splines[0].pos_from_distance(200.0), spline_id: 0, pos: Vec3::ZERO, started: true });
+        c.player = Some(PlayerObs {
+            speed: 20.0,
+            spline_pos: t.splines[0].pos_from_distance(200.0),
+            spline_id: 0,
+            pos: Vec3::ZERO,
+            started: true,
+        });
         ai.update(0.016, &me, &t, &c);
         assert!(ai.band < 0.0 && ai.band >= -0.8, "{}", ai.band);
         // no catch-up flag -> 0
@@ -1525,7 +2151,13 @@ mod tests {
         let eco = Economy::default();
         let f = |_: i32| 1.0f32;
         let mut c = ctx(&eco, &[], &[], &f);
-        c.player = Some(PlayerObs { speed: 0.0, spline_pos: 3.0, spline_id: 0, pos: Vec3::ZERO, started: true });
+        c.player = Some(PlayerObs {
+            speed: 0.0,
+            spline_pos: 3.0,
+            spline_id: 0,
+            pos: Vec3::ZERO,
+            started: true,
+        });
         let mut me = car_on(&t, 30.0, 0.0, 0.0);
         me.in_slingshot = true;
         me.slingshot_axes = Some([Vec3::X, Vec3::Y, Vec3::Z]);
@@ -1544,13 +2176,22 @@ mod tests {
         assert!(me.slingshot_offset.z < 0.0 || me.slingshot_offset.length() > 0.1);
         // before the player started nothing happens
         let mut ai2 = mk_ai(&t, 1.0);
-        c.player = Some(PlayerObs { speed: 0.0, spline_pos: 3.0, spline_id: 0, pos: Vec3::ZERO, started: false });
+        c.player = Some(PlayerObs {
+            speed: 0.0,
+            spline_pos: 3.0,
+            spline_id: 0,
+            pos: Vec3::ZERO,
+            started: false,
+        });
         assert!(ai2.update(0.016, &me, &t, &c).slingshot.is_none());
     }
 
     #[test]
     fn skill_catchup_and_hotspots() {
-        let eco = Economy { skill_base: [0.3, 0.4, 0.5, 0.55, 0.6], ..Economy::default() };
+        let eco = Economy {
+            skill_base: [0.3, 0.4, 0.5, 0.55, 0.6],
+            ..Economy::default()
+        };
         let mut rng = Rng::new(5);
         for adj in 0..5 {
             for _ in 0..50 {
@@ -1560,16 +2201,53 @@ mod tests {
             }
         }
         assert_eq!(ai_skill(&eco, 4, (0.0, 0.13), &mut rng), 0.13); // C05: aiSkillMax 0.13 clamps the 0.6 base
-        assert!(catchup_enabled(GameMode::BossBattle, &Economy { boss_catchup_difficulty: 2, ..Economy::default() }, 2, None));
-        assert!(!catchup_enabled(GameMode::Race, &Economy { ai_catchup_difficulty: 3, ..Economy::default() }, 2, None));
-        assert!(catchup_enabled(GameMode::Race, &Economy { ai_catchup_difficulty: 3, ..Economy::default() }, 3, None));
-        assert!(!catchup_enabled(GameMode::Race, &Economy { ai_catchup_difficulty: 3, ..Economy::default() }, 3, Some(true)));
+        assert!(catchup_enabled(
+            GameMode::BossBattle,
+            &Economy {
+                boss_catchup_difficulty: 2,
+                ..Economy::default()
+            },
+            2,
+            None
+        ));
+        assert!(!catchup_enabled(
+            GameMode::Race,
+            &Economy {
+                ai_catchup_difficulty: 3,
+                ..Economy::default()
+            },
+            2,
+            None
+        ));
+        assert!(catchup_enabled(
+            GameMode::Race,
+            &Economy {
+                ai_catchup_difficulty: 3,
+                ..Economy::default()
+            },
+            3,
+            None
+        ));
+        assert!(!catchup_enabled(
+            GameMode::Race,
+            &Economy {
+                ai_catchup_difficulty: 3,
+                ..Economy::default()
+            },
+            3,
+            Some(true)
+        ));
         // later opponents rubber band less
         let mut r = Rng::new(9);
         assert_eq!(catchup_strength(0, &mut r), 1.0);
         assert_eq!(catchup_strength(2, &mut r), 1.0);
         assert!(catchup_strength(7, &mut r) < 0.25);
-        assert_eq!(HotspotKind::from_helper("ai_hotspot_large").unwrap().radius(), 50.0);
+        assert_eq!(
+            HotspotKind::from_helper("ai_hotspot_large")
+                .unwrap()
+                .radius(),
+            50.0
+        );
         assert_eq!(HotspotKind::ExtraLarge.radius(), 65.0);
         assert_eq!(HotspotKind::Small.radius(), 25.0);
         assert_eq!(HotspotKind::Medium.radius(), 35.0);
@@ -1591,12 +2269,30 @@ mod tests {
     #[test]
     fn ai_spline_choice_uses_skill_interpolated_weights() {
         let a: Vec<[f32; 3]> = (0..30).map(|i| [0.0, 0.0, i as f32 * 10.0]).collect();
-        let ex: Vec<[f32; 7]> = (0..30).map(|_| [0.0, 1.0, 0.0, 0.0, 10.0, 10.0, 0.0]).collect();
+        let ex: Vec<[f32; 7]> = (0..30)
+            .map(|_| [0.0, 1.0, 0.0, 0.0, 10.0, 10.0, 0.0])
+            .collect();
         let w = vec![
-            SplineWeight { name: "race_001".into(), min_ai_weighting: 1.0, max_ai_weighting: 0.0 },
-            SplineWeight { name: "race_002".into(), min_ai_weighting: 0.0, max_ai_weighting: 1.0 },
+            SplineWeight {
+                name: "race_001".into(),
+                min_ai_weighting: 1.0,
+                max_ai_weighting: 0.0,
+            },
+            SplineWeight {
+                name: "race_002".into(),
+                min_ai_weighting: 0.0,
+                max_ai_weighting: 1.0,
+            },
         ];
-        let t = RaceTrack::from_parts(&[("race_001".into(), a.clone(), ex.clone()), ("race_002".into(), a, ex)], &[], &w, None);
+        let t = RaceTrack::from_parts(
+            &[
+                ("race_001".into(), a.clone(), ex.clone()),
+                ("race_002".into(), a, ex),
+            ],
+            &[],
+            &w,
+            None,
+        );
         let mut rng = Rng::new(11);
         // skill 1 -> weights 0 : 1 -> always the second line; skill 0 -> always the first
         assert!((0..50).all(|_| t.pick_ai_spline(1.0, &mut rng) == 1));
@@ -1609,13 +2305,21 @@ mod tests {
     #[test]
     fn closed_loop_follows_the_real_race_line() {
         let Some(root) = assets_dir() else { return };
-        let Ok(data) = std::fs::read(root.join("tracks/theme002/run000/track.stm")) else { return };
+        let Ok(data) = std::fs::read(root.join("tracks/theme002/run000/track.stm")) else {
+            return;
+        };
         let pvs = abgtool::stm::parse_pvs_only(&data).unwrap();
-        let xml = std::fs::read_to_string(root.join("xml_tracks/theme002/run000/track.xml")).unwrap_or_default();
+        let xml = std::fs::read_to_string(root.join("xml_tracks/theme002/run000/track.xml"))
+            .unwrap_or_default();
         let t = RaceTrack::from_stm(&pvs, &xml, None);
         let main = t.main_line().unwrap();
         let mut ai = RaceAi::new(
-            AiParams { skill: 0.6, spline_id: main, seed: 9, ..Default::default() },
+            AiParams {
+                skill: 0.6,
+                spline_id: main,
+                seed: 9,
+                ..Default::default()
+            },
             &t,
             CarSpecAi::default(),
             &AiTweaks::default(),
@@ -1673,13 +2377,21 @@ mod tests {
         // drive an AI kinematically along the real theme002/run000 race line for 60 s of simulated time
         let Some(root) = assets_dir() else { return };
         let stm = root.join("tracks/theme002/run000/track.stm");
-        let Ok(data) = std::fs::read(&stm) else { return };
+        let Ok(data) = std::fs::read(&stm) else {
+            return;
+        };
         let pvs = abgtool::stm::parse_pvs_only(&data).unwrap();
-        let xml = std::fs::read_to_string(root.join("xml_tracks/theme002/run000/track.xml")).unwrap_or_default();
+        let xml = std::fs::read_to_string(root.join("xml_tracks/theme002/run000/track.xml"))
+            .unwrap_or_default();
         let t = RaceTrack::from_stm(&pvs, &xml, None);
         let main = t.main_line().unwrap();
         let mut ai = RaceAi::new(
-            AiParams { skill: 0.6, spline_id: main, seed: 9, ..Default::default() },
+            AiParams {
+                skill: 0.6,
+                spline_id: main,
+                seed: 9,
+                ..Default::default()
+            },
             &t,
             CarSpecAi::default(),
             &AiTweaks::default(),
@@ -1701,7 +2413,10 @@ mod tests {
             obs.right = s.nodes[(spos as usize).min(s.count() - 1)].side;
             let o = ai.update(dt, &obs, &t, &c);
             // kinematic follow: brake pulls the speed down, accelerations push it up
-            speed = (speed - o.input.brake * 30.0 * dt + o.accelerations.iter().map(|(a, _)| *a).sum::<f32>() * dt * 0.5 + 8.0 * dt).clamp(5.0, 70.0);
+            speed = (speed - o.input.brake * 30.0 * dt
+                + o.accelerations.iter().map(|(a, _)| *a).sum::<f32>() * dt * 0.5
+                + 8.0 * dt)
+                .clamp(5.0, 70.0);
             let adv = speed * dt;
             spos = s.lookahead(spos, adv).0;
             max_lat = max_lat.max(o.input.steer.abs());
@@ -1711,5 +2426,285 @@ mod tests {
             }
         }
         assert!(spos > 50.0, "advanced to {spos}");
+    }
+
+    #[test]
+    fn personality_maps_characters_and_bosses() {
+        assert_eq!(AiPersonality::for_character("Chuck", false), AiPersonality::ApexPro);
+        assert_eq!(AiPersonality::for_character("Bomb", false), AiPersonality::Brawler);
+        assert_eq!(AiPersonality::for_character("The_Blues", false), AiPersonality::Opportunist);
+        assert_eq!(AiPersonality::for_character("Red", false), AiPersonality::Balanced);
+        // Any boss always gets Brawler personality
+        assert_eq!(AiPersonality::for_character("Red", true), AiPersonality::Brawler);
+    }
+
+    #[test]
+    fn apex_cutting_hugs_inside_of_corner() {
+        let t = curve();
+        let mut ai = RaceAi::new(
+            AiParams {
+                skill: 0.9,
+                personality: AiPersonality::ApexPro,
+                seed: 7,
+                ..Default::default()
+            },
+            &t,
+            CarSpecAi::default(),
+            &AiTweaks::default(),
+            &|_| 1.0,
+        );
+        let eco = Economy::default();
+        let f = |_: i32| 1.0f32;
+        let c = ctx(&eco, &[], &[], &f);
+        let s = &t.splines[0];
+        let spos = 20.0;
+        let (p, dir) = s.info(spos, 0.0);
+        let mut obs = CarObs::simple(p + Vec3::Y * 0.5, dir * 32.0, dir);
+        obs.spline_pos = spos;
+        obs.right = s.nodes[20].side;
+        ai.update(0.016, &obs, &t, &c);
+        // curve() bends toward +side (center at x = +100), so inside apex is positive lateral
+        assert!(ai.apex_bias > 0.5, "expected inside apex > 0.5, got {}", ai.apex_bias);
+        assert!(
+            ai.lateral_target > 0.4,
+            "expected lateral_target toward inside apex, got {}",
+            ai.lateral_target
+        );
+    }
+
+    #[test]
+    fn tactical_ai_seeks_safe_boost_pad_and_avoids_tnt() {
+        let t = straight(80, 10.0);
+        let mut ai = RaceAi::new(
+            AiParams {
+                skill: 0.85,
+                personality: AiPersonality::Opportunist,
+                seed: 4,
+                ..Default::default()
+            },
+            &t,
+            CarSpecAi::default(),
+            &AiTweaks::default(),
+            &|_| 1.0,
+        );
+        let eco = Economy::default();
+        let f = |_: i32| 1.0f32;
+        let mut me = car_on(&t, 200.0, 0.0, 28.0);
+        me.right = Vec3::X;
+        // Clear boost pad 35 m ahead at lateral +4.0 m
+        let pads = vec![AiTarget {
+            pos: Vec3::new(4.0, 0.5, 235.0),
+            radius: 2.0,
+            kind: AiTargetKind::BoostPad,
+            priority: 1.4,
+        }];
+        let mut c = ctx(&eco, &[], &[], &f);
+        c.targets = &pads;
+        for _ in 0..4 {
+            ai.update(0.016, &me, &t, &c);
+        }
+        assert_eq!(ai.active_target, Some(AiTargetKind::BoostPad));
+        assert!(
+            ai.lateral_target > 1.5,
+            "AI should steer toward boost pad (+4m), got {}",
+            ai.lateral_target
+        );
+
+        // Now place a TNT obstacle right on top of that boost pad — AI must refuse it!
+        let tnt = vec![Obstacle {
+            pos: Vec3::new(4.0, 0.5, 218.0),
+            radius: 2.4,
+        }];
+        let mut ai2 = RaceAi::new(
+            AiParams {
+                skill: 0.85,
+                personality: AiPersonality::Opportunist,
+                seed: 4,
+                ..Default::default()
+            },
+            &t,
+            CarSpecAi::default(),
+            &AiTweaks::default(),
+            &|_| 1.0,
+        );
+        let mut c2 = ctx(&eco, &[], &tnt, &f);
+        c2.targets = &pads;
+        ai2.update(0.016, &me, &t, &c2);
+        assert_ne!(
+            ai2.active_target,
+            Some(AiTargetKind::BoostPad),
+            "AI must NOT chase a boost pad blocked by TNT"
+        );
+    }
+
+    #[test]
+    fn slipstream_drafting_builds_thrust_behind_leader() {
+        let t = straight(80, 10.0);
+        let mut ai = RaceAi::new(
+            AiParams {
+                skill: 0.7,
+                personality: AiPersonality::Opportunist,
+                seed: 2,
+                ..Default::default()
+            },
+            &t,
+            CarSpecAi::default(),
+            &AiTweaks::default(),
+            &|_| 1.0,
+        );
+        let eco = Economy::default();
+        let f = |_: i32| 1.0f32;
+        let me = car_on(&t, 200.0, 0.0, 28.0);
+        let leader = vec![Neighbor {
+            id: 0,
+            pos: Vec3::new(0.2, 0.5, 214.0),
+            vel: Vec3::Z * 30.0,
+            forward: Vec3::Z,
+            speed: 30.0,
+            spline_id: 0,
+            spline_pos: t.splines[0].pos_from_distance(214.0),
+            lateral: 0.2,
+            radius: 1.2,
+            noncollide_timer: 0.0,
+            is_competitor: true,
+            is_player: true,
+        }];
+        let c_draft = ctx(&eco, &leader, &[], &f);
+        let o_draft = ai.update(0.016, &me, &t, &c_draft);
+        assert!(ai.drafting > 0.4, "expected strong drafting, got {}", ai.drafting);
+        let acc_draft: f32 = o_draft.accelerations.iter().map(|(a, _)| *a).sum();
+
+        let mut ai_solo = RaceAi::new(
+            AiParams {
+                skill: 0.7,
+                personality: AiPersonality::Opportunist,
+                seed: 2,
+                ..Default::default()
+            },
+            &t,
+            CarSpecAi::default(),
+            &AiTweaks::default(),
+            &|_| 1.0,
+        );
+        let c_solo = ctx(&eco, &[], &[], &f);
+        let o_solo = ai_solo.update(0.016, &me, &t, &c_solo);
+        let acc_solo: f32 = o_solo.accelerations.iter().map(|(a, _)| *a).sum();
+        assert!(
+            acc_draft > acc_solo + 2.0,
+            "slipstream should add thrust: draft={acc_draft} vs solo={acc_solo}"
+        );
+    }
+
+    #[test]
+    fn overtake_planner_commits_to_open_side_with_hysteresis() {
+        let t = straight(80, 10.0);
+        let mut ai = mk_ai(&t, 0.8);
+        let eco = Economy::default();
+        let f = |_: i32| 1.0f32;
+        // Rival ahead at lateral -3.0 m (less room on the left, lots of open space on the right)
+        let me = car_on(&t, 200.0, -3.0, 34.0);
+        let rival = vec![Neighbor {
+            id: 0,
+            pos: Vec3::new(-3.0, 0.5, 211.0),
+            vel: Vec3::Z * 24.0,
+            forward: Vec3::Z,
+            speed: 24.0,
+            spline_id: 0,
+            spline_pos: t.splines[0].pos_from_distance(211.0),
+            lateral: -3.0,
+            radius: 1.2,
+            noncollide_timer: 0.0,
+            is_competitor: true,
+            is_player: true,
+        }];
+        let c = ctx(&eco, &rival, &[], &f);
+        ai.update(0.016, &me, &t, &c);
+        assert_eq!(ai.overtake_side, 1, "should commit to wider right side");
+        assert!(ai.overtake_timer > 0.9);
+        assert!(ai.lateral_target > -2.0, "should move right past rival, got {}", ai.lateral_target);
+    }
+
+    #[test]
+    fn brawler_and_boss_intercept_ram_tracks_real_neighbor() {
+        let t = straight(80, 10.0);
+        let mut ai = RaceAi::new(
+            AiParams {
+                skill: 0.8,
+                boss: true,
+                personality: AiPersonality::Brawler,
+                seed: 5,
+                ..Default::default()
+            },
+            &t,
+            CarSpecAi::default(),
+            &AiTweaks::default(),
+            &|_| 1.0,
+        );
+        let eco = Economy::default();
+        let f = |_: i32| 1.0f32;
+        let mut me = car_on(&t, 200.0, 0.0, 32.0);
+        me.right = Vec3::X;
+        let target = vec![Neighbor {
+            id: 0,
+            pos: Vec3::new(1.2, 0.5, 201.0),
+            vel: Vec3::Z * 32.0,
+            forward: Vec3::Z,
+            speed: 32.0,
+            spline_id: 0,
+            spline_pos: t.splines[0].pos_from_distance(201.0),
+            lateral: 1.2,
+            radius: 1.2,
+            noncollide_timer: 0.0,
+            is_competitor: true,
+            is_player: true,
+        }];
+        let c = ctx(&eco, &target, &[], &f);
+        let o = ai.update(0.016, &me, &t, &c);
+        assert!(ai.is_ramming(), "Boss/Brawler should engage ram on wheel-to-wheel player");
+        assert_eq!(ai.ram_target, Some(0));
+        assert!(
+            o.input.steer > 0.0,
+            "ramming should steer right toward player (+1.2m), got {}",
+            o.input.steer
+        );
+    }
+
+    #[test]
+    fn tactical_ability_brain_waits_for_grounded_straight() {
+        let t = straight(80, 10.0);
+        let mut ai = mk_ai(&t, 0.7);
+        ai.ability_cooldown = 0.0;
+        let eco = Economy::default();
+        let f = |_: i32| 1.0f32;
+        let mut c = ctx(&eco, &[], &[], &f);
+        c.player = Some(PlayerObs {
+            speed: 35.0,
+            spline_pos: t.splines[0].pos_from_distance(230.0),
+            spline_id: 0,
+            pos: Vec3::new(0.0, 0.5, 230.0),
+            started: true,
+        });
+        let ab = Some(AbilityObs {
+            ready: true,
+            charges: 2,
+            cooldown: 6.0,
+            chance_factor: 1.0,
+        });
+        // Mid-air: must NOT waste ability
+        let mut air = car_on(&t, 200.0, 0.0, 30.0);
+        air.wheels_on_ground = 0;
+        air.ability = ab.clone();
+        assert!(!ai.update(0.016, &air, &t, &c).trigger_ability);
+
+        // Hard steering: must NOT waste ability
+        let mut turning = car_on(&t, 200.0, 0.0, 30.0);
+        turning.steer_angle = 0.55;
+        turning.ability = ab.clone();
+        assert!(!ai.update(0.016, &turning, &t, &c).trigger_ability);
+
+        // Grounded straight while chasing player: FIRES immediately!
+        let mut straight_car = car_on(&t, 200.0, 0.0, 30.0);
+        straight_car.ability = ab;
+        assert!(ai.update(0.016, &straight_car, &t, &c).trigger_ability);
     }
 }

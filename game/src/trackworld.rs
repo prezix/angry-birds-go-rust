@@ -62,7 +62,16 @@ fn closest_point_on_triangle(p: Vec3, a: Vec3, b: Vec3, c: Vec3) -> Vec3 {
 
 impl TrackGround {
     fn build(stm: &Stm) -> TrackGround {
-        let mut g = TrackGround { tris: Vec::new(), normals: Vec::new(), material: Vec::new(), cells: HashMap::new(), volumes: Vec::new(), volume_cells: HashMap::new(), cam_tris: Vec::new(), cam_cells: HashMap::new() };
+        let mut g = TrackGround {
+            tris: Vec::new(),
+            normals: Vec::new(),
+            material: Vec::new(),
+            cells: HashMap::new(),
+            volumes: Vec::new(),
+            volume_cells: HashMap::new(),
+            cam_tris: Vec::new(),
+            cam_cells: HashMap::new(),
+        };
         for tree in &stm.kd_trees {
             for t in &tree.triangles {
                 let v = [Vec3::from(t.v[0]), Vec3::from(t.v[1]), Vec3::from(t.v[2])];
@@ -81,7 +90,8 @@ impl TrackGround {
                         let index = g.volumes.len() as u32;
                         let (min, max) = (v[0].min(v[1]).min(v[2]), v[0].max(v[1]).max(v[2]));
                         for cx in (min.x / CELL).floor() as i32..=(max.x / CELL).floor() as i32 {
-                            for cz in (min.z / CELL).floor() as i32..=(max.z / CELL).floor() as i32 {
+                            for cz in (min.z / CELL).floor() as i32..=(max.z / CELL).floor() as i32
+                            {
                                 g.volume_cells.entry((cx, cz)).or_default().push(index);
                             }
                         }
@@ -113,7 +123,9 @@ impl TrackGround {
         let mut seen: Vec<u32> = Vec::new();
         for cx in (min.x / CELL).floor() as i32..=(max.x / CELL).floor() as i32 {
             for cz in (min.z / CELL).floor() as i32..=(max.z / CELL).floor() as i32 {
-                let Some(list) = self.cells.get(&(cx, cz)) else { continue };
+                let Some(list) = self.cells.get(&(cx, cz)) else {
+                    continue;
+                };
                 for &i in list {
                     if seen.contains(&i) {
                         continue;
@@ -139,7 +151,10 @@ impl TrackGround {
                     }
                     let t = e2.dot(q) * inv;
                     // only crossings from above: the segment must start on the upper side of the face
-                    if (0.0..=1.0).contains(&t) && self.normals[i as usize].dot(vec) < 0.0 && best.map_or(true, |(bt, _)| t < bt) {
+                    if (0.0..=1.0).contains(&t)
+                        && self.normals[i as usize].dot(vec) < 0.0
+                        && best.map_or(true, |(bt, _)| t < bt)
+                    {
                         best = Some((t, i as usize));
                     }
                 }
@@ -165,7 +180,12 @@ impl Ground for TrackGround {
     }
 
     fn in_material_volume(&self, p: Vec3, material: u32) -> bool {
-        let Some(list) = self.volume_cells.get(&((p.x / CELL).floor() as i32, (p.z / CELL).floor() as i32)) else { return false };
+        let Some(list) = self
+            .volume_cells
+            .get(&((p.x / CELL).floor() as i32, (p.z / CELL).floor() as i32))
+        else {
+            return false;
+        };
         // straight up from `p`: first triangle of that surface id above, vertical ray in the xz projection
         let mut best: Option<(f32, Vec3)> = None;
         for &i in list {
@@ -173,7 +193,11 @@ impl Ground for TrackGround {
             if m as u32 != material {
                 continue;
             }
-            let (v0, v1, v2) = ((b.x - a.x, b.z - a.z), (c.x - a.x, c.z - a.z), (p.x - a.x, p.z - a.z));
+            let (v0, v1, v2) = (
+                (b.x - a.x, b.z - a.z),
+                (c.x - a.x, c.z - a.z),
+                (p.x - a.x, p.z - a.z),
+            );
             let det = v0.0 * v1.1 - v1.0 * v0.1;
             if det.abs() < 1e-9 {
                 continue;
@@ -195,7 +219,11 @@ impl Ground for TrackGround {
 
     fn ray(&self, origin: Vec3, vec: Vec3) -> Option<RayHit> {
         let (t, i) = self.cast(origin, vec)?;
-        Some(RayHit { point: origin + vec * t, normal: self.normals[i], material: self.material[i] as u32 })
+        Some(RayHit {
+            point: origin + vec * t,
+            normal: self.normals[i],
+            material: self.material[i] as u32,
+        })
     }
 
     /// Two-sided nearest crossing of the segment with the camera collision triangles (Moller-Trumbore).
@@ -206,7 +234,9 @@ impl Ground for TrackGround {
         let mut seen: Vec<u32> = Vec::new();
         for cx in (min.x / CELL).floor() as i32..=(max.x / CELL).floor() as i32 {
             for cz in (min.z / CELL).floor() as i32..=(max.z / CELL).floor() as i32 {
-                let Some(list) = self.cam_cells.get(&(cx, cz)) else { continue };
+                let Some(list) = self.cam_cells.get(&(cx, cz)) else {
+                    continue;
+                };
                 for &i in list {
                     if seen.contains(&i) {
                         continue;
@@ -248,7 +278,9 @@ impl Ground for TrackGround {
         let mut seen: Vec<u32> = Vec::new();
         for cx in (min.x / CELL).floor() as i32..=(max.x / CELL).floor() as i32 {
             for cz in (min.z / CELL).floor() as i32..=(max.z / CELL).floor() as i32 {
-                let Some(list) = self.cam_cells.get(&(cx, cz)) else { continue };
+                let Some(list) = self.cam_cells.get(&(cx, cz)) else {
+                    continue;
+                };
                 for &i in list {
                     if seen.contains(&i) {
                         continue;
@@ -262,7 +294,11 @@ impl Ground for TrackGround {
                             (centre - q) / d
                         } else {
                             let n = (b - a).cross(c - a).normalize_or_zero();
-                            if n == Vec3::ZERO { Vec3::Y } else { n }
+                            if n == Vec3::ZERO {
+                                Vec3::Y
+                            } else {
+                                n
+                            }
                         };
                         best = Some((d, q, n));
                     }
@@ -288,65 +324,216 @@ pub struct TrackWorld {
     pub track_xml: String,
 }
 
+/// The fog of a track scene from its `shaders.xmat` scene record (`CXGSMatLibSceneData`, 140 bytes in 2.9.2):
+/// +0x6C start, +0x70 max amount, +0x74 end, +0x7C rgb. Checked against the constants baked into the ENV shaders of
+/// theme002_run000 (start 50, 0.25, end 600, colour 0.180392 / 0.262745 / 1.0). Other fields are not decoded.
+fn scene_fog(root: &Path, scene: &str) -> Option<crate::render3d::BakedFog> {
+    let data = std::fs::read(root.join("pak/shaders.xmat")).ok()?;
+    let xmat = abgtool::xmat::parse(&data).ok()?;
+    let rec = &xmat
+        .scenes
+        .iter()
+        .find(|s| s.name.eq_ignore_ascii_case(scene))?
+        .data;
+    let f = |o: usize| {
+        rec.get(o..o + 4)
+            .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+    };
+    Some(crate::render3d::BakedFog {
+        start: f(0x6C)?,
+        max: f(0x70)?,
+        end: f(0x74)?,
+        colour: [f(0x7C)?, f(0x80)?, f(0x84)?],
+    })
+}
+
+/// Builds a painted 3D panoramic sky dome centered on the camera (`skydome.png` of the current theme).
+/// Latitude spans from -18 deg (below the ocean horizon) up to +82 deg (zenith clouds), mapped smoothly onto v in 0..1.
+fn load_skydome(scene: &mut Scene3d, root: &Path, theme: &str) -> Option<MeshId> {
+    let dir = root
+        .join("textures/environments")
+        .join(theme)
+        .join("textures");
+    let path = dir.join("skydome.png");
+    let img = image::open(&path).ok()?.to_rgba8();
+    let (w, h) = img.dimensions();
+    let tex = scene.add_texture(w, h, img.into_raw());
+
+    let radius = 1600.0f32;
+    let segs = 40u32;
+    let rings = 14u32;
+    let lat_min = -20.0f32.to_radians();
+    let lat_max = 84.0f32.to_radians();
+    let mut data = TexMeshData::default();
+    for r in 0..=rings {
+        let fr = r as f32 / rings as f32; // 0 = bottom (horizon/ocean), 1 = top (zenith)
+        let lat = lat_min + (lat_max - lat_min) * fr;
+        let (sl, cl) = lat.sin_cos();
+        let v = 1.0 - fr; // v=0 top of texture, v=1 ocean bottom
+        for s in 0..=segs {
+            let fs = s as f32 / segs as f32;
+            let lon = fs * std::f32::consts::TAU;
+            let (so, co) = lon.sin_cos();
+            let dir = Vec3::new(cl * co, sl, cl * so);
+            data.vertices.push(TVertex3 {
+                pos: (dir * radius).to_array(),
+                normal: (-dir).to_array(),
+                color: [1.0, 1.0, 1.0, 1.0],
+                uv: [fs, v],
+            });
+        }
+    }
+    let stride = segs + 1;
+    for r in 0..rings {
+        for s in 0..segs {
+            let i0 = r * stride + s;
+            let i1 = i0 + 1;
+            let i2 = i0 + stride;
+            let i3 = i2 + 1;
+            data.indices.extend_from_slice(&[i0, i2, i1, i1, i2, i3]);
+        }
+    }
+    Some(scene.add_sky_mesh(&data, tex))
+}
+
 fn helper_pose(stm: &Stm, name: &str) -> Option<(Vec3, Vec3)> {
-    let h = stm.pvs.helpers.iter().find(|h| h.name.eq_ignore_ascii_case(name))?;
+    let h = stm
+        .pvs
+        .helpers
+        .iter()
+        .find(|h| h.name.eq_ignore_ascii_case(name))?;
     let m = Mat4::from_cols_array(&h.matrix);
-    Some((m.transform_point3(Vec3::ZERO), m.transform_vector3(Vec3::Z).normalize_or_zero()))
+    Some((
+        m.transform_point3(Vec3::ZERO),
+        m.transform_vector3(Vec3::Z).normalize_or_zero(),
+    ))
 }
 
 impl TrackWorld {
     /// `root` = the assets292 folder, `theme` = `theme002`, `run` = `run000`.
-    pub fn load(scene: &mut Scene3d, root: &Path, theme: &str, run: &str, quality: u8) -> Result<TrackWorld, String> {
+    pub fn load(
+        scene: &mut Scene3d,
+        root: &Path,
+        theme: &str,
+        run: &str,
+        quality: u8,
+    ) -> Result<TrackWorld, String> {
         let path = root.join("tracks").join(theme).join(run).join("track.stm");
         let data = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
         let stm = stm::parse(&data).map_err(|e| format!("{}: {e}", path.display()))?;
 
-        // one mesh per texture: every section is already in world space
+        // one mesh per (texture, material kind): every section is already in world space
+        #[derive(Clone, Copy, PartialEq, Eq, Hash)]
+        enum TrackMat {
+            Baked,
+            Water,
+            Wind,
+        }
         let mut textures: HashMap<String, Option<crate::render3d::TexId>> = HashMap::new();
-        let mut groups: HashMap<String, TexMeshData> = HashMap::new();
+        let mut groups: HashMap<(String, TrackMat), TexMeshData> = HashMap::new();
+        let vcol = std::env::var("ABG_VCOL").unwrap_or_default();
+        let (vcol_bgra, vcol_off) = (vcol == "bgra", vcol == "off");
+        scene.set_baked_fog(scene_fog(root, &format!("{theme}_{run}")).unwrap_or_default());
         for mesh in stm.meshes_for_quality(quality) {
             let material = &stm.materials[mesh.material];
-            if material.name.contains("Sea") || material.name.to_ascii_lowercase().contains("shadow") {
-                // water and shadow-projector materials need their own shaders; skipped for now
-            }
+            let mname = material.name.to_ascii_lowercase();
+            let kind = if mname.contains("sea") || mname.contains("water") {
+                TrackMat::Water
+            } else if mname.contains("wave") || mname.contains("crowdanim") {
+                TrackMat::Wind
+            } else {
+                TrackMat::Baked
+            };
             let tex_name = material.textures.first().cloned().unwrap_or_default();
-            let group = groups.entry(tex_name).or_default();
+            let group = groups.entry((tex_name, kind)).or_default();
             let base = group.vertices.len() as u32;
             for v in &mesh.vertices {
+                let c = v.color;
+                // the baked vertex colour (the track's lighting), multiplied in by `fs_baked` like the original shaders.
+                // UNRESOLVED byte order: ABG_VCOL=bgra swaps R and B for the comparison against the original's screenshots.
+                let c = if vcol_bgra {
+                    [c[2], c[1], c[0], c[3]]
+                } else {
+                    c
+                };
                 group.vertices.push(TVertex3 {
                     pos: v.pos,
                     normal: v.normal,
-                    // the vertex colour of the track meshes is not a diffuse tint (it made terrain dark purple), so it is not applied
-                    color: [1.0; 4],
+                    color: if vcol_off {
+                        [1.0; 4]
+                    } else {
+                        [
+                            c[0] as f32 / 255.0,
+                            c[1] as f32 / 255.0,
+                            c[2] as f32 / 255.0,
+                            c[3] as f32 / 255.0,
+                        ]
+                    },
                     uv: v.uv,
                 });
             }
             group.indices.extend(mesh.indices.iter().map(|i| i + base));
         }
         let mut draws = Vec::new();
-        for (tex_name, data) in groups {
+        // Painted 3D skydome for this theme (`skydome.png`)
+        if let Some(sky_mesh) = load_skydome(scene, root, theme) {
+            draws.push(Draw3d {
+                mesh: sky_mesh,
+                model: Mat4::IDENTITY,
+                tint: [1.0, 1.0, 1.0, 1.0],
+            });
+        }
+        for ((tex_name, kind), data) in groups {
             let id = textures
                 .entry(tex_name.clone())
                 .or_insert_with(|| {
                     let stem = tex_name.trim_end_matches(".tex");
-                    let png = root.join("textures/environments").join(theme).join("textures").join(format!("{stem}.png"));
+                    if stem.is_empty() {
+                        return None;
+                    }
+                    let png = root
+                        .join("textures/environments")
+                        .join(theme)
+                        .join("textures")
+                        .join(format!("{stem}.png"));
                     let img = image::open(&png).ok()?.to_rgba8();
                     let (w, h) = img.dimensions();
-                    let mut raw = img.into_raw();
+                    let raw = img.into_raw();
                     Some(scene.add_texture(w, h, raw))
                 })
                 .to_owned();
             let mesh: MeshId = match id {
-                Some(t) => scene.add_tex_mesh(&data, t),
+                Some(t) => match kind {
+                    TrackMat::Baked => scene.add_baked_mesh(&data, t),
+                    TrackMat::Water => scene.add_water_mesh(&data, t),
+                    TrackMat::Wind => scene.add_wind_mesh(&data, t),
+                },
                 None => {
-                    // texture missing: flat grey
+                    // Untextured low-LOD terrain meshes carry baked vertex colours — preserve them instead of flat grey!
                     let mut plain = crate::render3d::MeshData::default();
-                    plain.vertices = data.vertices.iter().map(|v| crate::render3d::Vertex3 { pos: v.pos, normal: v.normal, color: [0.6, 0.6, 0.6, 1.0] }).collect();
+                    plain.vertices = data
+                        .vertices
+                        .iter()
+                        .map(|v| crate::render3d::Vertex3 {
+                            pos: v.pos,
+                            normal: v.normal,
+                            color: [
+                                (v.color[0] * 1.15).min(1.0),
+                                (v.color[1] * 1.15).min(1.0),
+                                (v.color[2] * 1.15).min(1.0),
+                                1.0,
+                            ],
+                        })
+                        .collect();
                     plain.indices = data.indices.clone();
                     scene.add_mesh(&plain)
                 }
             };
-            draws.push(Draw3d { mesh, model: Mat4::IDENTITY, tint: [1.0, 1.0, 1.0, 1.0] });
+            draws.push(Draw3d {
+                mesh,
+                model: Mat4::IDENTITY,
+                tint: [1.0, 1.0, 1.0, 1.0],
+            });
         }
 
         let ground = TrackGround::build(&stm);
@@ -360,7 +547,13 @@ impl TrackWorld {
         // the helper matrix gives the position; the travel direction is the racing line at that point
         let mut start = helper_pose(&stm, "spline_startline");
         if let (Some((p, d)), true) = (start.as_mut(), race_line.len() > 3) {
-            let nearest = (0..race_line.len() - 2).min_by(|&a, &b| race_line[a].distance(*p).total_cmp(&race_line[b].distance(*p))).unwrap_or(0);
+            let nearest = (0..race_line.len() - 2)
+                .min_by(|&a, &b| {
+                    race_line[a]
+                        .distance(*p)
+                        .total_cmp(&race_line[b].distance(*p))
+                })
+                .unwrap_or(0);
             let forward = race_line[nearest + 2] - race_line[nearest];
             let flat = Vec3::new(forward.x, 0.0, forward.z).normalize_or_zero();
             if flat != Vec3::ZERO {
@@ -375,7 +568,10 @@ impl TrackWorld {
             finish: helper_pose(&stm, "spline_finishline"),
             race_line,
             sky: [0.62, 0.74, 0.9],
-            track_xml: std::fs::read_to_string(root.join("tracks").join(theme).join(run).join("track.xml")).unwrap_or_default(),
+            track_xml: std::fs::read_to_string(
+                root.join("tracks").join(theme).join(run).join("track.xml"),
+            )
+            .unwrap_or_default(),
             stm,
         })
     }
@@ -413,18 +609,55 @@ impl LineFollower {
         for w in line.windows(2) {
             cumulative.push(cumulative.last().unwrap() + w[0].distance(w[1]));
         }
-        LineFollower { index: 0, distance: 0.0, total: *cumulative.last().unwrap_or(&0.0), time: 0.0, off_ground: 0.0, max_lateral: 0.0, verbose: false, air_time: 0.0, max_air: 0.0, max_below: f32::MIN, max_surface_error: 0.0, max_index_jump: 0, lat_accel: std::env::var("ABG_LATACC").ok().and_then(|v| v.parse().ok()).unwrap_or(9.0), finished: None, left_road: None, report: 0.0, cumulative }
+        LineFollower {
+            index: 0,
+            distance: 0.0,
+            total: *cumulative.last().unwrap_or(&0.0),
+            time: 0.0,
+            off_ground: 0.0,
+            max_lateral: 0.0,
+            verbose: false,
+            air_time: 0.0,
+            max_air: 0.0,
+            max_below: f32::MIN,
+            max_surface_error: 0.0,
+            max_index_jump: 0,
+            lat_accel: std::env::var("ABG_LATACC")
+                .ok()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(9.0),
+            finished: None,
+            left_road: None,
+            report: 0.0,
+            cumulative,
+        }
     }
 
     /// Returns (analogue steer in `CarInput` sign, brake 0..1, spline direction at the kart).
-    pub fn update(&mut self, line: &[Vec3], ground: &dyn Ground, dt: f32, pos: Vec3, fwd_flat: Vec3, speed: f32) -> (f32, f32, Vec3) {
+    pub fn update(
+        &mut self,
+        line: &[Vec3],
+        ground: &dyn Ground,
+        dt: f32,
+        pos: Vec3,
+        fwd_flat: Vec3,
+        speed: f32,
+    ) -> (f32, f32, Vec3) {
         self.time += dt;
         let n = line.len();
         // nearest segment within a window ahead of / behind the last one
         // first call: nearest segment of the whole line (the start line is not always at its first point); afterwards a window around the last one
         let first = self.time <= dt * 1.5;
-        let lo = if first { 0 } else { self.index.saturating_sub(4) };
-        let hi = if first { n - 2 } else { (self.index + 24).min(n - 2) };
+        let lo = if first {
+            0
+        } else {
+            self.index.saturating_sub(4)
+        };
+        let hi = if first {
+            n - 2
+        } else {
+            (self.index + 24).min(n - 2)
+        };
         let seg_dist = |i: usize| {
             let (a, b) = (line[i], line[i + 1]);
             let ab = b - a;
@@ -432,14 +665,18 @@ impl LineFollower {
             (a + ab * t).distance(pos)
         };
         let previous_index = self.index;
-        self.index = (lo..=hi).min_by(|&a, &b| seg_dist(a).total_cmp(&seg_dist(b))).unwrap_or(self.index);
+        self.index = (lo..=hi)
+            .min_by(|&a, &b| seg_dist(a).total_cmp(&seg_dist(b)))
+            .unwrap_or(self.index);
         let index_jump = self.index.abs_diff(previous_index);
         self.max_index_jump = self.max_index_jump.max(index_jump);
         let (a, b) = (line[self.index], line[self.index + 1]);
         let ab = b - a;
         let t = ((pos - a).dot(ab) / ab.length_squared().max(1e-6)).clamp(0.0, 1.0);
         let on_line = a + ab * t;
-        self.distance = self.distance.max(self.cumulative[self.index] + ab.length() * t);
+        self.distance = self
+            .distance
+            .max(self.cumulative[self.index] + ab.length() * t);
         let lateral = (on_line - pos).with_y(0.0).length();
         let below_line = on_line.y - pos.y;
         self.max_lateral = self.max_lateral.max(lateral);
@@ -448,30 +685,52 @@ impl LineFollower {
         let grounded = has_ground && pos.y - ground_h < 3.0;
         // the surface the race line was laid over (first surface below the line), compared with what the kart stands on: catches landing on a lower road after falling off a bridge
         let line_surface = ground.height_normal(on_line - Vec3::Y * 2.5).0;
-        let wrong_surface = grounded && line_surface > -1.0e3 && (ground_h - line_surface).abs() > 5.0 + 0.8 * lateral;
+        let wrong_surface = grounded
+            && line_surface > -1.0e3
+            && (ground_h - line_surface).abs() > 5.0 + 0.8 * lateral;
         self.air_time = if grounded { 0.0 } else { self.air_time + dt };
         self.max_air = self.max_air.max(self.air_time);
         if grounded {
             // landing / driving: how far below the race line the kart sits (the line floats 0-5 m above the surface)
             self.max_below = self.max_below.max(below_line);
             if line_surface > -1.0e3 {
-                self.max_surface_error = self.max_surface_error.max((ground_h - line_surface).abs() - 0.8 * lateral);
+                self.max_surface_error = self
+                    .max_surface_error
+                    .max((ground_h - line_surface).abs() - 0.8 * lateral);
             }
         }
-        self.off_ground = if has_ground { 0.0 } else { self.off_ground + dt };
+        self.off_ground = if has_ground {
+            0.0
+        } else {
+            self.off_ground + dt
+        };
         if self.finished.is_none() && self.left_road.is_none() {
             if self.distance >= self.total - 6.0 {
                 self.finished = Some(self.time);
-                if self.verbose { eprintln!("AUTOPILOT: FINISHED t={:.1}s distance {:.0}/{:.0} m (max lateral {:.1} m, longest airborne {:.1} s, deepest grounded below line {:.1} m, worst surface error {:.1} m, largest index jump {})", self.time, self.distance, self.total, self.max_lateral, self.max_air, self.max_below, self.max_surface_error, self.max_index_jump); }
-            } else if wrong_surface || (index_jump > 8 && !first) || (self.off_ground > 1.0 && below_line > 45.0) || self.off_ground > 6.0 || lateral > 40.0 {
+                if self.verbose {
+                    eprintln!("AUTOPILOT: FINISHED t={:.1}s distance {:.0}/{:.0} m (max lateral {:.1} m, longest airborne {:.1} s, deepest grounded below line {:.1} m, worst surface error {:.1} m, largest index jump {})", self.time, self.distance, self.total, self.max_lateral, self.max_air, self.max_below, self.max_surface_error, self.max_index_jump);
+                }
+            } else if wrong_surface
+                || (index_jump > 8 && !first)
+                || (self.off_ground > 1.0 && below_line > 45.0)
+                || self.off_ground > 6.0
+                || lateral > 40.0
+            {
                 self.left_road = Some((self.time, self.distance));
-                if self.verbose { eprintln!("AUTOPILOT: LEFT THE ROAD t={:.1}s at {:.0}/{:.0} m (segment {}, lateral {:.1} m, below line {:.1} m, grounded {}, ground under kart {:.1}, surface under line {:.1}, index jump {}, pos {:?})", self.time, self.distance, self.total, self.index, lateral, below_line, grounded, ground_h, line_surface, index_jump, pos); }
+                if self.verbose {
+                    eprintln!("AUTOPILOT: LEFT THE ROAD t={:.1}s at {:.0}/{:.0} m (segment {}, lateral {:.1} m, below line {:.1} m, grounded {}, ground under kart {:.1}, surface under line {:.1}, index jump {}, pos {:?})", self.time, self.distance, self.total, self.index, lateral, below_line, grounded, ground_h, line_surface, index_jump, pos);
+                }
             }
         }
         self.report += dt;
         if self.report > 10.0 {
             self.report = 0.0;
-            if self.verbose { eprintln!("AUTOPILOT: t={:.0}s distance {:.0}/{:.0} m speed {:.1} lateral {:.1}", self.time, self.distance, self.total, speed, lateral); }
+            if self.verbose {
+                eprintln!(
+                    "AUTOPILOT: t={:.0}s distance {:.0}/{:.0} m speed {:.1} lateral {:.1}",
+                    self.time, self.distance, self.total, speed, lateral
+                );
+            }
         }
         // look-ahead point on the line
         let look = (speed * 0.6).clamp(8.0, 30.0);
@@ -481,8 +740,15 @@ impl LineFollower {
             j += 1;
         }
         let seg = (line[j + 1] - line[j]).length().max(1e-3);
-        let target = line[j].lerp(line[j + 1], ((want - self.cumulative[j]) / seg).clamp(0.0, 1.0));
-        let target = Self::centre_on_road(ground, target, (line[j + 1] - line[j]).with_y(0.0).normalize_or_zero());
+        let target = line[j].lerp(
+            line[j + 1],
+            ((want - self.cumulative[j]) / seg).clamp(0.0, 1.0),
+        );
+        let target = Self::centre_on_road(
+            ground,
+            target,
+            (line[j + 1] - line[j]).with_y(0.0).normalize_or_zero(),
+        );
         let to = (target - pos).with_y(0.0).normalize_or_zero();
         let angle = (fwd_flat.x * to.z - fwd_flat.z * to.x).atan2(fwd_flat.dot(to));
         // original steer sign: +1 = right; CarInput uses the opposite sign (see `Drive::update`)
@@ -497,7 +763,13 @@ impl LineFollower {
                 j += 1;
             }
             let seg = (line[j + 1] - line[j]).length().max(1e-3);
-            (line[j].lerp(line[j + 1], ((want - self.cumulative[j]) / seg).clamp(0.0, 1.0)), (line[j + 1] - line[j]).with_y(0.0).normalize_or_zero())
+            (
+                line[j].lerp(
+                    line[j + 1],
+                    ((want - self.cumulative[j]) / seg).clamp(0.0, 1.0),
+                ),
+                (line[j + 1] - line[j]).with_y(0.0).normalize_or_zero(),
+            )
         };
         let mut v_des = 60.0f32;
         for k in 1..=6 {
@@ -507,7 +779,10 @@ impl LineFollower {
             v_des = v_des.min(((self.lat_accel * radius).sqrt()).max(14.0) + 0.5 * k as f32);
         }
         let brake = ((speed - v_des) / 6.0).clamp(0.0, 1.0);
-        if self.verbose && std::env::var_os("ABG_AP_TRACE").is_some() && (self.time * 4.0).fract() < dt * 4.0 {
+        if self.verbose
+            && std::env::var_os("ABG_AP_TRACE").is_some()
+            && (self.time * 4.0).fract() < dt * 4.0
+        {
             eprintln!("AP t={:.2} idx={} dist={:.0} lat={:.1} angle={:.2} steer={:.2} brake={:.2} vdes={:.1} v={:.1} target={:?} pos={:?}", self.time, self.index, self.distance, lateral, angle, steer, brake, v_des, speed, target, pos);
         }
         (steer, brake, ab.normalize_or_zero())
@@ -521,10 +796,23 @@ impl LineFollower {
         let right = Vec3::new(dir.z, 0.0, -dir.x);
         let solid = |o: f32| {
             let p = target + right * o;
-            ground.ray(p + Vec3::Y * 4.0, Vec3::new(0.0, -9.0, 0.0)).map_or(false, |h| (h.point.y - target.y).abs() < 3.5)
+            ground
+                .ray(p + Vec3::Y * 4.0, Vec3::new(0.0, -9.0, 0.0))
+                .map_or(false, |h| (h.point.y - target.y).abs() < 3.5)
         };
         // nearest solid offset to the line, then grow the run both ways
-        let Some(start) = (0..=24).map(|k| if k % 2 == 0 { (k / 2) as f32 } else { -((k + 1) / 2) as f32 }).find(|&o| solid(o)) else { return target };
+        let Some(start) = (0..=24)
+            .map(|k| {
+                if k % 2 == 0 {
+                    (k / 2) as f32
+                } else {
+                    -((k + 1) / 2) as f32
+                }
+            })
+            .find(|&o| solid(o))
+        else {
+            return target;
+        };
         let (mut lo, mut hi) = (start, start);
         while lo > -12.0 && solid(lo - 1.0) {
             lo -= 1.0;
@@ -536,15 +824,17 @@ impl LineFollower {
         if hi - lo > 14.0 {
             return target; // wide road: stay on the line
         }
-        let (a, b) = if hi - lo > 6.0 { (lo + 1.5, hi - 1.5) } else { (lo, hi) };
+        let (a, b) = if hi - lo > 6.0 {
+            (lo + 1.5, hi - 1.5)
+        } else {
+            (lo, hi)
+        };
         target + right * ((a + b) * 0.5).clamp(-8.0, 8.0)
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
     fn assets_dir() -> Option<std::path::PathBuf> {
         if let Some(v) = std::env::var_os("ABG_ASSETS292") {
             return Some(std::path::PathBuf::from(v));
@@ -556,19 +846,39 @@ mod tests {
     #[test]
     fn dump_chassis_bounds() {
         let Some(root) = assets_dir() else { return };
-        for (theme, folder) in [("theme002", "kart_base"), ("theme002", "kart_red_upgrade1"), ("theme002", "kart_black_upgrade1"), ("theme003", "kart_red_upgrade3")] {
+        for (theme, folder) in [
+            ("theme002", "kart_base"),
+            ("theme002", "kart_red_upgrade1"),
+            ("theme002", "kart_black_upgrade1"),
+            ("theme003", "kart_red_upgrade3"),
+        ] {
             let p = root.join(format!("pak/cars/{theme}/cargeom/{folder}/chassis_l02.xgm"));
             let Ok(d) = std::fs::read(&p) else { continue };
             let x = abgtool::xgm::parse(&d).unwrap();
             let (mut lo, mut hi) = ([f32::MAX; 3], [f32::MIN; 3]);
             for m in &x.meshes {
-                println!("  mesh {} verts {}", m.name, m.transformed_positions().len());
-                if m.name.to_ascii_lowercase().contains("outline") { continue; }
+                println!(
+                    "  mesh {} verts {}",
+                    m.name,
+                    m.transformed_positions().len()
+                );
+                if m.name.to_ascii_lowercase().contains("outline") {
+                    continue;
+                }
                 for p in m.transformed_positions() {
-                    for k in 0..3 { lo[k] = lo[k].min(p[k]); hi[k] = hi[k].max(p[k]); }
+                    for k in 0..3 {
+                        lo[k] = lo[k].min(p[k]);
+                        hi[k] = hi[k].max(p[k]);
+                    }
                 }
             }
-            println!("{folder}: lo {lo:?} hi {hi:?} nodes {:?}", x.nodes.iter().map(|n| (n.name.clone(), n.position)).collect::<Vec<_>>());
+            println!(
+                "{folder}: lo {lo:?} hi {hi:?} nodes {:?}",
+                x.nodes
+                    .iter()
+                    .map(|n| (n.name.clone(), n.position))
+                    .collect::<Vec<_>>()
+            );
         }
     }
 }

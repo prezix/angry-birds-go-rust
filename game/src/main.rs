@@ -11,27 +11,29 @@
 //! Keys: arrows / WASD drive, Space handbrake, R reset (or race again), Enter continue, Esc back, F fullscreen.
 mod abilities;
 mod audio;
-mod damage;
-mod modes;
-mod powerups;
 mod camera;
 mod carsim;
-mod playerinput;
+mod damage;
+mod debugserver;
 mod drive;
 mod eventextras;
 mod eventrun;
 mod flow;
-mod fullkart;
 mod font;
+mod fullkart;
 mod game;
 mod gfx;
+mod hud;
 mod items;
-mod meta;
 mod kart;
 mod launch;
 mod loc;
 mod menu;
+mod meta;
 mod models;
+mod modes;
+mod playerinput;
+mod powerups;
 mod race;
 mod raceai;
 mod racerules;
@@ -40,9 +42,13 @@ mod sdf;
 mod soundbank;
 mod track;
 mod trackworld;
-mod xmodel;
 mod ui;
+mod particles;
+mod propanim;
+mod pilotanim;
+mod uianim;
 mod uix;
+mod xmodel;
 
 use game::{Game, GameKey, Outcome};
 use gfx::{Draw, SpriteRenderer};
@@ -87,7 +93,13 @@ fn find_assets() -> Result<PathBuf, String> {
     }
     candidates
         .into_iter()
-        .find(|p| p.join("textures/screens/splash_cmp_noalpha_1_of_1.png").is_file())
+        // 1.0.1 data has the splash screen; a 2.9.x-only tree (assets -> assets292) is recognised by its core splash.
+        .find(|p| {
+            p.join("textures/screens/splash_cmp_noalpha_1_of_1.png")
+                .is_file()
+                || p.join("textures/core/splash_unc_alpha_16_1_of_1.png")
+                    .is_file()
+        })
         .ok_or_else(|| "could not find the assets folder (set ABG_ASSETS to its path)".to_string())
 }
 
@@ -102,17 +114,29 @@ struct Stage {
 impl Stage {
     fn fit(w: u32, h: u32) -> Stage {
         let scale = (w as f32 / STAGE_W).min(h as f32 / STAGE_H);
-        Stage { scale, ox: (w as f32 - STAGE_W * scale) / 2.0, oy: (h as f32 - STAGE_H * scale) / 2.0 }
+        Stage {
+            scale,
+            ox: (w as f32 - STAGE_W * scale) / 2.0,
+            oy: (h as f32 - STAGE_H * scale) / 2.0,
+        }
     }
 
     fn to_stage(&self, px: f64, py: f64) -> (f32, f32) {
-        ((px as f32 - self.ox) / self.scale, (py as f32 - self.oy) / self.scale)
+        (
+            (px as f32 - self.ox) / self.scale,
+            (py as f32 - self.oy) / self.scale,
+        )
     }
 
     fn apply(&self, draws: &mut [Draw]) {
         for d in draws {
             let r = &mut d.inst.rect;
-            *r = [r[0] * self.scale + self.ox, r[1] * self.scale + self.oy, r[2] * self.scale, r[3] * self.scale];
+            *r = [
+                r[0] * self.scale + self.ox,
+                r[1] * self.scale + self.oy,
+                r[2] * self.scale,
+                r[3] * self.scale,
+            ];
         }
     }
 }
@@ -122,7 +146,12 @@ fn non_srgb(caps: &wgpu::SurfaceCapabilities) -> wgpu::TextureFormat {
         .iter()
         .copied()
         .find(|f| !f.is_srgb())
-        .unwrap_or_else(|| caps.formats.first().copied().unwrap_or(wgpu::TextureFormat::Bgra8Unorm))
+        .unwrap_or_else(|| {
+            caps.formats
+                .first()
+                .copied()
+                .unwrap_or(wgpu::TextureFormat::Bgra8Unorm)
+        })
 }
 
 fn map_key(key: &Key) -> Option<GameKey> {
@@ -155,20 +184,54 @@ fn render_frame(
     target: &wgpu::TextureView,
     w: u32,
     h: u32,
-) {
-    match game.world(w as f32 / h as f32) {
+) -> [f32; 3] {
+    // CPU ms of [building the 3D world, submitting it, the 2D sprite passes] for the spike log
+    let ms = |t: Instant| t.elapsed().as_secs_f32() * 1000.0;
+    let t = Instant::now();
+    let world = game.world(w as f32 / h as f32);
+    let world_ms = ms(t);
+    let (mut r3d, mut r2d) = (0.0, 0.0);
+    match world {
         Some(world) if world.overlay => {
             let split = game.split().min(draws.len());
+            let t = Instant::now();
             sprites.render(&draws[..split], target, w, h, Some([0.0, 0.0, 0.0]));
+            r2d += ms(t);
+            let t = Instant::now();
             scene3d.render(&world, target, w, h);
+            r3d += ms(t);
+            let t = Instant::now();
             sprites.render(&draws[split..], target, w, h, None);
+            r2d += ms(t);
         }
         Some(world) => {
+            let t = Instant::now();
             scene3d.render(&world, target, w, h);
+            r3d += ms(t);
+            let t = Instant::now();
             sprites.render(draws, target, w, h, None);
+            r2d += ms(t);
         }
-        None => sprites.render(draws, target, w, h, Some([0.0, 0.0, 0.0])),
+        None => {
+            let t = Instant::now();
+            sprites.render(draws, target, w, h, Some([0.0, 0.0, 0.0]));
+            r2d += ms(t);
+        }
     }
+    [world_ms, r3d, r2d]
+}
+
+/// Identifies the running executable (size + modification time) so a benchmark can prove it ran the fresh build.
+fn build_id() -> String {
+    let Ok(meta) = std::env::current_exe().and_then(std::fs::metadata) else {
+        return "unknown".into();
+    };
+    let mtime = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map_or(0, |d| d.as_secs());
+    format!("{}-{mtime}", meta.len())
 }
 
 struct WindowGfx {
@@ -196,6 +259,33 @@ struct App {
     script_releases: Vec<(f32, String)>,
     frames: u32,
     fps_mark: (f32, u32),
+    // NOT original: debug server / benchmarks (see debugserver.rs)
+    vsync: bool,
+    debug_rx: Option<std::sync::mpsc::Receiver<debugserver::Request>>,
+    stats: debugserver::FrameStats,
+    last_frame: Option<Instant>,
+    last_update_ms: f32,
+    /// CPU time of each phase of the current frame (see `debugserver::PHASES`), for the spike log.
+    phase_ms: [f32; debugserver::PHASES.len()],
+    /// `--gpu high|low|any` and the adapter actually picked. NOT original (phones have one GPU): the default asks for the
+    /// discrete GPU, because wgpu's own default picked the shared-memory iGPU on a hybrid laptop (2x lower fps, 280 ms stalls).
+    gpu_pref: wgpu::PowerPreference,
+    adapter_name: String,
+    last_faults: u32,
+    bench: Option<BenchRun>,
+}
+
+/// A running `bench` scenario (debug server).
+struct BenchRun {
+    name: String,
+    steps: Vec<debugserver::Step>,
+    pos: usize,
+    step_start: Option<f32>,
+    next_ability: f32,
+    ability_was_active: bool,
+    activations: u32,
+    results: Vec<String>,
+    reply: std::sync::mpsc::Sender<String>,
 }
 
 impl App {
@@ -209,8 +299,12 @@ impl App {
         let dt = self.last_update.elapsed().as_secs_f32();
         self.last_update = Instant::now();
         let Some(g) = self.gfx.as_mut() else { return };
+        let t0 = Instant::now();
         g.game.tick(now);
         g.game.update(dt);
+        self.last_update_ms = t0.elapsed().as_secs_f32() * 1000.0;
+        self.phase_ms[0] = self.last_update_ms;
+        let t_audio = Instant::now();
         let title = g.game.title();
         if self.last_title != title {
             g.window.set_title(&title);
@@ -219,7 +313,9 @@ impl App {
         let sounds = g.game.take_sounds();
         let music = g.game.music(now);
         let engine = g.game.engine();
+        let sound_on = g.game.sound_on();
         if let Some(audio) = self.audio.as_mut() {
+            audio.set_muted(!sound_on);
             for sound in sounds {
                 // the race can queue music stingers as sounds; everything else is a normal effect
                 audio.play_sfx(sound);
@@ -230,22 +326,37 @@ impl App {
             }
             audio.set_engine(engine);
         }
+        self.phase_ms[1] = t_audio.elapsed().as_secs_f32() * 1000.0;
     }
 
     fn init(&mut self, event_loop: &ActiveEventLoop) -> Result<(), String> {
         let attributes = Window::default_attributes()
             .with_title("Angry Birds Go!")
             .with_inner_size(PhysicalSize::new(1280u32, 720u32));
-        let window = Arc::new(event_loop.create_window(attributes).map_err(|e| e.to_string())?);
+        let window = Arc::new(
+            event_loop
+                .create_window(attributes)
+                .map_err(|e| e.to_string())?,
+        );
         let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
-        let surface = instance.create_surface(window.clone()).map_err(|e| e.to_string())?;
+        let surface = instance
+            .create_surface(window.clone())
+            .map_err(|e| e.to_string())?;
         let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
             compatible_surface: Some(&surface),
+            power_preference: self.gpu_pref,
             ..Default::default()
         }))
         .map_err(|e| format!("no suitable GPU adapter: {e}"))?;
-        let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default()))
-            .map_err(|e| format!("request_device failed: {e}"))?;
+        let info = adapter.get_info();
+        self.adapter_name = format!("{} ({:?}, {:?})", info.name, info.backend, info.device_type);
+        eprintln!(
+            "gpu: {} (preference {:?})",
+            self.adapter_name, self.gpu_pref
+        );
+        let (device, queue) =
+            pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default()))
+                .map_err(|e| format!("request_device failed: {e}"))?;
         let caps = surface.get_capabilities(&adapter);
         let format = non_srgb(&caps);
         let size = window.inner_size();
@@ -254,7 +365,11 @@ impl App {
             format,
             width: size.width.max(1),
             height: size.height.max(1),
-            present_mode: wgpu::PresentMode::AutoVsync,
+            present_mode: if self.vsync {
+                wgpu::PresentMode::AutoVsync
+            } else {
+                wgpu::PresentMode::AutoNoVsync
+            },
             desired_maximum_frame_latency: 2,
             alpha_mode: caps.alpha_modes[0],
             view_formats: vec![],
@@ -262,18 +377,32 @@ impl App {
         };
         surface.configure(&device, &config);
         let mut scene3d = Scene3d::new(device.clone(), queue.clone(), format);
+        scene3d.load_matcaps(&self.assets);
         let mut renderer = SpriteRenderer::new(device, queue, format);
         let textures = Textures::load(&mut renderer, &self.assets)?;
-        let mut game = Game::new(textures, self.assets.clone(), self.skip_seconds, self.dev_race);
+        let mut game = Game::new(
+            textures,
+            self.assets.clone(),
+            self.skip_seconds,
+            self.dev_race,
+        );
         game.preload_kart(&mut scene3d);
-        match find_assets291(&self.assets).and_then(|root| flow::UiFlow::new(&mut renderer, &root)) {
+        match find_assets291(&self.assets).and_then(|root| flow::UiFlow::new(&mut renderer, &root))
+        {
             Ok(flow) => game.set_flow(flow),
             Err(e) => eprintln!("the 2.9.1 screens are unavailable ({e}); using the 1.0.1 menus"),
         }
         self.audio = audio::Audio::new(&self.assets);
         self.start = Instant::now();
         self.last_update = Instant::now();
-        self.gfx = Some(WindowGfx { window, surface, config, renderer, scene3d, game });
+        self.gfx = Some(WindowGfx {
+            window,
+            surface,
+            config,
+            renderer,
+            scene3d,
+            game,
+        });
         Ok(())
     }
 
@@ -282,19 +411,58 @@ impl App {
         let now = self.now();
         let Some(g) = self.gfx.as_mut() else { return };
         let (w, h) = (g.config.width, g.config.height);
+        let t_draws = Instant::now();
+        g.game
+            .pose_pilots(&mut g.scene3d, g.renderer.queue(), now);
         let mut draws = g.game.draws(now);
         Stage::fit(w, h).apply(&mut draws);
+        let t_acquire = Instant::now();
 
         let frame = match g.surface.get_current_texture() {
-            wgpu::CurrentSurfaceTexture::Success(f) | wgpu::CurrentSurfaceTexture::Suboptimal(f) => f,
+            wgpu::CurrentSurfaceTexture::Success(f)
+            | wgpu::CurrentSurfaceTexture::Suboptimal(f) => f,
             _ => {
                 g.surface.configure(g.renderer.device(), &g.config);
                 return;
             }
         };
         let view = frame.texture.create_view(&Default::default());
-        render_frame(&mut g.renderer, &mut g.scene3d, &g.game, &draws, &view, w, h);
+        let t0 = Instant::now();
+        let parts = render_frame(
+            &mut g.renderer,
+            &mut g.scene3d,
+            &g.game,
+            &draws,
+            &view,
+            w,
+            h,
+        );
+        let t_present = Instant::now();
         g.renderer.queue().present(frame);
+        // frame stats for the debug server: wall time between presents, simulation CPU time, render+present CPU time
+        let done = Instant::now();
+        let ms = |a: Instant, b: Instant| (b - a).as_secs_f32() * 1000.0;
+        self.phase_ms[3] = ms(t_draws, t_acquire);
+        self.phase_ms[4] = ms(t_acquire, t0);
+        self.phase_ms[5] = parts[0];
+        self.phase_ms[6] = parts[1];
+        self.phase_ms[7] = parts[2];
+        self.phase_ms[8] = ms(t_present, done);
+        let render_ms = ms(t0, done);
+        let faults_now = debugserver::page_faults();
+        let faults = faults_now.wrapping_sub(self.last_faults);
+        self.last_faults = faults_now;
+        if let Some(prev) = self.last_frame {
+            let frame_ms = ms(prev, done);
+            self.stats.push(frame_ms, self.last_update_ms, render_ms);
+            self.stats.push_faults(faults);
+            if frame_ms >= debugserver::SPIKE_MS {
+                let context = g.game.debug_line();
+                self.stats
+                    .push_spike(now, frame_ms, &self.phase_ms, faults, &context);
+            }
+        }
+        self.last_frame = Some(done);
     }
 }
 
@@ -310,9 +478,15 @@ impl ApplicationHandler for App {
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
         self.tick();
+        let t_debug = Instant::now();
+        if self.gfx.is_some() {
+            self.poll_debug(event_loop);
+            self.run_bench(event_loop);
+        }
         if self.gfx.is_some() && !self.script.is_empty() {
             self.run_script(event_loop);
         }
+        self.phase_ms[2] = t_debug.elapsed().as_secs_f32() * 1000.0;
         if let Some(g) = &self.gfx {
             g.window.request_redraw();
         }
@@ -322,8 +496,12 @@ impl ApplicationHandler for App {
         let now = self.now();
         if std::env::var_os("ABG_LOG_INPUT").is_some() {
             match &event {
-                WindowEvent::CursorMoved { position, .. } => eprintln!("[{now:.2}] cursor {:.0},{:.0}", position.x, position.y),
-                WindowEvent::MouseInput { state, button, .. } => eprintln!("[{now:.2}] mouse {button:?} {state:?}"),
+                WindowEvent::CursorMoved { position, .. } => {
+                    eprintln!("[{now:.2}] cursor {:.0},{:.0}", position.x, position.y)
+                }
+                WindowEvent::MouseInput { state, button, .. } => {
+                    eprintln!("[{now:.2}] mouse {button:?} {state:?}")
+                }
                 WindowEvent::Focused(f) => eprintln!("[{now:.2}] focused {f}"),
                 _ => {}
             }
@@ -337,14 +515,27 @@ impl ApplicationHandler for App {
                     g.surface.configure(g.renderer.device(), &g.config);
                 }
             }
-            WindowEvent::KeyboardInput { event: KeyEvent { logical_key, state, repeat, .. }, .. } => {
+            WindowEvent::KeyboardInput {
+                event:
+                    KeyEvent {
+                        logical_key,
+                        state,
+                        repeat,
+                        ..
+                    },
+                ..
+            } => {
                 if repeat {
                     return;
                 }
                 self.on_key(event_loop, logical_key, state == ElementState::Pressed);
             }
             WindowEvent::CursorMoved { position, .. } => self.on_cursor(position.x, position.y),
-            WindowEvent::MouseInput { state, button: MouseButton::Left, .. } => self.on_mouse(state == ElementState::Pressed),
+            WindowEvent::MouseInput {
+                state,
+                button: MouseButton::Left,
+                ..
+            } => self.on_mouse(state == ElementState::Pressed),
             WindowEvent::RedrawRequested => self.draw(),
             _ => {}
         }
@@ -373,8 +564,27 @@ impl App {
             }
             Key::Character(c) if c.eq_ignore_ascii_case("f") => {
                 if let Some(g) = &self.gfx {
-                    let next = if g.window.fullscreen().is_some() { None } else { Some(Fullscreen::Borderless(None)) };
+                    let next = if g.window.fullscreen().is_some() {
+                        None
+                    } else {
+                        Some(Fullscreen::Borderless(None))
+                    };
                     g.window.set_fullscreen(next);
+                }
+            }
+            Key::Character(c) if c.as_str() == "1" => {
+                if let Some(g) = self.gfx.as_mut() {
+                    g.game.toggle_powerup(powerups::EPowerup::KingSling);
+                }
+            }
+            Key::Character(c) if c.as_str() == "2" => {
+                if let Some(g) = self.gfx.as_mut() {
+                    g.game.toggle_powerup(powerups::EPowerup::AutoRepair);
+                }
+            }
+            Key::Character(c) if c.as_str() == "3" => {
+                if let Some(g) = self.gfx.as_mut() {
+                    g.game.toggle_powerup(powerups::EPowerup::SpeedBooster);
                 }
             }
             _ => {}
@@ -387,36 +597,48 @@ impl App {
         if let Some(g) = self.gfx.as_mut() {
             let (x, y) = Stage::fit(g.config.width, g.config.height).to_stage(px, py);
             let pointer = g.game.cursor_moved(x, y, now);
-            g.window.set_cursor(if pointer { CursorIcon::Pointer } else { CursorIcon::Default });
+            g.window.set_cursor(if pointer {
+                CursorIcon::Pointer
+            } else {
+                CursorIcon::Default
+            });
         }
     }
 
     fn on_mouse(&mut self, pressed: bool) {
         let now = self.now();
         if let Some(g) = self.gfx.as_mut() {
-            let (x, y) = Stage::fit(g.config.width, g.config.height).to_stage(self.cursor.0, self.cursor.1);
+            let (x, y) =
+                Stage::fit(g.config.width, g.config.height).to_stage(self.cursor.0, self.cursor.1);
             if pressed {
                 g.game.press(x, y, now);
                 return;
             }
-            match g.game.release(x, y, now) {
+            let out = g.game.release(x, y, now);
+            g.game.sync_showroom(&mut g.scene3d);
+            match out {
                 Outcome::StartRace(track) => {
                     if let Err(e) = g.game.start_race(&mut g.scene3d, track, now) {
                         eprintln!("could not start the race: {e}");
-                        g.game.show_notice("COULD NOT LOAD THE RACE - SEE CONSOLE", now);
+                        g.game
+                            .show_notice("COULD NOT LOAD THE RACE - SEE CONSOLE", now);
                     }
                 }
                 Outcome::StartEvent(index) => {
                     if let Err(e) = g.game.start_event(&mut g.scene3d, index, now) {
                         eprintln!("could not start the event: {e}");
                         let short: String = e.chars().take(64).collect();
-                        g.game.show_notice(&format!("EVENT NOT PLAYABLE: {short}").to_uppercase(), now);
+                        g.game.show_notice(
+                            &format!("EVENT NOT PLAYABLE: {short}").to_uppercase(),
+                            now,
+                        );
                     }
                 }
                 Outcome::StartDrive => {
                     if let Err(e) = g.game.start_drive(&mut g.scene3d, now) {
                         eprintln!("could not start driving: {e}");
-                        g.game.show_notice("COULD NOT LOAD THE KART - SEE CONSOLE", now);
+                        g.game
+                            .show_notice("COULD NOT LOAD THE KART - SEE CONSOLE", now);
                     }
                 }
                 Outcome::None => {}
@@ -431,7 +653,9 @@ impl App {
         let now = self.now();
         loop {
             // timed key releases
-            let due: Vec<usize> = (0..self.script_releases.len()).filter(|&i| self.script_releases[i].0 <= now).collect();
+            let due: Vec<usize> = (0..self.script_releases.len())
+                .filter(|&i| self.script_releases[i].0 <= now)
+                .collect();
             for &i in due.iter().rev() {
                 let (_, name) = self.script_releases.remove(i);
                 if let Some(k) = script_key(&name) {
@@ -452,11 +676,23 @@ impl App {
             self.script_pos += 1;
             let words: Vec<&str> = line.split_whitespace().collect();
             let stage_px = |s: &Self, x: f64, y: f64| -> (f64, f64) {
-                let (w, h) = s.gfx.as_ref().map(|g| (g.config.width, g.config.height)).unwrap_or((1280, 720));
+                let (w, h) = s
+                    .gfx
+                    .as_ref()
+                    .map(|g| (g.config.width, g.config.height))
+                    .unwrap_or((1280, 720));
                 let st = Stage::fit(w, h);
-                (st.ox as f64 + x * st.scale as f64, st.oy as f64 + y * st.scale as f64)
+                (
+                    st.ox as f64 + x * st.scale as f64,
+                    st.oy as f64 + y * st.scale as f64,
+                )
             };
-            let num = |i: usize| words.get(i).and_then(|v| v.parse::<f64>().ok()).unwrap_or(0.0);
+            let num = |i: usize| {
+                words
+                    .get(i)
+                    .and_then(|v| v.parse::<f64>().ok())
+                    .unwrap_or(0.0)
+            };
             match words.as_slice() {
                 [] => {}
                 [c, ..] if c.starts_with('#') => {}
@@ -479,7 +715,8 @@ impl App {
                 ["hold", name, secs] => {
                     if let Some(k) = script_key(name) {
                         self.on_key(event_loop, k, true);
-                        self.script_releases.push((now + secs.parse::<f32>().unwrap_or(1.0), name.to_string()));
+                        self.script_releases
+                            .push((now + secs.parse::<f32>().unwrap_or(1.0), name.to_string()));
                     }
                 }
                 ["move", ..] => {
@@ -501,7 +738,8 @@ impl App {
                     self.on_cursor(px, py);
                     self.on_mouse(true);
                     self.script_wait_until = now + 0.12;
-                    self.script.insert(self.script_pos, format!("release {} {}", num(1), num(2)));
+                    self.script
+                        .insert(self.script_pos, format!("release {} {}", num(1), num(2)));
                     return;
                 }
                 ["shot", path] => {
@@ -509,15 +747,30 @@ impl App {
                     self.screenshot(&path);
                 }
                 ["say", ..] => {
-                    let title = self.gfx.as_ref().map(|g| g.game.title()).unwrap_or_default();
-                    let dbg = self.gfx.as_ref().map(|g| g.game.debug_line()).unwrap_or_default();
-                    let fps = (self.frames - self.fps_mark.1) as f32 / (now - self.fps_mark.0).max(0.001);
+                    let title = self
+                        .gfx
+                        .as_ref()
+                        .map(|g| g.game.title())
+                        .unwrap_or_default();
+                    let dbg = self
+                        .gfx
+                        .as_ref()
+                        .map(|g| g.game.debug_line())
+                        .unwrap_or_default();
+                    let fps =
+                        (self.frames - self.fps_mark.1) as f32 / (now - self.fps_mark.0).max(0.001);
                     self.fps_mark = (now, self.frames);
-                    eprintln!("[script t={now:.1} fps {fps:.0}] {} | {title} | {dbg}", words[1..].join(" "));
+                    eprintln!(
+                        "[script t={now:.1} fps {fps:.0}] {} | {title} | {dbg}",
+                        words[1..].join(" ")
+                    );
                 }
                 ["size", w, h] => {
                     if let Some(g) = self.gfx.as_ref() {
-                        let _ = g.window.request_inner_size(PhysicalSize::new(w.parse().unwrap_or(1280u32), h.parse().unwrap_or(720u32)));
+                        let _ = g.window.request_inner_size(PhysicalSize::new(
+                            w.parse().unwrap_or(1280u32),
+                            h.parse().unwrap_or(720u32),
+                        ));
                     }
                 }
                 ["autopilot", v] => {
@@ -529,7 +782,9 @@ impl App {
                     // test aid: start campaign event N directly (skips the lock / energy gate but runs the real start path)
                     if let Some(g) = self.gfx.as_mut() {
                         g.game.skip_gate = true;
-                        let r = g.game.start_event(&mut g.scene3d, n.parse().unwrap_or(0), now);
+                        let r = g
+                            .game
+                            .start_event(&mut g.scene3d, n.parse().unwrap_or(0), now);
                         g.game.skip_gate = false;
                         if let Err(e) = r {
                             eprintln!("[script] event {n}: {e}");
@@ -552,20 +807,38 @@ impl App {
         let (w, h) = (g.config.width, g.config.height);
         let mut draws = g.game.draws(now);
         Stage::fit(w, h).apply(&mut draws);
-        let texture = g.renderer.device().create_texture(&wgpu::TextureDescriptor {
-            label: Some("shot"),
-            size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: g.config.format,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
-            view_formats: &[],
-        });
+        let texture = g
+            .renderer
+            .device()
+            .create_texture(&wgpu::TextureDescriptor {
+                label: Some("shot"),
+                size: wgpu::Extent3d {
+                    width: w,
+                    height: h,
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: g.config.format,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+                view_formats: &[],
+            });
         let view = texture.create_view(&Default::default());
-        render_frame(&mut g.renderer, &mut g.scene3d, &g.game, &draws, &view, w, h);
+        render_frame(
+            &mut g.renderer,
+            &mut g.scene3d,
+            &g.game,
+            &draws,
+            &view,
+            w,
+            h,
+        );
         let mut rgba = g.renderer.read_back(&texture, w, h);
-        if matches!(g.config.format, wgpu::TextureFormat::Bgra8Unorm | wgpu::TextureFormat::Bgra8UnormSrgb) {
+        if matches!(
+            g.config.format,
+            wgpu::TextureFormat::Bgra8Unorm | wgpu::TextureFormat::Bgra8UnormSrgb
+        ) {
             for px in rgba.chunks_exact_mut(4) {
                 px.swap(0, 2);
             }
@@ -574,6 +847,260 @@ impl App {
             Ok(()) => eprintln!("[script] wrote {path} ({w}x{h})"),
             Err(e) => eprintln!("[script] {path}: {e}"),
         }
+    }
+}
+
+/// NOT original: debug server commands and benchmark scenarios.
+impl App {
+    /// Serves every pending debug-server request (main thread, between frames).
+    fn poll_debug(&mut self, event_loop: &ActiveEventLoop) {
+        loop {
+            let Some(req) = self.debug_rx.as_ref().and_then(|rx| rx.try_recv().ok()) else {
+                return;
+            };
+            if let Some(reply) = self.exec(event_loop, &req.line, Some(req.reply.clone())) {
+                let _ = req.reply.send(reply);
+            }
+        }
+    }
+
+    /// Runs one command. Returns the JSON reply, or `None` when it will be sent later (`bench`).
+    fn exec(
+        &mut self,
+        event_loop: &ActiveEventLoop,
+        line: &str,
+        reply: Option<std::sync::mpsc::Sender<String>>,
+    ) -> Option<String> {
+        use debugserver::{err, js, ok};
+        let words: Vec<&str> = line.split_whitespace().collect();
+        let now = self.now();
+        let Some(g) = self.gfx.as_mut() else {
+            return Some(err("no window yet"));
+        };
+        Some(match words.as_slice() {
+            ["ping"] => ok("\"pong\":true"),
+            ["help"] => ok(&format!(
+                "\"commands\":{}",
+                js("ping | state | stats | spikes | reset_stats | goto <landing|map|settings|...> | event <n> | autopilot on|off | character <Name>|off | cam off|<x,y,z> | vsync on|off | bench <menus|race|flycam|abilities|all> [event] [secs] | key <name> down|up|tap | hold <name> <s> | click <x> <y> | shot <file.png> | size <w> <h> | quit")
+            )),
+            ["state"] => {
+                let fps = (self.frames - self.fps_mark.1) as f32 / (now - self.fps_mark.0).max(0.001);
+                self.fps_mark = (now, self.frames);
+                let (ability, ability_active, uses, charges, triggers, ab_clock, ab_ready) = match g.game.event_ref() {
+                    Some(e) => (e.extras.ability_name.clone(), e.extras.ability.is_active(), e.extras.ability.uses_this_race(), e.extras.ability.charges(), e.extras.triggers, e.extras.ability.clock, e.extras.ability.ready_time),
+                    None => (String::new(), false, 0, 0, 0, 0.0, 0.0),
+                };
+                ok(&format!(
+                    "\"t\":{now:.2},\"title\":{},\"state\":{},\"fps_since_last_state\":{fps:.1},\"frames\":{},\"vsync\":{},\"build\":{},\"adapter\":{},\"size\":[{},{}],\"ability\":{},\"ability_active\":{ability_active},\"ability_uses\":{uses},\"ability_charges\":{charges},\"ability_triggers\":{triggers},\"ability_clock\":{ab_clock:.2},\"ability_ready_time\":{ab_ready:.2},\"bench\":{}",
+                    js(&g.game.title()),
+                    js(&g.game.debug_line()),
+                    self.frames,
+                    self.vsync,
+                    js(&build_id()),
+                    js(&self.adapter_name),
+                    g.config.width,
+                    g.config.height,
+                    js(&ability),
+                    self.bench.as_ref().map(|b| js(&b.name)).unwrap_or_else(|| "null".into()),
+                ))
+            }
+            ["stats"] => ok(&self.stats.summary_fields()),
+            ["spikes"] => ok(&self.stats.spike_fields()),
+            ["reset_stats"] => {
+                self.stats.reset();
+                ok("")
+            }
+            ["goto", state] => {
+                g.game.goto_flow(state);
+                ok(&format!("\"title\":{}", js(&g.game.title())))
+            }
+            ["character", "off"] => {
+                *eventrun::TEST_CHARACTER.lock().unwrap() = None;
+                ok("")
+            }
+            ["character", name] => {
+                *eventrun::TEST_CHARACTER.lock().unwrap() = Some(name.to_string());
+                ok("\"note\":\"applies to the next started event\"")
+            }
+            ["cam", "off"] => {
+                g.game.set_event_camera(None);
+                ok("")
+            }
+            ["cam", v] => {
+                let p: Vec<f32> = v.split(',').filter_map(|s| s.parse().ok()).collect();
+                if p.len() != 3 {
+                    return Some(err("cam needs x,y,z (kart-local: x left, y up, z forward)"));
+                }
+                g.game.set_event_camera(Some(Vec3::new(p[0], p[1], p[2])));
+                ok("")
+            }
+            ["vsync", v] => {
+                self.vsync = *v == "on";
+                g.config.present_mode = if self.vsync { wgpu::PresentMode::AutoVsync } else { wgpu::PresentMode::AutoNoVsync };
+                g.surface.configure(g.renderer.device(), &g.config);
+                ok(&format!("\"vsync\":{}", self.vsync))
+            }
+            ["bench", name, rest @ ..] => {
+                if self.bench.is_some() {
+                    return Some(err("a bench is already running"));
+                }
+                let Some(reply) = reply else { return Some(err("bench needs a debug-server connection")) };
+                let event = rest.first().and_then(|v| v.parse().ok()).unwrap_or(0);
+                let secs = rest.get(1).and_then(|v| v.parse().ok()).unwrap_or(10.0f32);
+                match debugserver::scenario(name, event, secs) {
+                    Ok(steps) => {
+                        eprintln!("[bench] {name}: {} steps", steps.len());
+                        self.bench = Some(BenchRun {
+                            name: name.to_string(),
+                            steps,
+                            pos: 0,
+                            step_start: None,
+                            next_ability: 0.0,
+                            ability_was_active: false,
+                            activations: 0,
+                            results: Vec::new(),
+                            reply,
+                        });
+                        return None;
+                    }
+                    Err(e) => err(&e),
+                }
+            }
+            ["quit"] => {
+                event_loop.exit();
+                ok("")
+            }
+            [] => err("empty command"),
+            _ => {
+                // everything else is a `--script` command (key, hold, click, event, autopilot, shot, size, ...)
+                // run_script parks script_pos at len + 1 once a script has finished
+                self.script_pos = self.script_pos.min(self.script.len());
+                self.script.insert(self.script_pos, line.to_string());
+                ok(&format!("\"queued\":{}", js(line)))
+            }
+        })
+    }
+
+    /// Advances the running benchmark by one frame.
+    fn run_bench(&mut self, event_loop: &ActiveEventLoop) {
+        let now = self.now();
+        let Some(mut b) = self.bench.take() else {
+            return;
+        };
+        if b.pos >= b.steps.len() {
+            let report = format!(
+                "{{\"ok\":true,\"scenario\":{},\"results\":[{}]}}",
+                debugserver::js(&b.name),
+                b.results.join(",")
+            );
+            eprintln!("[bench] {} done", b.name);
+            let _ = b.reply.send(report);
+            return;
+        }
+        let step = b.steps[b.pos].clone();
+        let started = *b.step_start.get_or_insert(now);
+        let mut next = false;
+        match step {
+            debugserver::Step::Cmd(line) => {
+                let reply = self.exec(event_loop, &line, None).unwrap_or_default();
+                if reply.contains("\"ok\":false") {
+                    eprintln!("[bench] {line}: {reply}");
+                }
+                // queued script commands run right away
+                if !self.script.is_empty() {
+                    self.run_script(event_loop);
+                }
+                next = true;
+            }
+            debugserver::Step::Wait(s) => next = now - started >= s,
+            debugserver::Step::Measure {
+                label,
+                secs,
+                ability_every,
+                orbit,
+            } => {
+                if now == started {
+                    self.stats.reset();
+                    // `activations` holds the trigger count at the start; the report gives the difference
+                    b.activations = self
+                        .gfx
+                        .as_ref()
+                        .and_then(|g| g.game.event_ref())
+                        .map_or(0, |e| e.extras.triggers);
+                    b.ability_was_active = false;
+                    b.next_ability = now + 0.5;
+                }
+                let t = now - started;
+                if let Some(g) = self.gfx.as_mut() {
+                    if orbit {
+                        // fly around the kart: slow orbit, radius and height breathing
+                        let a = t * 0.7;
+                        let r = 9.0 + 5.0 * (t * 0.31).sin();
+                        let h = 4.0 + 3.0 * (t * 0.23).sin();
+                        g.game
+                            .set_event_camera(Some(Vec3::new(r * a.cos(), h, r * a.sin())));
+                    }
+                    if let Some(e) = g.game.event_ref() {
+                        // sticky: was the ability's active state ever seen during the measurement
+                        b.ability_was_active |= e.extras.ability.is_active();
+                    }
+                }
+                if let Some(period) = ability_every {
+                    if now >= b.next_ability {
+                        b.next_ability = now + period;
+                        self.on_key(event_loop, Key::Character("e".into()), true);
+                        self.on_key(event_loop, Key::Character("e".into()), false);
+                    }
+                }
+                if t >= secs {
+                    let (state, ability, uses, triggers) = match self
+                        .gfx
+                        .as_ref()
+                        .and_then(|g| g.game.event_ref().map(|e| (g.game.debug_line(), e)))
+                    {
+                        Some((line, e)) => (
+                            line,
+                            e.extras.ability_name.clone(),
+                            e.extras.ability.uses_this_race(),
+                            e.extras.triggers,
+                        ),
+                        None => (
+                            self.gfx
+                                .as_ref()
+                                .map(|g| g.game.title())
+                                .unwrap_or_default(),
+                            String::new(),
+                            0,
+                            0,
+                        ),
+                    };
+                    let extra = if ability_every.is_some() {
+                        format!(
+                            ",\"ability\":{},\"triggers\":{},\"seen_active\":{},\"uses_this_race\":{uses}",
+                            debugserver::js(&ability),
+                            triggers.saturating_sub(b.activations),
+                            b.ability_was_active
+                        )
+                    } else {
+                        String::new()
+                    };
+                    b.results.push(format!(
+                        "{{\"label\":{},{}{extra},{},\"end_state\":{}}}",
+                        debugserver::js(&label),
+                        self.stats.summary_fields(),
+                        self.stats.spike_fields(),
+                        debugserver::js(&state)
+                    ));
+                    eprintln!("[bench] measured {label}");
+                    next = true;
+                }
+            }
+        }
+        if next {
+            b.pos += 1;
+            b.step_start = None;
+        }
+        self.bench = Some(b);
     }
 }
 
@@ -594,25 +1121,43 @@ fn script_key(name: &str) -> Option<Key> {
 /// Headless GPU context for the capture modes.
 fn headless(assets: &PathBuf, skip: f32) -> Result<(SpriteRenderer, Scene3d, Game), String> {
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
-    let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))
-        .map_err(|e| format!("no suitable GPU adapter: {e}"))?;
-    let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default()))
-        .map_err(|e| format!("request_device failed: {e}"))?;
+    let adapter =
+        pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))
+            .map_err(|e| format!("no suitable GPU adapter: {e}"))?;
+    let (device, queue) =
+        pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default()))
+            .map_err(|e| format!("request_device failed: {e}"))?;
     let format = wgpu::TextureFormat::Rgba8Unorm;
-    let scene3d = Scene3d::new(device.clone(), queue.clone(), format);
+    let mut scene3d = Scene3d::new(device.clone(), queue.clone(), format);
+    scene3d.load_matcaps(assets);
     let mut renderer = SpriteRenderer::new(device, queue, format);
     let textures = Textures::load(&mut renderer, assets)?;
     // the capture / self-test modes exist to exercise the placeholder race, so they turn it on
-    Ok((renderer, scene3d, Game::new(textures, assets.clone(), skip, true)))
+    Ok((
+        renderer,
+        scene3d,
+        Game::new(textures, assets.clone(), skip, true),
+    ))
 }
 
-fn save_frame(renderer: &mut SpriteRenderer, scene3d: &mut Scene3d, game: &Game, now: f32, out: &str) -> Result<(), String> {
+fn save_frame(
+    renderer: &mut SpriteRenderer,
+    scene3d: &mut Scene3d,
+    game: &mut Game,
+    now: f32,
+    out: &str,
+) -> Result<(), String> {
     let (w, h) = (1920u32, 1080u32);
+    game.pose_pilots(scene3d, renderer.queue(), now);
     let mut draws = game.draws(now);
     Stage::fit(w, h).apply(&mut draws);
     let texture = renderer.device().create_texture(&wgpu::TextureDescriptor {
         label: Some("capture"),
-        size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+        size: wgpu::Extent3d {
+            width: w,
+            height: h,
+            depth_or_array_layers: 1,
+        },
         mip_level_count: 1,
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
@@ -623,13 +1168,21 @@ fn save_frame(renderer: &mut SpriteRenderer, scene3d: &mut Scene3d, game: &Game,
     let view = texture.create_view(&Default::default());
     render_frame(renderer, scene3d, game, &draws, &view, w, h);
     let rgba = renderer.read_back(&texture, w, h);
-    image::save_buffer(out, &rgba, w, h, image::ColorType::Rgba8).map_err(|e| format!("{out}: {e}"))?;
+    image::save_buffer(out, &rgba, w, h, image::ColorType::Rgba8)
+        .map_err(|e| format!("{out}: {e}"))?;
     println!("wrote {out}");
     Ok(())
 }
 
 /// Renders one menu frame offscreen into a PNG, without opening a window.
-fn capture(assets: PathBuf, t: f32, hover: bool, events: bool, tracks: bool, out: &str) -> Result<(), String> {
+fn capture(
+    assets: PathBuf,
+    t: f32,
+    hover: bool,
+    events: bool,
+    tracks: bool,
+    out: &str,
+) -> Result<(), String> {
     let (mut renderer, mut scene3d, mut game) = headless(&assets, 0.0)?;
     game.set_launch_hover(hover);
     if events {
@@ -638,52 +1191,96 @@ fn capture(assets: PathBuf, t: f32, hover: bool, events: bool, tracks: bool, out
     if tracks {
         game.open_tracks_for_capture();
     }
-    save_frame(&mut renderer, &mut scene3d, &game, t, out)
+    save_frame(&mut renderer, &mut scene3d, &mut game, t, out)
 }
 
 /// Runs a race headlessly and saves a frame. `drive` = the player holds the throttle (no steering),
 /// `autopilot` = the AI drives the player's kart, `cam` = kart-local camera offset "x,y,z" (left, up, forward).
-fn capture_race(assets: PathBuf, track: usize, seconds: f32, drive: bool, autopilot: bool, cam: Option<Vec3>, out: &str) -> Result<(), String> {
+fn capture_race(
+    assets: PathBuf,
+    track: usize,
+    seconds: f32,
+    drive: bool,
+    autopilot: bool,
+    cam: Option<Vec3>,
+    out: &str,
+) -> Result<(), String> {
     let (mut renderer, mut scene3d, mut game) = headless(&assets, 0.0)?;
     game.start_race(&mut scene3d, track, 0.0)?;
     if let Some(race) = game.race_mut() {
         race.autopilot = autopilot;
     }
-    game.fast_forward_race(seconds, Keys { up: drive, ..Default::default() });
+    game.fast_forward_race(
+        seconds,
+        Keys {
+            up: drive,
+            ..Default::default()
+        },
+    );
     if let Some(race) = game.race_mut() {
         race.debug_cam_rel = cam;
         // let the camera settle on the new position
         race.update(0.0, &Keys::default());
     }
-    save_frame(&mut renderer, &mut scene3d, &game, seconds, out)
+    save_frame(&mut renderer, &mut scene3d, &mut game, seconds, out)
 }
 
 /// Drives on the baseplate headlessly: `throttle` / `steer` are held for `seconds`, then a frame is saved.
-fn capture_drive(assets: PathBuf, seconds: f32, throttle: bool, steer: f32, cam: Option<Vec3>, out: &str) -> Result<(), String> {
+fn capture_drive(
+    assets: PathBuf,
+    seconds: f32,
+    throttle: bool,
+    steer: f32,
+    cam: Option<Vec3>,
+    out: &str,
+) -> Result<(), String> {
     let (mut renderer, mut scene3d, mut game) = headless(&assets, 0.0)?;
     game.autopilot = std::env::args().any(|a| a == "--autopilot");
-    match std::env::args().skip_while(|a| a != "--event").nth(1).and_then(|v| v.parse::<usize>().ok()) {
+    match std::env::args()
+        .skip_while(|a| a != "--event")
+        .nth(1)
+        .and_then(|v| v.parse::<usize>().ok())
+    {
         Some(index) => game.start_event(&mut scene3d, index, 0.0)?,
         None => game.start_drive(&mut scene3d, 0.0)?,
     }
     if std::env::args().any(|a| a == "--pull") {
         // the pad path of UpdateSlingshotLaunch: hold Down to pull back, tap Space to fire
-        game.fast_forward_drive(1.0, Keys { down: true, ..Default::default() });
-        game.fast_forward_drive(1.0 / 60.0, Keys { handbrake: true, ..Default::default() });
+        game.fast_forward_drive(
+            1.0,
+            Keys {
+                down: true,
+                ..Default::default()
+            },
+        );
+        game.fast_forward_drive(
+            1.0 / 60.0,
+            Keys {
+                handbrake: true,
+                ..Default::default()
+            },
+        );
     } else if throttle {
         if let Some(drive) = game.drive_mut() {
             drive.launch_with(1.0);
         }
     }
-    let keys = Keys { left: steer < 0.0, right: steer > 0.0, ..Default::default() };
+    let keys = Keys {
+        left: steer < 0.0,
+        right: steer > 0.0,
+        ..Default::default()
+    };
     game.fast_forward_drive(seconds, keys);
     if let Some(drive) = game.drive_mut() {
         drive.debug_cam_rel = cam;
     }
     let speed = game.drive_mut().map(|d| d.speed() * 3.6).unwrap_or(0.0);
     let p = game.drive_mut().map(|d| d.pos()).unwrap_or_default();
-    println!("after {seconds}s: {speed:.0} km/h at x={:.1} z={:.1}", p.x, p.z);
-    save_frame(&mut renderer, &mut scene3d, &game, seconds, out)
+    println!(
+        "after {seconds}s: {speed:.0} km/h at x={:.1} z={:.1}",
+        p.x, p.z
+    );
+    save_frame(&mut renderer, &mut scene3d, &mut game, seconds, out)
 }
 
 /// Plays a whole race with the AI in every kart (including the player's) and prints what happened.
@@ -696,13 +1293,27 @@ fn selftest(assets: PathBuf, track: usize) -> Result<(), String> {
     while t < 420.0 {
         game.update(1.0 / 60.0);
         t += 1.0 / 60.0;
-        if game.race_ref().is_some_and(|r| r.phase == race::Phase::Results) {
+        if game
+            .race_ref()
+            .is_some_and(|r| r.phase == race::Phase::Results)
+        {
             break;
         }
     }
     let race = game.race_ref().unwrap();
-    println!("track {} ({}): simulated {:.1}s of racing in {:.2}s of real time", track, race.track.def.name, race.clock, started.elapsed().as_secs_f32());
-    println!("track length {:.0} m, {} laps, phase {:?}", race.track.length, race.laps(), race.phase);
+    println!(
+        "track {} ({}): simulated {:.1}s of racing in {:.2}s of real time",
+        track,
+        race.track.def.name,
+        race.clock,
+        started.elapsed().as_secs_f32()
+    );
+    println!(
+        "track length {:.0} m, {} laps, phase {:?}",
+        race.track.length,
+        race.laps(),
+        race.phase
+    );
     println!("{}", race.summary());
     if race.phase != race::Phase::Results {
         return Err("the race did not finish within 420 s".into());
@@ -714,14 +1325,34 @@ fn run() -> Result<(), String> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let assets = find_assets()?;
     if let Some(i) = args.iter().position(|a| a == "--capture-race") {
-        let track: usize = args.get(i + 1).and_then(|s| s.parse().ok()).ok_or("--capture-race needs <track> <seconds> <out.png>")?;
-        let seconds: f32 = args.get(i + 2).and_then(|s| s.parse().ok()).ok_or("--capture-race needs <track> <seconds> <out.png>")?;
-        let out = args.get(i + 3).ok_or("--capture-race needs <track> <seconds> <out.png>")?;
-        let cam = args.iter().position(|a| a == "--cam").and_then(|j| args.get(j + 1)).and_then(|s| {
-            let v: Vec<f32> = s.split(',').filter_map(|p| p.parse().ok()).collect();
-            (v.len() == 3).then(|| Vec3::new(v[0], v[1], v[2]))
-        });
-        return capture_race(assets, track, seconds, args.iter().any(|a| a == "--drive"), args.iter().any(|a| a == "--autopilot"), cam, out);
+        let track: usize = args
+            .get(i + 1)
+            .and_then(|s| s.parse().ok())
+            .ok_or("--capture-race needs <track> <seconds> <out.png>")?;
+        let seconds: f32 = args
+            .get(i + 2)
+            .and_then(|s| s.parse().ok())
+            .ok_or("--capture-race needs <track> <seconds> <out.png>")?;
+        let out = args
+            .get(i + 3)
+            .ok_or("--capture-race needs <track> <seconds> <out.png>")?;
+        let cam = args
+            .iter()
+            .position(|a| a == "--cam")
+            .and_then(|j| args.get(j + 1))
+            .and_then(|s| {
+                let v: Vec<f32> = s.split(',').filter_map(|p| p.parse().ok()).collect();
+                (v.len() == 3).then(|| Vec3::new(v[0], v[1], v[2]))
+            });
+        return capture_race(
+            assets,
+            track,
+            seconds,
+            args.iter().any(|a| a == "--drive"),
+            args.iter().any(|a| a == "--autopilot"),
+            cam,
+            out,
+        );
     }
     if let Some(i) = args.iter().position(|a| a == "--capture-event") {
         let usage = "--capture-event needs <campaign index> <seconds> <out.png>";
@@ -731,37 +1362,78 @@ fn run() -> Result<(), String> {
         return capture_event(assets, index, seconds, out, &args);
     }
     if let Some(i) = args.iter().position(|a| a == "--capture-drive") {
-        let seconds: f32 = args.get(i + 1).and_then(|s| s.parse().ok()).ok_or("--capture-drive needs <seconds> <out.png>")?;
-        let out = args.get(i + 2).ok_or("--capture-drive needs <seconds> <out.png>")?;
-        let cam = args.iter().position(|a| a == "--cam").and_then(|j| args.get(j + 1)).and_then(|s| {
-            let v: Vec<f32> = s.split(',').filter_map(|p| p.parse().ok()).collect();
-            (v.len() == 3).then(|| Vec3::new(v[0], v[1], v[2]))
-        });
-        let steer = if args.iter().any(|a| a == "--right") { 1.0 } else if args.iter().any(|a| a == "--left") { -1.0 } else { 0.0 };
-        return capture_drive(assets, seconds, args.iter().any(|a| a == "--throttle"), steer, cam, out);
+        let seconds: f32 = args
+            .get(i + 1)
+            .and_then(|s| s.parse().ok())
+            .ok_or("--capture-drive needs <seconds> <out.png>")?;
+        let out = args
+            .get(i + 2)
+            .ok_or("--capture-drive needs <seconds> <out.png>")?;
+        let cam = args
+            .iter()
+            .position(|a| a == "--cam")
+            .and_then(|j| args.get(j + 1))
+            .and_then(|s| {
+                let v: Vec<f32> = s.split(',').filter_map(|p| p.parse().ok()).collect();
+                (v.len() == 3).then(|| Vec3::new(v[0], v[1], v[2]))
+            });
+        let steer = if args.iter().any(|a| a == "--right") {
+            1.0
+        } else if args.iter().any(|a| a == "--left") {
+            -1.0
+        } else {
+            0.0
+        };
+        return capture_drive(
+            assets,
+            seconds,
+            args.iter().any(|a| a == "--throttle"),
+            steer,
+            cam,
+            out,
+        );
     }
     if let Some(i) = args.iter().position(|a| a == "--capture-ui") {
-        let screen = args.get(i + 1).ok_or("--capture-ui needs <screen> <out.png>")?;
-        let out = args.get(i + 2).ok_or("--capture-ui needs <screen> <out.png>")?;
-        let show = args.iter().position(|a| a == "--show").and_then(|j| args.get(j + 1)).map(|s| s.split(',').map(|p| p.to_string()).collect()).unwrap_or_default();
+        let screen = args
+            .get(i + 1)
+            .ok_or("--capture-ui needs <screen> <out.png>")?;
+        let out = args
+            .get(i + 2)
+            .ok_or("--capture-ui needs <screen> <out.png>")?;
+        let show = args
+            .iter()
+            .position(|a| a == "--show")
+            .and_then(|j| args.get(j + 1))
+            .map(|s| s.split(',').map(|p| p.to_string()).collect())
+            .unwrap_or_default();
         return capture_ui(assets, screen, show, out);
     }
     if let Some(i) = args.iter().position(|a| a == "--capture-flow") {
-        let state = args.get(i + 1).ok_or("--capture-flow needs <state> <out.png>")?;
-        let out = args.get(i + 2).ok_or("--capture-flow needs <state> <out.png>")?;
+        let state = args
+            .get(i + 1)
+            .ok_or("--capture-flow needs <state> <out.png>")?;
+        let out = args
+            .get(i + 2)
+            .ok_or("--capture-flow needs <state> <out.png>")?;
         return capture_flow(assets, state, out);
     }
     if let Some(i) = args.iter().position(|a| a == "--capture-track") {
         let (theme, run, out) = (args.get(i + 1), args.get(i + 2), args.get(i + 3));
-        let (Some(theme), Some(run), Some(out)) = (theme, run, out) else { return Err("--capture-track needs <theme> <run> <out.png>".into()) };
+        let (Some(theme), Some(run), Some(out)) = (theme, run, out) else {
+            return Err("--capture-track needs <theme> <run> <out.png>".into());
+        };
         return capture_track(assets, theme, run, out, &args);
     }
     if let Some(i) = args.iter().position(|a| a == "--capture-model") {
-        let (Some(file), Some(out)) = (args.get(i + 1), args.get(i + 2)) else { return Err("--capture-model needs <file.xgm> <out.png>".into()) };
+        let (Some(file), Some(out)) = (args.get(i + 1), args.get(i + 2)) else {
+            return Err("--capture-model needs <file.xgm> <out.png>".into());
+        };
         return capture_model(assets, file, out, &args);
     }
     if let Some(i) = args.iter().position(|a| a == "--capture-kart") {
-        let (Some(folder), Some(out)) = (args.get(i + 1), args.get(i + 2)) else { return Err("--capture-kart needs <folder> <out.png>".into()) };
+        let (Some(folder), Some(out)) = (args.get(i + 1), args.get(i + 2)) else {
+            return Err("--capture-kart needs <folder> <out.png>".into());
+        };
         return capture_kart(assets, folder, out, &args);
     }
     if let Some(i) = args.iter().position(|a| a == "--selftest") {
@@ -769,11 +1441,27 @@ fn run() -> Result<(), String> {
         return selftest(assets, track);
     }
     if let Some(i) = args.iter().position(|a| a == "--capture") {
-        let t: f32 = args.get(i + 1).and_then(|s| s.parse().ok()).ok_or("--capture needs <seconds> <out.png>")?;
-        let out = args.get(i + 2).ok_or("--capture needs <seconds> <out.png>")?;
-        return capture(assets, t, args.iter().any(|a| a == "--hover"), args.iter().any(|a| a == "--events"), args.iter().any(|a| a == "--tracks"), out);
+        let t: f32 = args
+            .get(i + 1)
+            .and_then(|s| s.parse().ok())
+            .ok_or("--capture needs <seconds> <out.png>")?;
+        let out = args
+            .get(i + 2)
+            .ok_or("--capture needs <seconds> <out.png>")?;
+        return capture(
+            assets,
+            t,
+            args.iter().any(|a| a == "--hover"),
+            args.iter().any(|a| a == "--events"),
+            args.iter().any(|a| a == "--tracks"),
+            out,
+        );
     }
-    let skip_seconds = if args.iter().any(|a| a == "--landing") { LANDING_START } else { 0.0 };
+    let skip_seconds = if args.iter().any(|a| a == "--landing") {
+        LANDING_START
+    } else {
+        0.0
+    };
     let event_loop = EventLoop::new().map_err(|e| e.to_string())?;
     event_loop.set_control_flow(ControlFlow::Poll);
     let mut app = App {
@@ -786,12 +1474,45 @@ fn run() -> Result<(), String> {
         skip_seconds,
         dev_race: args.iter().any(|a| a == "--dev-race"),
         cursor: (0.0, 0.0),
-        script: args.iter().position(|a| a == "--script").and_then(|i| args.get(i + 1)).and_then(|p| std::fs::read_to_string(p).ok()).map(|t| t.lines().map(|l| l.to_string()).collect()).unwrap_or_default(),
+        script: args
+            .iter()
+            .position(|a| a == "--script")
+            .and_then(|i| args.get(i + 1))
+            .and_then(|p| std::fs::read_to_string(p).ok())
+            .map(|t| t.lines().map(|l| l.to_string()).collect())
+            .unwrap_or_default(),
         script_pos: 0,
         script_wait_until: 0.0,
         script_releases: Vec::new(),
         frames: 0,
         fps_mark: (0.0, 0),
+        vsync: !args.iter().any(|a| a == "--no-vsync"),
+        debug_rx: match args
+            .iter()
+            .position(|a| a == "--debug-port")
+            .and_then(|i| args.get(i + 1))
+            .and_then(|p| p.parse::<u16>().ok())
+        {
+            Some(port) => Some(debugserver::start(port)?),
+            None => None,
+        },
+        stats: debugserver::FrameStats::default(),
+        last_frame: None,
+        last_update_ms: 0.0,
+        phase_ms: [0.0; debugserver::PHASES.len()],
+        gpu_pref: match args
+            .iter()
+            .position(|a| a == "--gpu")
+            .and_then(|i| args.get(i + 1))
+            .map(|s| s.as_str())
+        {
+            Some("low") => wgpu::PowerPreference::LowPower,
+            Some("any") => wgpu::PowerPreference::None,
+            _ => wgpu::PowerPreference::HighPerformance,
+        },
+        adapter_name: String::new(),
+        last_faults: 0,
+        bench: None,
     };
     event_loop.run_app(&mut app).map_err(|e| e.to_string())
 }
@@ -805,11 +1526,17 @@ fn main() {
 
 /// The 2.9.1 data folder (`assets291`) next to `assets`.
 fn find_assets291(assets: &std::path::Path) -> Result<PathBuf, String> {
-    let dir = assets.parent().map(|p| p.join("assets291")).ok_or("no parent folder")?;
+    let dir = assets
+        .parent()
+        .map(|p| p.join("assets291"))
+        .ok_or("no parent folder")?;
     if dir.join("xml/xml/ui/ui.xml").is_file() {
         Ok(dir)
     } else {
-        Err(format!("{} is missing the decoded 2.9.1 data", dir.display()))
+        Err(format!(
+            "{} is missing the decoded 2.9.1 data",
+            dir.display()
+        ))
     }
 }
 
@@ -817,8 +1544,12 @@ fn find_assets291(assets: &std::path::Path) -> Result<PathBuf, String> {
 fn capture_ui(assets: PathBuf, screen: &str, show: Vec<String>, out: &str) -> Result<(), String> {
     let root = find_assets291(&assets)?;
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
-    let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())).map_err(|e| e.to_string())?;
-    let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).map_err(|e| e.to_string())?;
+    let adapter =
+        pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))
+            .map_err(|e| e.to_string())?;
+    let (device, queue) =
+        pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default()))
+            .map_err(|e| e.to_string())?;
     let mut renderer = SpriteRenderer::new(device, queue, wgpu::TextureFormat::Rgba8Unorm);
     let mut ui = uix::UiSystem::new(&mut renderer, &root)?;
     let mut draws = Vec::new();
@@ -826,17 +1557,29 @@ fn capture_ui(assets: PathBuf, screen: &str, show: Vec<String>, out: &str) -> Re
     let show_refs: Vec<&str> = show.iter().map(|s| s.as_str()).collect();
     for layer in screen.split('+') {
         ui.load_screen(&mut renderer, layer)?;
-        let _ = ui.draw(layer, &show_refs, &Default::default(), &mut draws, &mut hits);
+        let _ = ui.draw(
+            layer,
+            &show_refs,
+            &Default::default(),
+            &mut draws,
+            &mut hits,
+        );
     }
     println!("{} draws, {} click targets", draws.len(), hits.len());
-    for d in draws.iter().rev().take(2) { println!("draw tex={:?} rect={:?} uv={:?} tint={:?}", d.tex, d.inst.rect, d.inst.uv, d.inst.tint); }
+    for d in draws.iter().rev().take(2) {
+        println!(
+            "draw tex={:?} rect={:?} uv={:?} tint={:?}",
+            d.tex, d.inst.rect, d.inst.uv, d.inst.tint
+        );
+    }
     for h in &hits {
         println!("  hit {} -> {} {:?}", h.id, h.action, h.sound);
     }
     let (w, h) = (1920u32, 1080u32);
     Stage::fit(w, h).apply(&mut draws);
     let rgba = renderer.render_to_rgba(&draws, w, h, [0.1, 0.1, 0.12]);
-    image::save_buffer(out, &rgba, w, h, image::ColorType::Rgba8).map_err(|e| format!("{out}: {e}"))?;
+    image::save_buffer(out, &rgba, w, h, image::ColorType::Rgba8)
+        .map_err(|e| format!("{out}: {e}"))?;
     println!("wrote {out}");
     Ok(())
 }
@@ -849,35 +1592,68 @@ fn capture_flow(assets: PathBuf, state: &str, out: &str) -> Result<(), String> {
     game.set_flow(flow::UiFlow::new(&mut renderer, &root)?);
     game.preload_kart(&mut scene3d);
     game.goto_flow(state);
+    game.sync_showroom(&mut scene3d);
     let _ = game.draws(0.0);
-    if let Some(n) = std::env::args().skip_while(|a| a != "--kart").nth(1).and_then(|v| v.parse::<i32>().ok()) {
+    if let Some(n) = std::env::args()
+        .skip_while(|a| a != "--kart")
+        .nth(1)
+        .and_then(|v| v.parse::<i32>().ok())
+    {
         for _ in 0..n {
             game.key(GameKey::Right, true, 0.0, &mut scene3d);
         }
     }
-    save_frame(&mut renderer, &mut scene3d, &game, 1.0, out)
+    save_frame(&mut renderer, &mut scene3d, &mut game, 1.0, out)
 }
 
 /// `--capture-track <theme> <run> <out.png> [--from x,y,z] [--at x,y,z] [--q 3]`: renders a real 2.9.x track with its textures.
-fn capture_track(assets: PathBuf, theme: &str, run: &str, out: &str, args: &[String]) -> Result<(), String> {
+fn capture_track(
+    assets: PathBuf,
+    theme: &str,
+    run: &str,
+    out: &str,
+    args: &[String],
+) -> Result<(), String> {
     let root = find_assets291(&assets)?.parent().unwrap().join("assets292");
-    let (mut renderer, mut scene3d, _game) = headless(&assets, 0.0)?;
-    let quality = args.iter().position(|a| a == "--q").and_then(|i| args.get(i + 1)).and_then(|v| v.parse().ok()).unwrap_or(2);
+    let (renderer, mut scene3d, _game) = headless(&assets, 0.0)?;
+    let quality = args
+        .iter()
+        .position(|a| a == "--q")
+        .and_then(|i| args.get(i + 1))
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(2);
     let track = trackworld::TrackWorld::load(&mut scene3d, &root, theme, run, quality)?;
     let vec3 = |flag: &str| -> Option<Vec3> {
-        let v: Vec<f32> = args.iter().position(|a| a == flag).and_then(|i| args.get(i + 1))?.split(',').filter_map(|p| p.parse().ok()).collect();
+        let v: Vec<f32> = args
+            .iter()
+            .position(|a| a == flag)
+            .and_then(|i| args.get(i + 1))?
+            .split(',')
+            .filter_map(|p| p.parse().ok())
+            .collect();
         (v.len() == 3).then(|| Vec3::new(v[0], v[1], v[2]))
     };
     let (start, dir) = track.start.unwrap_or((Vec3::ZERO, Vec3::Z));
-    println!("{}: start {start:?} dir {dir:?}, race line {} points, {} draws", track.name, track.race_line.len(), track.draws.len());
+    println!(
+        "{}: start {start:?} dir {dir:?}, race line {} points, {} draws",
+        track.name,
+        track.race_line.len(),
+        track.draws.len()
+    );
     if args.iter().any(|a| a == "--probe") {
         for (i, p) in track.race_line.iter().enumerate().take(8) {
             println!("line {i}: {p:?}");
         }
         use crate::carsim::Ground;
         for (i, p) in track.race_line.iter().enumerate().step_by(10) {
-            let r = track.ground.ray(*p + Vec3::Y * 5.0, Vec3::new(0.0, -60.0, 0.0));
-            println!("line {i}: spline y {:.1}  ground {:?}", p.y, r.map(|h| (h.point.y, h.material)));
+            let r = track
+                .ground
+                .ray(*p + Vec3::Y * 5.0, Vec3::new(0.0, -60.0, 0.0));
+            println!(
+                "line {i}: spline y {:.1}  ground {:?}",
+                p.y,
+                r.map(|h| (h.point.y, h.material))
+            );
         }
     }
     let eye = vec3("--from").unwrap_or(start - dir * 12.0 + Vec3::Y * 6.0);
@@ -885,17 +1661,26 @@ fn capture_track(assets: PathBuf, theme: &str, run: &str, out: &str, args: &[Str
     let view = glam::Mat4::look_at_rh(eye, at, Vec3::Y);
     let proj = glam::Mat4::perspective_rh(65f32.to_radians(), 16.0 / 9.0, 0.3, 6000.0);
     let world = render3d::World {
-        camera: render3d::Camera { view_proj: proj * view, eye },
+        camera: render3d::Camera {
+            view_proj: proj * view,
+            eye,
+        },
         draws: track.draws.clone(),
         sky: track.sky,
         fog_density: 0.0004,
         sun_dir: Vec3::new(-0.45, -0.8, -0.35),
         overlay: false,
+        particles: Vec::new(),
+        boost_fx: 0.0,
     };
     let (w, h) = (1920u32, 1080u32);
     let texture = renderer.device().create_texture(&wgpu::TextureDescriptor {
         label: Some("capture"),
-        size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+        size: wgpu::Extent3d {
+            width: w,
+            height: h,
+            depth_or_array_layers: 1,
+        },
         mip_level_count: 1,
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
@@ -906,7 +1691,8 @@ fn capture_track(assets: PathBuf, theme: &str, run: &str, out: &str, args: &[Str
     let view_tex = texture.create_view(&Default::default());
     scene3d.render(&world, &view_tex, w, h);
     let rgba = renderer.read_back(&texture, w, h);
-    image::save_buffer(out, &rgba, w, h, image::ColorType::Rgba8).map_err(|e| format!("{out}: {e}"))?;
+    image::save_buffer(out, &rgba, w, h, image::ColorType::Rgba8)
+        .map_err(|e| format!("{out}: {e}"))?;
     println!("wrote {out}");
     Ok(())
 }
@@ -914,22 +1700,49 @@ fn capture_track(assets: PathBuf, theme: &str, run: &str, out: &str, args: &[Str
 /// `--capture-model <file.xgm> <out.png> [--yaw deg] [--outline]`: renders one 2.9.x model with its textures.
 fn capture_model(assets: PathBuf, file: &str, out: &str, args: &[String]) -> Result<(), String> {
     let root = find_assets291(&assets)?.parent().unwrap().join("assets292");
-    let (mut renderer, mut scene3d, _game) = headless(&assets, 0.0)?;
+    let (renderer, mut scene3d, _game) = headless(&assets, 0.0)?;
     let mut textures = xmodel::TextureIndex::new(&root);
-    let model = xmodel::XModel::load(&mut scene3d, &mut textures, std::path::Path::new(file), !args.iter().any(|a| a == "--outline"))?;
+    let model = xmodel::XModel::load(
+        &mut scene3d,
+        &mut textures,
+        std::path::Path::new(file),
+        !args.iter().any(|a| a == "--outline"),
+    )?;
     let (lo, hi) = (Vec3::from(model.bounds.0), Vec3::from(model.bounds.1));
     let (centre, size) = ((lo + hi) * 0.5, (hi - lo).length().max(0.1));
-    let yaw = args.iter().position(|a| a == "--yaw").and_then(|i| args.get(i + 1)).and_then(|v| v.parse::<f32>().ok()).unwrap_or(35.0).to_radians();
+    let yaw = args
+        .iter()
+        .position(|a| a == "--yaw")
+        .and_then(|i| args.get(i + 1))
+        .and_then(|v| v.parse::<f32>().ok())
+        .unwrap_or(35.0)
+        .to_radians();
     let eye = centre + Vec3::new(yaw.sin(), 0.35, yaw.cos()) * size * 1.1;
     let view = glam::Mat4::look_at_rh(eye, centre, Vec3::Y);
     let proj = glam::Mat4::perspective_rh(45f32.to_radians(), 16.0 / 9.0, size * 0.02, size * 10.0);
     let mut draws = Vec::new();
     model.draws(&mut draws, glam::Mat4::IDENTITY, [1.0; 4]);
-    let world = render3d::World { camera: render3d::Camera { view_proj: proj * view, eye }, draws, sky: [0.75, 0.82, 0.92], fog_density: 0.0, sun_dir: Vec3::new(-0.45, -0.8, -0.35), overlay: false };
+    let world = render3d::World {
+        camera: render3d::Camera {
+            view_proj: proj * view,
+            eye,
+        },
+        draws,
+        sky: [0.75, 0.82, 0.92],
+        fog_density: 0.0,
+        sun_dir: Vec3::new(-0.45, -0.8, -0.35),
+        overlay: false,
+        particles: Vec::new(),
+        boost_fx: 0.0,
+    };
     let (w, h) = (1280u32, 720u32);
     let texture = renderer.device().create_texture(&wgpu::TextureDescriptor {
         label: Some("capture"),
-        size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+        size: wgpu::Extent3d {
+            width: w,
+            height: h,
+            depth_or_array_layers: 1,
+        },
         mip_level_count: 1,
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
@@ -940,29 +1753,58 @@ fn capture_model(assets: PathBuf, file: &str, out: &str, args: &[String]) -> Res
     let view_tex = texture.create_view(&Default::default());
     scene3d.render(&world, &view_tex, w, h);
     let rgba = renderer.read_back(&texture, w, h);
-    image::save_buffer(out, &rgba, w, h, image::ColorType::Rgba8).map_err(|e| format!("{out}: {e}"))?;
-    println!("{} parts, bounds {:?}..{:?}; wrote {out}", model.parts.len(), lo, hi);
+    image::save_buffer(out, &rgba, w, h, image::ColorType::Rgba8)
+        .map_err(|e| format!("{out}: {e}"))?;
+    println!(
+        "{} parts, bounds {:?}..{:?}; wrote {out}",
+        model.parts.len(),
+        lo,
+        hi
+    );
     Ok(())
 }
 
 /// `--capture-kart <folder> <out.png> [--yaw deg]`: a complete textured kart with driver.
 fn capture_kart(assets: PathBuf, folder: &str, out: &str, args: &[String]) -> Result<(), String> {
     let root = find_assets291(&assets)?.parent().unwrap().join("assets292");
-    let (mut renderer, mut scene3d, _game) = headless(&assets, 0.0)?;
+    let (renderer, mut scene3d, _game) = headless(&assets, 0.0)?;
     let mut textures = xmodel::TextureIndex::new(&root);
-    let kart = fullkart::FullKart::load(&mut scene3d, &mut textures, &root, folder, 2)?;
-    let yaw = args.iter().position(|a| a == "--yaw").and_then(|i| args.get(i + 1)).and_then(|v| v.parse::<f32>().ok()).unwrap_or(35.0).to_radians();
+    let mut kart = fullkart::FullKart::load(&mut scene3d, &mut textures, &root, folder, 2)?;
+    kart.pose_pilot(&scene3d, renderer.queue(), 0.45, 0.0, false);
+    let yaw = args
+        .iter()
+        .position(|a| a == "--yaw")
+        .and_then(|i| args.get(i + 1))
+        .and_then(|v| v.parse::<f32>().ok())
+        .unwrap_or(35.0)
+        .to_radians();
     let centre = Vec3::new(0.0, 0.5, 0.0);
     let eye = centre + Vec3::new(yaw.sin(), 0.3, yaw.cos()) * 5.0;
     let view = glam::Mat4::look_at_rh(eye, centre, Vec3::Y);
     let proj = glam::Mat4::perspective_rh(40f32.to_radians(), 16.0 / 9.0, 0.1, 100.0);
     let mut draws = Vec::new();
     kart.draws(&mut draws, glam::Mat4::IDENTITY, 0.0, 0.0);
-    let world = render3d::World { camera: render3d::Camera { view_proj: proj * view, eye }, draws, sky: [0.75, 0.82, 0.92], fog_density: 0.0, sun_dir: Vec3::new(-0.45, -0.8, -0.35), overlay: false };
+    let world = render3d::World {
+        camera: render3d::Camera {
+            view_proj: proj * view,
+            eye,
+        },
+        draws,
+        sky: [0.75, 0.82, 0.92],
+        fog_density: 0.0,
+        sun_dir: Vec3::new(-0.45, -0.8, -0.35),
+        overlay: false,
+        particles: Vec::new(),
+        boost_fx: 0.0,
+    };
     let (w, h) = (1280u32, 720u32);
     let texture = renderer.device().create_texture(&wgpu::TextureDescriptor {
         label: Some("capture"),
-        size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+        size: wgpu::Extent3d {
+            width: w,
+            height: h,
+            depth_or_array_layers: 1,
+        },
         mip_level_count: 1,
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
@@ -973,14 +1815,21 @@ fn capture_kart(assets: PathBuf, folder: &str, out: &str, args: &[String]) -> Re
     let view_tex = texture.create_view(&Default::default());
     scene3d.render(&world, &view_tex, w, h);
     let rgba = renderer.read_back(&texture, w, h);
-    image::save_buffer(out, &rgba, w, h, image::ColorType::Rgba8).map_err(|e| format!("{out}: {e}"))?;
+    image::save_buffer(out, &rgba, w, h, image::ColorType::Rgba8)
+        .map_err(|e| format!("{out}: {e}"))?;
     println!("wrote {out}");
     Ok(())
 }
 
 /// `--capture-event <campaign index> <seconds> <out.png> [--autopilot] [--to-results]`: runs a real event headlessly (rules, AI karts,
 /// items, mode, results) for `seconds` of simulated time and saves the HUD frame. Never spends energy or writes the save file.
-fn capture_event(assets: PathBuf, index: usize, seconds: f32, out: &str, args: &[String]) -> Result<(), String> {
+fn capture_event(
+    assets: PathBuf,
+    index: usize,
+    seconds: f32,
+    out: &str,
+    args: &[String],
+) -> Result<(), String> {
     let (mut renderer, mut scene3d, mut game) = headless(&assets, 0.0)?;
     game.capture_mode = true;
     game.autopilot = args.iter().any(|a| a == "--autopilot");
@@ -994,7 +1843,11 @@ fn capture_event(assets: PathBuf, index: usize, seconds: f32, out: &str, args: &
                 Some("speedbooster") => game.test_powerups.push(powerups::EPowerup::SpeedBooster),
                 Some("kingsling") => game.test_powerups.push(powerups::EPowerup::KingSling),
                 Some("autorepair") => game.test_powerups.push(powerups::EPowerup::AutoRepair),
-                other => return Err(format!("--powerup speedbooster|kingsling|autorepair, got {other:?}")),
+                other => {
+                    return Err(format!(
+                        "--powerup speedbooster|kingsling|autorepair, got {other:?}"
+                    ))
+                }
             }
         }
         if a == "--ability-at" {
@@ -1016,7 +1869,10 @@ fn capture_event(assets: PathBuf, index: usize, seconds: f32, out: &str, args: &
     let loaded = started.elapsed().as_secs_f32();
     game.fast_forward_event(seconds, Keys::default());
     if let Some(i) = args.iter().position(|a| a == "--cam") {
-        let v: Vec<f32> = args.get(i + 1).map(|s| s.split(',').filter_map(|p| p.parse().ok()).collect()).unwrap_or_default();
+        let v: Vec<f32> = args
+            .get(i + 1)
+            .map(|s| s.split(',').filter_map(|p| p.parse().ok()).collect())
+            .unwrap_or_default();
         if v.len() == 3 {
             game.set_event_camera(Some(Vec3::new(v[0], v[1], v[2])));
         }
@@ -1026,7 +1882,20 @@ fn capture_event(assets: PathBuf, index: usize, seconds: f32, out: &str, args: &
         print!("{}", run.standings_text());
         println!("mode object: {}", run.mode_state_text());
         println!("coins {} / fruit {}", run.coins, run.items.fruit_count);
-        for l in run.log.iter().rev().take(80).collect::<Vec<_>>().into_iter().rev() {
+        println!(
+            "particles {} live, {} missing effects",
+            run.fx.particle_count(),
+            run.fx.missing.len()
+        );
+        for l in run
+            .log
+            .iter()
+            .rev()
+            .take(80)
+            .collect::<Vec<_>>()
+            .into_iter()
+            .rev()
+        {
             println!("log: {l}");
         }
         if let Some(s) = &run.summary {
@@ -1036,5 +1905,41 @@ fn capture_event(assets: PathBuf, index: usize, seconds: f32, out: &str, args: &
     if args.iter().any(|a| a == "--use-flow") {
         println!("after results: {}", game.profile_summary(index));
     }
-    save_frame(&mut renderer, &mut scene3d, &game, seconds, out)
+    save_frame(&mut renderer, &mut scene3d, &mut game, seconds, out)
+}
+
+/// NOT original. Regression: the player's bird ability must fire in a real race (the per-kart ability update, which
+/// advances the slot clock past `ready_time`, was never called). Needs the game data and a GPU; skips without them.
+#[cfg(test)]
+mod ability_regression {
+    use super::*;
+
+    #[test]
+    fn player_ability_fires_in_a_real_race() {
+        let Ok(assets) = find_assets() else {
+            eprintln!("skip: game data not found");
+            return;
+        };
+        let Ok((_renderer, mut scene3d, mut game)) = headless(&assets, 0.0) else {
+            eprintln!("skip: no GPU adapter");
+            return;
+        };
+        game.capture_mode = true;
+        game.autopilot = true;
+        game.test_ability_at = Some(8.0);
+        game.start_event(&mut scene3d, 0, 0.0)
+            .expect("event 0 starts");
+        game.fast_forward_event(12.0, Keys::default());
+        let run = game.event_ref().expect("event running");
+        assert!(
+            run.extras.ability.clock > 1.0,
+            "ability slot clock never advanced (clock {})",
+            run.extras.ability.clock
+        );
+        assert!(
+            run.extras.triggers >= 1,
+            "the ability was requested at 8 s but never triggered (ability {:?})",
+            run.extras.ability_name
+        );
+    }
 }

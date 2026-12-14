@@ -81,7 +81,9 @@ pub fn atof(s: &str) -> f32 {
     let mut i = 0;
     while i < b.len() {
         let c = b[i] as char;
-        if c.is_ascii_digit() || ((c == '-' || c == '+') && (i == 0 || b[i - 1] == b'e' || b[i - 1] == b'E')) {
+        if c.is_ascii_digit()
+            || ((c == '-' || c == '+') && (i == 0 || b[i - 1] == b'e' || b[i - 1] == b'E'))
+        {
             end = i + 1;
         } else if c == '.' && !seen_dot && !seen_exp {
             seen_dot = true;
@@ -93,7 +95,10 @@ pub fn atof(s: &str) -> f32 {
         }
         i += 1;
     }
-    t[..end].trim_end_matches(['e', 'E']).parse::<f32>().unwrap_or(0.0)
+    t[..end]
+        .trim_end_matches(['e', 'E'])
+        .parse::<f32>()
+        .unwrap_or(0.0)
 }
 
 fn attr_f32(n: roxmltree::Node, name: &str) -> Option<f32> {
@@ -103,7 +108,8 @@ fn attr_i32(n: roxmltree::Node, name: &str) -> Option<i32> {
     n.attribute(name).map(atoi)
 }
 fn child<'a, 'b>(n: roxmltree::Node<'a, 'b>, name: &str) -> Option<roxmltree::Node<'a, 'b>> {
-    n.children().find(|c| c.is_element() && c.tag_name().name() == name)
+    n.children()
+        .find(|c| c.is_element() && c.tag_name().name() == name)
 }
 fn child_f32(n: roxmltree::Node, name: &str) -> Option<f32> {
     child(n, name).and_then(|c| c.text()).map(atof)
@@ -122,7 +128,10 @@ pub struct XNode {
 
 impl XNode {
     pub fn attr(&self, name: &str) -> Option<&str> {
-        self.attrs.iter().find(|(k, _)| k == name).map(|(_, v)| v.as_str())
+        self.attrs
+            .iter()
+            .find(|(k, _)| k == name)
+            .map(|(_, v)| v.as_str())
     }
     pub fn child(&self, name: &str) -> Option<&XNode> {
         self.children.iter().find(|c| c.name == name)
@@ -142,7 +151,11 @@ impl XNode {
             if !s.contains('&') {
                 return s.to_string();
             }
-            s.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'").replace("&amp;", "&")
+            s.replace("&lt;", "<")
+                .replace("&gt;", ">")
+                .replace("&quot;", "\"")
+                .replace("&apos;", "'")
+                .replace("&amp;", "&")
         }
         let b = xml.as_bytes();
         let mut i = 0usize;
@@ -158,15 +171,24 @@ impl XNode {
                 continue;
             }
             if xml[i..].starts_with("<!--") {
-                i = xml[i..].find("-->").map(|k| i + k + 3).ok_or("unterminated comment")?;
+                i = xml[i..]
+                    .find("-->")
+                    .map(|k| i + k + 3)
+                    .ok_or("unterminated comment")?;
                 continue;
             }
             if xml[i..].starts_with("<?") || xml[i..].starts_with("<!") {
-                i = xml[i..].find('>').map(|k| i + k + 1).ok_or("unterminated declaration")?;
+                i = xml[i..]
+                    .find('>')
+                    .map(|k| i + k + 1)
+                    .ok_or("unterminated declaration")?;
                 continue;
             }
             if xml[i..].starts_with("</") {
-                let end = xml[i..].find('>').map(|k| i + k).ok_or("unterminated end tag")?;
+                let end = xml[i..]
+                    .find('>')
+                    .map(|k| i + k)
+                    .ok_or("unterminated end tag")?;
                 let node = stack.pop().ok_or("unbalanced end tag")?;
                 i = end + 1;
                 match stack.last_mut() {
@@ -181,7 +203,10 @@ impl XNode {
             while i < b.len() && !b[i].is_ascii_whitespace() && b[i] != b'>' && b[i] != b'/' {
                 i += 1;
             }
-            let mut node = XNode { name: xml[ns..i].to_string(), ..Default::default() };
+            let mut node = XNode {
+                name: xml[ns..i].to_string(),
+                ..Default::default()
+            };
             let mut self_closing = false;
             loop {
                 while i < b.len() && b[i].is_ascii_whitespace() {
@@ -200,7 +225,12 @@ impl XNode {
                     continue;
                 }
                 let ks = i;
-                while i < b.len() && b[i] != b'=' && !b[i].is_ascii_whitespace() && b[i] != b'>' && b[i] != b'/' {
+                while i < b.len()
+                    && b[i] != b'='
+                    && !b[i].is_ascii_whitespace()
+                    && b[i] != b'>'
+                    && b[i] != b'/'
+                {
                     i += 1;
                 }
                 let key = xml[ks..i].to_string();
@@ -223,7 +253,11 @@ impl XNode {
                         i += 1;
                     } else {
                         let vs = i;
-                        while i < b.len() && !b[i].is_ascii_whitespace() && b[i] != b'>' && b[i] != b'/' {
+                        while i < b.len()
+                            && !b[i].is_ascii_whitespace()
+                            && b[i] != b'>'
+                            && b[i] != b'/'
+                        {
                             i += 1;
                         }
                         node.attrs.push((key, xml[vs..i].to_string()));
@@ -488,7 +522,16 @@ impl EventDef {
             if let Some(v) = n.attr_i32("ai_upgrade") {
                 d.ai_upgrade = v;
             }
-            for (i, k) in ["timer_veryeasy", "timer_easy", "timer_medium", "timer_hard", "timer_impossible"].iter().enumerate() {
+            for (i, k) in [
+                "timer_veryeasy",
+                "timer_easy",
+                "timer_medium",
+                "timer_hard",
+                "timer_impossible",
+            ]
+            .iter()
+            .enumerate()
+            {
                 if let Some(v) = n.attr_f32(k) {
                     d.timer[i] = v;
                 }
@@ -496,9 +539,15 @@ impl EventDef {
             if let Some(v) = n.attr_i32("bosslevel") {
                 d.boss_level = v;
             }
-            for (i, k) in ["seed_amount_veryeasy", "seed_amount_easy", "seed_amount_medium", "seed_amount_hard", "seed_amount_impossible"]
-                .iter()
-                .enumerate()
+            for (i, k) in [
+                "seed_amount_veryeasy",
+                "seed_amount_easy",
+                "seed_amount_medium",
+                "seed_amount_hard",
+                "seed_amount_impossible",
+            ]
+            .iter()
+            .enumerate()
             {
                 if let Some(v) = n.attr_i32(k) {
                     d.seed_amount[i] = v;
@@ -565,7 +614,9 @@ impl EventDef {
     }
     /// `GetSplineOverride @000fa3f8` (first case-insensitive match).
     pub fn spline_override(&self, name: &str) -> Option<&SplineWeight> {
-        self.splines.iter().find(|s| s.name.eq_ignore_ascii_case(name))
+        self.splines
+            .iter()
+            .find(|s| s.name.eq_ignore_ascii_case(name))
     }
     /// `CGame::CalcDifficultyAdjustFloat @0011b984` = `<DifficultyAdjust>[enum]`.
     pub fn difficulty_adjust_value(&self, adj: usize) -> f32 {
@@ -690,19 +741,36 @@ impl Economy {
             ];
         }
         if let Some(n) = child(root, "DifficultyAdjust") {
-            for d in n.children().filter(|c| c.is_element() && c.tag_name().name() == "Difficulty") {
-                if let (Some(i), Some(v)) = (d.attribute("value").and_then(difficulty_enum_from_trackselect), attr_i32(d, "relativeCC")) {
+            for d in n
+                .children()
+                .filter(|c| c.is_element() && c.tag_name().name() == "Difficulty")
+            {
+                if let (Some(i), Some(v)) = (
+                    d.attribute("value")
+                        .and_then(difficulty_enum_from_trackselect),
+                    attr_i32(d, "relativeCC"),
+                ) {
                     e.relative_cc[i] = v;
                 }
             }
         }
         if let Some(n) = child(root, "PlayerSkill").and_then(|p| child(p, "SpeedBoost")) {
             e.speed_boost = attr_f32(n, "speedBoost").unwrap_or(0.0);
-            e.cc_multiplier = (attr_f32(n, "ccMultiplierMin").unwrap_or(1.0), attr_f32(n, "ccMultiplierMax").unwrap_or(1.0));
+            e.cc_multiplier = (
+                attr_f32(n, "ccMultiplierMin").unwrap_or(1.0),
+                attr_f32(n, "ccMultiplierMax").unwrap_or(1.0),
+            );
         }
         if let Some(a) = child(root, "AISkill") {
             let mm = |name: &str, def: (f32, f32)| {
-                child(a, name).map(|n| (attr_f32(n, "min").unwrap_or(def.0), attr_f32(n, "max").unwrap_or(def.1))).unwrap_or(def)
+                child(a, name)
+                    .map(|n| {
+                        (
+                            attr_f32(n, "min").unwrap_or(def.0),
+                            attr_f32(n, "max").unwrap_or(def.1),
+                        )
+                    })
+                    .unwrap_or(def)
             };
             e.ai_skill_race = mm("Race", e.ai_skill_race);
             e.ai_skill_time_attack = mm("TimeAttack", e.ai_skill_time_attack);
@@ -710,19 +778,35 @@ impl Economy {
             e.ai_skill_boss_battle = mm("BossBattle", e.ai_skill_boss_battle);
             e.skill_variance = mm("SkillVariance", e.skill_variance);
             if let Some(b) = child(a, "SkillBase") {
-                for d in b.children().filter(|c| c.is_element() && c.tag_name().name() == "Difficulty") {
-                    if let (Some(i), Some(v)) = (d.attribute("value").and_then(difficulty_enum_from_trackselect), attr_f32(d, "skillBase")) {
+                for d in b
+                    .children()
+                    .filter(|c| c.is_element() && c.tag_name().name() == "Difficulty")
+                {
+                    if let (Some(i), Some(v)) = (
+                        d.attribute("value")
+                            .and_then(difficulty_enum_from_trackselect),
+                        attr_f32(d, "skillBase"),
+                    ) {
                         e.skill_base[i] = v;
                     }
                 }
             }
             if let Some(n) = child(a, "SplineSwitching") {
-                e.spline_switch_cooldown = (attr_f32(n, "minCooldown").unwrap_or(3.0), attr_f32(n, "maxCooldown").unwrap_or(10.0));
+                e.spline_switch_cooldown = (
+                    attr_f32(n, "minCooldown").unwrap_or(3.0),
+                    attr_f32(n, "maxCooldown").unwrap_or(10.0),
+                );
             }
-            if let Some(v) = child(a, "BossCatchupDifficulty").and_then(|n| n.attribute("value")).and_then(difficulty_enum_from_trackselect) {
+            if let Some(v) = child(a, "BossCatchupDifficulty")
+                .and_then(|n| n.attribute("value"))
+                .and_then(difficulty_enum_from_trackselect)
+            {
                 e.boss_catchup_difficulty = v;
             }
-            if let Some(v) = child(a, "AICatchupDifficulty").and_then(|n| n.attribute("value")).and_then(difficulty_enum_from_trackselect) {
+            if let Some(v) = child(a, "AICatchupDifficulty")
+                .and_then(|n| n.attribute("value"))
+                .and_then(difficulty_enum_from_trackselect)
+            {
                 e.ai_catchup_difficulty = v;
             }
         }
@@ -826,7 +910,10 @@ impl ScoreConfig {
         let theme = |n: roxmltree::Node, fallback: [f32; 5]| -> [f32; 5] {
             let mut t = fallback;
             if let Some(m) = child(n, "ThemeModifiers") {
-                for (i, k) in ["Seedway", "RockyRoad", "Air", "Stunt", "SubZero"].iter().enumerate() {
+                for (i, k) in ["Seedway", "RockyRoad", "Air", "Stunt", "SubZero"]
+                    .iter()
+                    .enumerate()
+                {
                     if let Some(v) = child_f32(m, k) {
                         t[i] = v;
                     }
@@ -841,14 +928,18 @@ impl ScoreConfig {
             c.max_fruit_score = child_f32(n, "MaxFruitScore").unwrap_or(c.max_fruit_score);
         }
         if let Some(n) = child(root, "ScoreCounterFinishingTime") {
-            c.time_pct_over_for_max = child_f32(n, "PercentOverForMaxScore").unwrap_or(c.time_pct_over_for_max);
-            c.time_pct_over_for_min = child_f32(n, "PercentOverForMinScore").unwrap_or(c.time_pct_over_for_min);
+            c.time_pct_over_for_max =
+                child_f32(n, "PercentOverForMaxScore").unwrap_or(c.time_pct_over_for_max);
+            c.time_pct_over_for_min =
+                child_f32(n, "PercentOverForMinScore").unwrap_or(c.time_pct_over_for_min);
             c.min_time_score = child_f32(n, "MinTimeScore").unwrap_or(c.min_time_score);
             c.max_time_score = child_f32(n, "MaxTimeScore").unwrap_or(c.max_time_score);
         }
         if let Some(n) = child(root, "ScoreCounterDeaths") {
-            c.deaths_max_score_divisor = child_f32(n, "MaxScoreDivisor").unwrap_or(c.deaths_max_score_divisor);
-            c.deaths_multiplier_per_death = child_f32(n, "MultiplierPerDeath").unwrap_or(c.deaths_multiplier_per_death);
+            c.deaths_max_score_divisor =
+                child_f32(n, "MaxScoreDivisor").unwrap_or(c.deaths_max_score_divisor);
+            c.deaths_multiplier_per_death =
+                child_f32(n, "MultiplierPerDeath").unwrap_or(c.deaths_multiplier_per_death);
         }
         if let Some(n) = child(root, "ScoreCounterTopSpeed") {
             c.top_speed_threshold = child_f32(n, "SpeedThreshold").unwrap_or(c.top_speed_threshold);
@@ -912,9 +1003,12 @@ impl ScoreConfig {
     }
     /// `CScoreCounterFinishingFruit::SetFruitPercent @001f1bcc` (listing).
     pub fn fruit_score(&self, scale: i32, fraction: f32) -> i32 {
-        let t = ((fraction - self.fruit_pct_for_min) / (self.fruit_pct_for_max - self.fruit_pct_for_min)).clamp(0.0, 1.0);
+        let t = ((fraction - self.fruit_pct_for_min)
+            / (self.fruit_pct_for_max - self.fruit_pct_for_min))
+            .clamp(0.0, 1.0);
         let s = scale as f32;
-        (s * self.min_fruit_score + t * (s * self.max_fruit_score - s * self.min_fruit_score)) as i32
+        (s * self.min_fruit_score + t * (s * self.max_fruit_score - s * self.min_fruit_score))
+            as i32
     }
     /// `CScoreCounterFinishingTime::SetTime @001f230c` (listing). NOTE the original blends `scale*MaxTimeScore` with
     /// `scale*MaxTimeScore` (the compiled expression is `x + t*(x - x)`), so the result is always `scale * MaxTimeScore`.
@@ -934,7 +1028,8 @@ impl ScoreConfig {
         }
         let [x, y, z] = self.top_speed_xyz;
         let cc = inp.kart_cc as f64;
-        let s = ((x * inp.top_speed_seconds) as f64 * cc.powf(y as f64)) as f32 + inp.kart_cc as f32 * z;
+        let s = ((x * inp.top_speed_seconds) as f64 * cc.powf(y as f64)) as f32
+            + inp.kart_cc as f32 * z;
         (s * self.top_speed_theme[inp.episode as usize]) as i32
     }
     /// `CScoreCounter::GetScore @001f0254` (acceleration; listing): `(X*t*cc^Y + cc*Z) * theme[ep]`, 0 for episode 5.
@@ -944,7 +1039,8 @@ impl ScoreConfig {
         }
         let [x, y, z] = self.accel_xyz;
         let cc = inp.kart_cc as f64;
-        let s = ((x * inp.accel_seconds) as f64 * cc.powf(y as f64)) as f32 + inp.kart_cc as f32 * z;
+        let s =
+            ((x * inp.accel_seconds) as f64 * cc.powf(y as f64)) as f32 + inp.kart_cc as f32 * z;
         (s * self.accel_theme[inp.episode as usize]) as i32
     }
 
@@ -1027,13 +1123,17 @@ pub const EPISODE_NAMES: [&str; 5] = ["Seedway", "RockyRoad", "Air", "Stunt", "S
 
 impl EventTable {
     pub fn parse(xml: &str) -> Result<EventTable, String> {
-        let doc = roxmltree::Document::parse(xml).map_err(|e| format!("eventdefinitiondata xml: {e}"))?;
+        let doc =
+            roxmltree::Document::parse(xml).map_err(|e| format!("eventdefinitiondata xml: {e}"))?;
         let root = doc.root_element();
         let mut t = EventTable::default();
         if let Some(c) = child(root, "Campaign") {
             t.default_xp_reward = attr_i32(c, "defaultXPReward").unwrap_or(0);
             t.default_coin_reward = attr_i32(c, "defaultCoinReward").unwrap_or(0);
-            for e in c.children().filter(|n| n.is_element() && n.tag_name().name() == "CampaignEvent") {
+            for e in c
+                .children()
+                .filter(|n| n.is_element() && n.tag_name().name() == "CampaignEvent")
+            {
                 let mut ce = CampaignEvent {
                     tag: e.attribute("tag").unwrap_or("").to_string(),
                     event_index: attr_i32(e, "eventIndex").unwrap_or(-1),
@@ -1041,11 +1141,20 @@ impl EventTable {
                     energy_cost: attr_i32(e, "energyCost").unwrap_or(1),
                     ai_skill_min: attr_f32(e, "aiSkillMin"),
                     ai_skill_max: attr_f32(e, "aiSkillMax"),
-                    hidden: e.attribute("hidden").map(|v| v == "true" || v == "1").unwrap_or(false),
-                    disable_catchup: e.attribute("disableCatchup").map(|v| v == "true" || v == "1").unwrap_or(false),
+                    hidden: e
+                        .attribute("hidden")
+                        .map(|v| v == "true" || v == "1")
+                        .unwrap_or(false),
+                    disable_catchup: e
+                        .attribute("disableCatchup")
+                        .map(|v| v == "true" || v == "1")
+                        .unwrap_or(false),
                     rewards: Vec::new(),
                 };
-                for r in e.children().filter(|n| n.is_element() && n.tag_name().name() == "Reward") {
+                for r in e
+                    .children()
+                    .filter(|n| n.is_element() && n.tag_name().name() == "Reward")
+                {
                     let tier = match r.attribute("RewardType").unwrap_or("") {
                         s if s.eq_ignore_ascii_case("OneStar") => 1,
                         s if s.eq_ignore_ascii_case("TwoStar") => 2,
@@ -1063,7 +1172,10 @@ impl EventTable {
             }
         }
         if let Some(d) = child(root, "EventData") {
-            for e in d.children().filter(|n| n.is_element() && n.tag_name().name() == "Event") {
+            for e in d
+                .children()
+                .filter(|n| n.is_element() && n.tag_name().name() == "Event")
+            {
                 t.events.push(EventDataRow {
                     index: attr_i32(e, "index").unwrap_or(-1),
                     episode: e.attribute("episode").unwrap_or("").to_string(),
@@ -1087,7 +1199,10 @@ impl EventTable {
         let ep = atoi(ep) as usize;
         let name = EPISODE_NAMES.get(ep)?;
         let (ev, st) = (atoi(ev), atoi(st));
-        self.events.iter().find(|r| r.episode == *name && r.event == ev && r.stage == st).map(|r| r.index)
+        self.events
+            .iter()
+            .find(|r| r.episode == *name && r.event == ev && r.stage == st)
+            .map(|r| r.index)
     }
 
     /// `CEventDefinitionManager::GetCampaignData`: the `<CampaignEvent eventIndex>` of an event index.
@@ -1098,7 +1213,9 @@ impl EventTable {
     /// Rewards earned when going from `stars_before` to `stars_now` stars (each star tier pays once; tier 4 = always on the
     /// first completion).
     pub fn rewards_for(&self, event_index: i32, stars_before: u8, stars_now: u8) -> Vec<Reward> {
-        let Some(ce) = self.campaign_event(event_index) else { return Vec::new() };
+        let Some(ce) = self.campaign_event(event_index) else {
+            return Vec::new();
+        };
         ce.rewards
             .iter()
             .filter(|r| match r.tier {
@@ -1111,11 +1228,19 @@ impl EventTable {
 
     /// `CampaignEvent aiSkillMin/aiSkillMax` with the economy defaults per mode (`ReadEventDefinition`/campaign reader @00102xxx);
     /// events outside the campaign use 0..1 (`CGame+0x4b8/0x4bc` reset values).
-    pub fn ai_skill_range(&self, event_index: Option<i32>, mode: GameMode, eco: &Economy) -> (f32, f32) {
+    pub fn ai_skill_range(
+        &self,
+        event_index: Option<i32>,
+        mode: GameMode,
+        eco: &Economy,
+    ) -> (f32, f32) {
         match event_index.and_then(|i| self.campaign_event(i)) {
             Some(ce) => {
                 let d = eco.ai_skill_range(mode);
-                (ce.ai_skill_min.unwrap_or(d.0), ce.ai_skill_max.unwrap_or(d.1))
+                (
+                    ce.ai_skill_min.unwrap_or(d.0),
+                    ce.ai_skill_max.unwrap_or(d.1),
+                )
             }
             None => (0.0, 1.0),
         }
@@ -1227,10 +1352,17 @@ impl RaceSpline {
     /// `CSpline::CSpline(int,int,int) @0018cbb0` (copy-from-environment constructor).
     pub fn new(name: &str, points: &[[f32; 3]], extra: &[[f32; 7]]) -> RaceSpline {
         let n = points.len();
-        let digits: String = name.chars().skip_while(|c| !c.is_ascii_digit()).take_while(|c| c.is_ascii_digit()).collect();
+        let digits: String = name
+            .chars()
+            .skip_while(|c| !c.is_ascii_digit())
+            .take_while(|c| c.is_ascii_digit())
+            .collect();
         let mut nodes: Vec<SplineNode> = (0..n)
             .map(|i| {
-                let e = extra.get(i).copied().unwrap_or([0.0, 1.0, 0.0, 0.0, 20.0, 20.0, 0.0]);
+                let e = extra
+                    .get(i)
+                    .copied()
+                    .unwrap_or([0.0, 1.0, 0.0, 0.0, 20.0, 20.0, 0.0]);
                 SplineNode {
                     pos: Vec3::from(points[i]),
                     up: Vec3::new(e[0], e[1], e[2]),
@@ -1252,7 +1384,11 @@ impl RaceSpline {
         if n >= 2 {
             for i in 0..n {
                 // the last node reuses the final segment (n-2 -> n-1)
-                let (a, b) = if i + 1 < n { (i, i + 1) } else { (n - 2, n - 1) };
+                let (a, b) = if i + 1 < n {
+                    (i, i + 1)
+                } else {
+                    (n - 2, n - 1)
+                };
                 let d = nodes[b].pos - nodes[a].pos;
                 let len = d.length();
                 let inv = 1.0 / len;
@@ -1262,7 +1398,11 @@ impl RaceSpline {
                 nodes[i].inv_len = inv;
                 nodes[i].dir = dir;
                 // side = up x dir
-                nodes[i].side = Vec3::new(up.y * dir.z - dir.y * up.z, dir.x * up.z - dir.z * up.x, dir.y * up.x - up.y * dir.x);
+                nodes[i].side = Vec3::new(
+                    up.y * dir.z - dir.y * up.z,
+                    dir.x * up.z - dir.z * up.x,
+                    dir.y * up.x - up.y * dir.x,
+                );
                 nodes[i].cum_dist = total;
                 if i + 1 < n {
                     total += len;
@@ -1308,7 +1448,11 @@ impl RaceSpline {
                     rem -= last_b;
                     len_acc += last_b;
                 }
-                nodes[i].radius = if c == 0.0 { SHARPNESS_CAP } else { ((len_acc - last_b * 0.5) / c.abs()).min(SHARPNESS_CAP) };
+                nodes[i].radius = if c == 0.0 {
+                    SHARPNESS_CAP
+                } else {
+                    ((len_acc - last_b * 0.5) / c.abs()).min(SHARPNESS_CAP)
+                };
             }
         }
         let kind = Self::kind_from_name(name);
@@ -1531,17 +1675,24 @@ impl RaceSpline {
     /// `GetLeftWidth @0018dfb0` (min of the two bracketing nodes).
     pub fn left_width(&self, pos: f32) -> f32 {
         let i = pos as usize;
-        self.nodes[i].width_left.min(self.nodes[self.next_index(i)].width_left)
+        self.nodes[i]
+            .width_left
+            .min(self.nodes[self.next_index(i)].width_left)
     }
     /// `GetRightWidth @0018e008`
     pub fn right_width(&self, pos: f32) -> f32 {
         let i = pos as usize;
-        self.nodes[i].width_right.min(self.nodes[self.next_index(i)].width_right)
+        self.nodes[i]
+            .width_right
+            .min(self.nodes[self.next_index(i)].width_right)
     }
     fn min_over(&self, a: f32, b: f32, f: impl Fn(&SplineNode) -> f32) -> f32 {
         let n = self.nodes.len();
         let (a, b) = ((a as usize).min(n - 1), (b as usize).min(n - 1));
-        let mut m = f(&self.nodes[a]).min(f(&self.nodes[self.next_index(a)])).min(f(&self.nodes[b])).min(f(&self.nodes[self.next_index(b)]));
+        let mut m = f(&self.nodes[a])
+            .min(f(&self.nodes[self.next_index(a)]))
+            .min(f(&self.nodes[b]))
+            .min(f(&self.nodes[self.next_index(b)]));
         let mut i = a;
         let mut guard = 0;
         while i != b && guard < n + 2 {
@@ -1582,7 +1733,10 @@ impl RaceSpline {
             n - 1
         };
         let (a, b) = (&self.nodes[i], &self.nodes[j]);
-        let point = a.pos + (b.pos - a.pos) * f + a.side * lateral + (b.side * lateral - a.side * lateral) * f;
+        let point = a.pos
+            + (b.pos - a.pos) * f
+            + a.side * lateral
+            + (b.side * lateral - a.side * lateral) * f;
         (point, a.dir)
     }
 
@@ -1671,7 +1825,9 @@ impl RaceSpline {
 
 /// `<Spline name min_ai_weighting max_ai_weighting>` of `track.xml` (`SetupEnvironmentSplines`).
 pub fn parse_track_xml_weights(xml: &str) -> Vec<SplineWeight> {
-    let Ok(doc) = roxmltree::Document::parse(xml) else { return Vec::new() };
+    let Ok(doc) = roxmltree::Document::parse(xml) else {
+        return Vec::new();
+    };
     doc.root_element()
         .children()
         .filter(|n| n.is_element() && n.tag_name().name() == "Spline")
@@ -1706,14 +1862,21 @@ impl RaceTrack {
     ) -> RaceTrack {
         let mut t = RaceTrack::default();
         for (name, pts, extra) in spline_defs {
-            if partial_match(name, "bird_") || partial_match(name, "DragSpline") || t.splines.len() >= 0x40 || pts.len() < 2 {
+            if partial_match(name, "bird_")
+                || partial_match(name, "DragSpline")
+                || t.splines.len() >= 0x40
+                || pts.len() < 2
+            {
                 continue;
             }
             t.splines.push(RaceSpline::new(name, pts, extra));
         }
         // weights: track.xml (all matching names), then the eventdef override (first match)
         for s in t.splines.iter_mut() {
-            for w in track_xml_weights.iter().filter(|w| w.name.eq_ignore_ascii_case(&s.name)) {
+            for w in track_xml_weights
+                .iter()
+                .filter(|w| w.name.eq_ignore_ascii_case(&s.name))
+            {
                 s.min_ai_weighting = w.min_ai_weighting;
                 s.max_ai_weighting = w.max_ai_weighting;
             }
@@ -1728,7 +1891,8 @@ impl RaceTrack {
         }
         // both weightings 0 -> type 1 (not a race line); race lines with a different node count than the first one are deleted
         for s in t.splines.iter_mut() {
-            if s.min_ai_weighting == 0.0 && s.max_ai_weighting == 0.0 && s.kind == SplineKind::Race {
+            if s.min_ai_weighting == 0.0 && s.max_ai_weighting == 0.0 && s.kind == SplineKind::Race
+            {
                 s.kind = SplineKind::Disabled;
             }
         }
@@ -1751,7 +1915,9 @@ impl RaceTrack {
                 t.finish_helper = Some(*p);
             } else if partial_match(name, "startline") || partial_match(name, "spline_startline") {
                 t.start_helper = Some(*p);
-            } else if partial_match(name, "trackendline") || partial_match(name, "spline_trackendline") {
+            } else if partial_match(name, "trackendline")
+                || partial_match(name, "spline_trackendline")
+            {
                 t.trackend_helper = Some(*p);
             } else if partial_match(name, "spline_smashline") {
                 t.smash_helper = Some(*p);
@@ -1760,7 +1926,12 @@ impl RaceTrack {
             }
         }
         // per race spline markup distances (SetupEnvironmentMarkup, listing @0011e550..)
-        let (fh, sh, th, mh) = (t.finish_helper, t.start_helper, t.trackend_helper, t.smash_helper);
+        let (fh, sh, th, mh) = (
+            t.finish_helper,
+            t.start_helper,
+            t.trackend_helper,
+            t.smash_helper,
+        );
         for s in t.splines.iter_mut().filter(|s| s.kind == SplineKind::Race) {
             if let Some(p) = fh {
                 let (pos, _) = s.closest_pos(p);
@@ -1793,11 +1964,26 @@ impl RaceTrack {
     }
 
     /// From a parsed `track.stm` (`abgtool::stm::parse(..).pvs` or `parse_pvs_only`) and the `track.xml` text.
-    pub fn from_stm(pvs: &abgtool::stm::Pvs, track_xml: &str, event: Option<&EventDef>) -> RaceTrack {
-        let defs: Vec<(String, Vec<[f32; 3]>, Vec<[f32; 7]>)> =
-            pvs.splines.iter().map(|s| (s.name.clone(), s.points.clone(), s.extra.clone())).collect();
-        let helpers: Vec<(String, Vec3)> =
-            pvs.helpers.iter().map(|h| (h.name.clone(), Vec3::new(h.matrix[12], h.matrix[13], h.matrix[14]))).collect();
+    pub fn from_stm(
+        pvs: &abgtool::stm::Pvs,
+        track_xml: &str,
+        event: Option<&EventDef>,
+    ) -> RaceTrack {
+        let defs: Vec<(String, Vec<[f32; 3]>, Vec<[f32; 7]>)> = pvs
+            .splines
+            .iter()
+            .map(|s| (s.name.clone(), s.points.clone(), s.extra.clone()))
+            .collect();
+        let helpers: Vec<(String, Vec3)> = pvs
+            .helpers
+            .iter()
+            .map(|h| {
+                (
+                    h.name.clone(),
+                    Vec3::new(h.matrix[12], h.matrix[13], h.matrix[14]),
+                )
+            })
+            .collect();
         RaceTrack::from_parts(&defs, &helpers, &parse_track_xml_weights(track_xml), event)
     }
 
@@ -1806,14 +1992,22 @@ impl RaceTrack {
         self.splines.iter().position(|s| s.kind == SplineKind::Race)
     }
     pub fn race_lines(&self) -> Vec<usize> {
-        (0..self.splines.len()).filter(|&i| self.splines[i].kind == SplineKind::Race).collect()
+        (0..self.splines.len())
+            .filter(|&i| self.splines[i].kind == SplineKind::Race)
+            .collect()
     }
 
     /// `CGame::AddAI @00114720` spline choice: weights `min + (max-min)*skill` over race lines, pick the first line whose running
     /// sum reaches `r = rand(0, sum)`; -1 when none.
     pub fn pick_ai_spline(&self, skill: f32, rng: &mut Rng) -> i32 {
-        let w = |s: &RaceSpline| s.min_ai_weighting + (s.max_ai_weighting - s.min_ai_weighting) * skill;
-        let total: f32 = self.splines.iter().filter(|s| s.kind == SplineKind::Race).map(w).sum();
+        let w =
+            |s: &RaceSpline| s.min_ai_weighting + (s.max_ai_weighting - s.min_ai_weighting) * skill;
+        let total: f32 = self
+            .splines
+            .iter()
+            .filter(|s| s.kind == SplineKind::Race)
+            .map(w)
+            .sum();
         let r = rng.range(0.0, total);
         let mut acc = 0.0;
         for (i, s) in self.splines.iter().enumerate() {
@@ -1836,7 +2030,13 @@ impl RaceTrack {
     /// `s = 1.5` when the corridor is >= 6 m wide and `width/4` (3..6 m); rows narrower than 3 m are skipped. A candidate is skipped
     /// when it overlaps an already placed kart (`dist^2 < (r_self - 0.2 + r_other)^2`). Returns `(spline position, lateral, point, dir)`.
     // UNRESOLVED: the asymmetric-corridor branch (0x1a6278) is approximated by using the centre of the corridor as the lateral origin.
-    pub fn grid_slot(&self, spline_id: usize, slot: usize, radius: f32, placed: &[(Vec3, f32)]) -> Option<(f32, f32, Vec3, Vec3)> {
+    pub fn grid_slot(
+        &self,
+        spline_id: usize,
+        slot: usize,
+        radius: f32,
+        placed: &[(Vec3, f32)],
+    ) -> Option<(f32, f32, Vec3, Vec3)> {
         let s = self.splines.get(spline_id)?;
         let first = if s.is_loop { -5.5 } else { 30.0 };
         let (mut pos, _) = s.lookahead(0.0, first);
@@ -1852,13 +2052,23 @@ impl RaceTrack {
             if width >= 3.0 {
                 let half = if width < 6.0 { width * 0.5 * 0.5 } else { 1.5 };
                 let limit = if width < 6.0 { width * 0.5 } else { 3.0 };
-                let centre = if limit > wl || limit > wr { width * 0.5 - wl } else { 0.0 };
+                let centre = if limit > wl || limit > wr {
+                    width * 0.5 - wl
+                } else {
+                    0.0
+                };
                 let left_side = slot == counter;
                 let right_side = slot == counter + 1;
                 if left_side || right_side {
-                    let lateral = if left_side { centre - half } else { centre + half };
+                    let lateral = if left_side {
+                        centre - half
+                    } else {
+                        centre + half
+                    };
                     let (pt, dir) = s.info(pos, lateral);
-                    let clear = placed.iter().all(|(pp, pr)| (*pp - pt).length_squared() >= (radius - 0.2 + pr) * (radius - 0.2 + pr));
+                    let clear = placed.iter().all(|(pp, pr)| {
+                        (*pp - pt).length_squared() >= (radius - 0.2 + pr) * (radius - 0.2 + pr)
+                    });
                     if clear {
                         return Some((pos, lateral, pt, dir));
                     }
@@ -1894,7 +2104,12 @@ pub struct SplineTracker {
 
 impl SplineTracker {
     pub fn new(spline_id: usize, pos: f32) -> SplineTracker {
-        SplineTracker { spline_id, pos, prev_pos: pos, lateral: 0.0 }
+        SplineTracker {
+            spline_id,
+            pos,
+            prev_pos: pos,
+            lateral: 0.0,
+        }
     }
 
     /// `CCar::Update` progress tracking (`GetNewPos` from the previous node + corridor check, other parallel race lines are tried
@@ -1904,7 +2119,9 @@ impl SplineTracker {
     // than half the current corridor and a height within [-10, 5] of the kart".
     pub fn update(&mut self, track: &RaceTrack, p: Vec3) {
         self.prev_pos = self.pos;
-        let Some(s) = track.splines.get(self.spline_id) else { return };
+        let Some(s) = track.splines.get(self.spline_id) else {
+            return;
+        };
         let (np, _lap) = s.new_pos((self.pos as usize).min(s.count() - 1), p);
         let lat = s.lateral_offset(np, p);
         let in_corridor = lat >= -s.left_width(np) && lat <= s.right_width(np);
@@ -1921,7 +2138,12 @@ impl SplineTracker {
             let (op, _) = o.new_pos((self.pos as usize).min(o.count() - 1), p);
             let ol = o.lateral_offset(op, p);
             let dy = o.height(op) - p.y;
-            if ol >= -o.left_width(op) && ol <= o.right_width(op) && dy > -10.0 && dy < 5.0 && best.map_or(true, |b| ol.abs() < b.2.abs()) {
+            if ol >= -o.left_width(op)
+                && ol <= o.right_width(op)
+                && dy > -10.0
+                && dy < 5.0
+                && best.map_or(true, |b| ol.abs() < b.2.abs())
+            {
                 best = Some((i, op, ol));
             }
         }
@@ -1940,15 +2162,24 @@ impl SplineTracker {
 
     /// `GetRaceTotalSplineDist @001a43e8`
     pub fn distance(&self, track: &RaceTrack) -> f32 {
-        track.splines.get(self.spline_id).map_or(0.0, |s| s.dist_at(self.pos))
+        track
+            .splines
+            .get(self.spline_id)
+            .map_or(0.0, |s| s.dist_at(self.pos))
     }
     /// `GetRaceTotalSplineDistFromStart @001a444c`
     pub fn distance_from_start(&self, track: &RaceTrack) -> f32 {
-        track.splines.get(self.spline_id).map_or(0.0, |s| s.dist_at(self.pos) - s.start_dist)
+        track
+            .splines
+            .get(self.spline_id)
+            .map_or(0.0, |s| s.dist_at(self.pos) - s.start_dist)
     }
     /// fraction of the line (`pos / spline+0x34`, clamped to 0..1) the rubber banding uses
     pub fn progress_fraction(&self, track: &RaceTrack) -> f32 {
-        track.splines.get(self.spline_id).map_or(0.0, |s| (self.pos / s.finish_pos).clamp(0.0, 1.0))
+        track
+            .splines
+            .get(self.spline_id)
+            .map_or(0.0, |s| (self.pos / s.finish_pos).clamp(0.0, 1.0))
     }
 }
 
@@ -2068,9 +2299,16 @@ pub enum Phase {
 pub enum RaceEvent {
     PhaseChanged(Phase),
     /// a kart crossed the line (`SetFinishLineCrossed` + `SetRaceCompleted`)
-    Finished { id: usize, position: i32, time_s: f32, state: CarState },
+    Finished {
+        id: usize,
+        position: i32,
+        time_s: f32,
+        state: CarState,
+    },
     /// TIME_ATTACK timer dropped below 5 s (`OnEvent(0x1f)` warning sound)
-    TimerWarning { id: usize },
+    TimerWarning {
+        id: usize,
+    },
     /// `CGameModeManager::CheckGameOverCondition` became true
     GameOver,
 }
@@ -2127,12 +2365,24 @@ pub struct RaceState {
 impl RaceState {
     /// `RaceState::new(eventdef_xml, track data)`: `kart_count` = number of karts (1 player + AI); `adj` = `EDifficultyAdjust` the
     /// game computed with `RulesConfig.economy.difficulty_adjust_enum(event_cc, kart_cc)`.
-    pub fn new(eventdef_xml: &str, track: RaceTrack, cfg: RulesConfig, kart_count: usize, adj: usize) -> Result<RaceState, String> {
+    pub fn new(
+        eventdef_xml: &str,
+        track: RaceTrack,
+        cfg: RulesConfig,
+        kart_count: usize,
+        adj: usize,
+    ) -> Result<RaceState, String> {
         let event = EventDef::parse(eventdef_xml)?;
         Ok(RaceState::from_event(event, track, cfg, kart_count, adj))
     }
 
-    pub fn from_event(event: EventDef, track: RaceTrack, cfg: RulesConfig, kart_count: usize, adj: usize) -> RaceState {
+    pub fn from_event(
+        event: EventDef,
+        track: RaceTrack,
+        cfg: RulesConfig,
+        kart_count: usize,
+        adj: usize,
+    ) -> RaceState {
         let mode = event.mode;
         let event_theme = event.theme;
         let main = track.main_line().unwrap_or(0);
@@ -2184,7 +2434,10 @@ impl RaceState {
             race_cc: 0,
             event_index: None,
             stars_before: 0,
-            score_inputs: ScoreInputs { episode: (event_theme - 2).clamp(0, 5), ..ScoreInputs::default() },
+            score_inputs: ScoreInputs {
+                episode: (event_theme - 2).clamp(0, 5),
+                ..ScoreInputs::default()
+            },
             results: None,
             game_over: false,
         }
@@ -2243,9 +2496,18 @@ impl RaceState {
     /// `CGame::CalculateRacePositions @001191e4`: karts that are running and not completed are sorted by spline position
     /// (descending); they get ranks starting at `(number of excluded karts) + 1`.
     pub fn calculate_positions(&mut self) {
-        let excluded = self.cars.iter().filter(|c| !c.running || c.race_completed).count();
-        let mut list: Vec<(usize, f32)> =
-            self.cars.iter().enumerate().filter(|(_, c)| c.running && !c.race_completed).map(|(i, c)| (i, c.tracker.pos)).collect();
+        let excluded = self
+            .cars
+            .iter()
+            .filter(|c| !c.running || c.race_completed)
+            .count();
+        let mut list: Vec<(usize, f32)> = self
+            .cars
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| c.running && !c.race_completed)
+            .map(|(i, c)| (i, c.tracker.pos))
+            .collect();
         // TCarSortData_Comparator @00111f48: a goes first when its parameter is larger
         list.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
         for (k, (i, _)) in list.iter().enumerate() {
@@ -2255,7 +2517,9 @@ impl RaceState {
 
     /// `CGameMode::CheckFinishLineCrossed @0017c684` / the check inside `ProcessUpdate`.
     pub fn finish_line_crossed(&self, car: &CarRace, p: Vec3) -> bool {
-        let Some(s) = self.track.splines.get(car.tracker.spline_id) else { return false };
+        let Some(s) = self.track.splines.get(car.tracker.spline_id) else {
+            return false;
+        };
         if let Some(h) = self.track.finish_helper {
             let node = s.closest_node(h);
             if s.offset(p, node) >= 0.0 {
@@ -2270,7 +2534,11 @@ impl RaceState {
         match self.mode {
             GameMode::Race => car.cur_pos < 4,
             GameMode::Lmr => car.cur_pos < 3,
-            GameMode::Versus | GameMode::BossBattle | GameMode::Intro | GameMode::Intro2 | GameMode::Intro3 => car.cur_pos == 1,
+            GameMode::Versus
+            | GameMode::BossBattle
+            | GameMode::Intro
+            | GameMode::Intro2
+            | GameMode::Intro3 => car.cur_pos == 1,
             GameMode::TimeAttack | GameMode::Slalom => car.timer_remaining >= 0.0,
             GameMode::SeedRush | GameMode::BossFruitRush => {
                 car.fruit_target > 0 && car.fruit_collected as f32 / car.fruit_target as f32 >= 1.0
@@ -2361,7 +2629,10 @@ impl RaceState {
                 if self.finish_line_crossed(&self.cars[idx], k.pos) {
                     self.complete_car(idx, &mut ev);
                 }
-            } else if matches!(self.cars[idx].state, CarState::ForcedWin | CarState::ForcedLoss) {
+            } else if matches!(
+                self.cars[idx].state,
+                CarState::ForcedWin | CarState::ForcedLoss
+            ) {
                 self.complete_car(idx, &mut ev);
             }
         }
@@ -2374,7 +2645,9 @@ impl RaceState {
             self.game_over = true;
             self.set_phase(Phase::Finishing, &mut ev);
             self.finalize();
-        } else if self.phase == Phase::Finishing && ev.iter().any(|e| matches!(e, RaceEvent::Finished { .. })) {
+        } else if self.phase == Phase::Finishing
+            && ev.iter().any(|e| matches!(e, RaceEvent::Finished { .. }))
+        {
             self.finalize();
         }
         ev
@@ -2387,7 +2660,11 @@ impl RaceState {
         let c = &mut self.cars[idx];
         c.finish_crossed = true;
         if !matches!(c.state, CarState::ForcedWin | CarState::ForcedLoss) {
-            c.state = if success { CarState::Success } else { CarState::Failed };
+            c.state = if success {
+                CarState::Success
+            } else {
+                CarState::Failed
+            };
         }
         c.finish_pos = c.position;
         c.bonus_coins = bonus;
@@ -2395,7 +2672,12 @@ impl RaceState {
         c.race_completed = true;
         c.finish_time_s = clock;
         c.running = false;
-        ev.push(RaceEvent::Finished { id: idx, position: c.finish_pos, time_s: clock, state: c.state });
+        ev.push(RaceEvent::Finished {
+            id: idx,
+            position: c.finish_pos,
+            time_s: clock,
+            state: c.state,
+        });
         // the local player finishing fills in the positions of everybody still racing (ProcessUpdate @0017cf28..)
         if c.is_local {
             for o in self.cars.iter_mut() {
@@ -2409,7 +2691,11 @@ impl RaceState {
     /// External end of a kart's event (boss battle win / loss etc.): `piVar13[1] = 5 / 6`.
     pub fn force_end(&mut self, car: usize, win: bool) {
         if let Some(c) = self.cars.get_mut(car) {
-            c.state = if win { CarState::ForcedWin } else { CarState::ForcedLoss };
+            c.state = if win {
+                CarState::ForcedWin
+            } else {
+                CarState::ForcedLoss
+            };
         }
     }
 
@@ -2420,8 +2706,16 @@ impl RaceState {
             .iter()
             .map(|c| ResultRow {
                 id: c.id,
-                position: if c.finish_pos > 0 { c.finish_pos } else { c.position },
-                time_s: if c.race_completed { Some(c.finish_time_s) } else { None },
+                position: if c.finish_pos > 0 {
+                    c.finish_pos
+                } else {
+                    c.position
+                },
+                time_s: if c.race_completed {
+                    Some(c.finish_time_s)
+                } else {
+                    None
+                },
                 state: c.state,
                 is_player: c.is_player,
                 bonus_coins: c.bonus_coins,
@@ -2429,14 +2723,32 @@ impl RaceState {
             .collect();
         rows.sort_by_key(|r| r.position);
         let mut res = RaceResults { rows, player: None };
-        if let Some(c) = self.cars.iter().find(|c| c.is_local).or_else(|| self.cars.iter().find(|c| c.is_player)) {
+        if let Some(c) = self
+            .cars
+            .iter()
+            .find(|c| c.is_local)
+            .or_else(|| self.cars.iter().find(|c| c.is_player))
+        {
             let success = matches!(c.state, CarState::Success | CarState::ForcedWin);
-            let pos = if c.finish_pos > 0 { c.finish_pos } else { c.position };
+            let pos = if c.finish_pos > 0 {
+                c.finish_pos
+            } else {
+                c.position
+            };
             let mut inp = self.score_inputs.clone();
-            if matches!(self.mode, GameMode::SeedRush | GameMode::BossFruitRush) && c.fruit_target > 0 {
+            if matches!(self.mode, GameMode::SeedRush | GameMode::BossFruitRush)
+                && c.fruit_target > 0
+            {
                 inp.fruit_fraction = c.fruit_collected as f32 / c.fruit_target as f32;
             }
-            let score = self.cfg.score.total_score(self.mode, self.race_cc, pos, c.timer_remaining, c.timer_duration, &inp);
+            let score = self.cfg.score.total_score(
+                self.mode,
+                self.race_cc,
+                pos,
+                c.timer_remaining,
+                c.timer_duration,
+                &inp,
+            );
             // stars are only stored for a successful event (`CResultsScreen+0x14c`), thresholds compared with `>=`
             let finished = c.race_completed;
             let _ = finished;
@@ -2449,7 +2761,11 @@ impl RaceState {
                 id: c.id,
                 position: pos,
                 success,
-                time_s: if c.race_completed { Some(c.finish_time_s) } else { None },
+                time_s: if c.race_completed {
+                    Some(c.finish_time_s)
+                } else {
+                    None
+                },
                 score,
                 stars,
                 rewards,
@@ -2472,7 +2788,9 @@ impl RaceState {
     /// Binds the event to the campaign tables: `eventdef_episode01_event03_stage02(.xml)` -> `<Event index>` -> `CampaignEvent`
     /// (`campaignCC` = `CScoreSystem::SetRaceCC`, rewards). Returns false when the file is not a campaign event.
     pub fn bind_campaign_event(&mut self, file_stem: &str) -> bool {
-        let Some(idx) = self.cfg.events.event_index_for_file(file_stem) else { return false };
+        let Some(idx) = self.cfg.events.event_index_for_file(file_stem) else {
+            return false;
+        };
         self.event_index = Some(idx);
         if let Some(ce) = self.cfg.events.campaign_event(idx) {
             self.race_cc = ce.campaign_cc;
@@ -2500,7 +2818,9 @@ mod tests {
 
     fn line(n: usize, step: f32) -> (String, Vec<[f32; 3]>, Vec<[f32; 7]>) {
         let pts: Vec<[f32; 3]> = (0..n).map(|i| [0.0, 0.0, i as f32 * step]).collect();
-        let ex: Vec<[f32; 7]> = (0..n).map(|_| [0.0, 1.0, 0.0, 0.0, 10.0, 10.0, 0.0]).collect();
+        let ex: Vec<[f32; 7]> = (0..n)
+            .map(|_| [0.0, 1.0, 0.0, 0.0, 10.0, 10.0, 0.0])
+            .collect();
         ("race_001".to_string(), pts, ex)
     }
 
@@ -2508,13 +2828,20 @@ mod tests {
         let l = line(n, 10.0);
         let mut helpers = vec![("spline_startline".to_string(), Vec3::new(0.0, 0.0, 30.0))];
         if with_finish {
-            helpers.push(("spline_finishline".to_string(), Vec3::new(0.0, 0.0, (n as f32 - 5.0) * 10.0)));
+            helpers.push((
+                "spline_finishline".to_string(),
+                Vec3::new(0.0, 0.0, (n as f32 - 5.0) * 10.0),
+            ));
         }
         RaceTrack::from_parts(&[l], &helpers, &[], None)
     }
 
     fn cfg() -> RulesConfig {
-        RulesConfig { economy: Economy::default(), score: ScoreConfig::default(), events: EventTable::default() }
+        RulesConfig {
+            economy: Economy::default(),
+            score: ScoreConfig::default(),
+            events: EventTable::default(),
+        }
     }
 
     const EV_RACE: &str = r#"<EventDefinition><Name tag="0000" title="t" description="d"/><Environment pathname="environments\theme003\tracks\run000" config="1"/><Character name="red"/><GameMode name="RACE" kartcount="5"/><Difficulty level="0.325" level_index="37" boss_bonus="0.0" tier="0"/><Stars Star1="14000" Star2="16000" Star3="17000"/><Spline name="race_001" min_ai_weighting="0.5" max_ai_weighting="0.5"/><DifficultyAdjust><VeryEasy>0.0</VeryEasy><Easy>0.025</Easy><Medium>0.065</Medium><Hard>0.1</Hard><Impossible>0.2</Impossible></DifficultyAdjust></EventDefinition>"#;
@@ -2573,7 +2900,14 @@ mod tests {
     fn results_star_rule_is_non_strict_and_needs_success() {
         // C01 thresholds 4100 / 6200 / 8300 = ceil100 of the finishing bonus of 3rd / 1st place
         let ev = EventDef::parse(r#"<EventDefinition><GameMode name="RACE" kartcount="3"/><Stars Star1="4100" Star2="6200" Star3="8300"/></EventDefinition>"#).unwrap();
-        for (score, stars) in [(8300, 3), (8299, 2), (6200, 2), (6199, 1), (4100, 1), (4099, 0)] {
+        for (score, stars) in [
+            (8300, 3),
+            (8299, 2),
+            (6200, 2),
+            (6199, 1),
+            (4100, 1),
+            (4099, 0),
+        ] {
             assert_eq!(ev.results_stars(score, true), stars, "score {score}");
         }
         // a failed event stores no stars (CResultsScreen+0x14c = player state 2 or 5)
@@ -2598,7 +2932,14 @@ mod tests {
         // fruit: 12.5% .. 100%
         assert_eq!(c.fruit_score(8000, 0.0), 1000);
         assert_eq!(c.fruit_score(8000, 1.0), 8000);
-        let inp = ScoreInputs { kart_cc: 100, top_speed_seconds: 10.0, accel_seconds: 4.0, deaths: 0, episode: 0, ..Default::default() };
+        let inp = ScoreInputs {
+            kart_cc: 100,
+            top_speed_seconds: 10.0,
+            accel_seconds: 4.0,
+            deaths: 0,
+            episode: 0,
+            ..Default::default()
+        };
         // (150*10*100^0.1 + 100*50) * 0.9 = (2377.37 + 5000) * 0.9
         let ts = c.top_speed_score(&inp);
         assert!((ts - 6639).abs() <= 1, "{ts}");
@@ -2663,7 +3004,9 @@ mod tests {
                 [100.0 * (1.0 - a.cos()), 0.0, 100.0 * a.sin()]
             })
             .collect();
-        let ex: Vec<[f32; 7]> = (0..n).map(|_| [0.0, 1.0, 0.0, 0.0, 10.0, 10.0, 0.0]).collect();
+        let ex: Vec<[f32; 7]> = (0..n)
+            .map(|_| [0.0, 1.0, 0.0, 0.0, 10.0, 10.0, 0.0])
+            .collect();
         let s = RaceSpline::new("race_001", &pts, &ex);
         let r = s.nodes[20].radius;
         assert!((r - 100.0).abs() < 15.0, "radius {r}");
@@ -2683,7 +3026,11 @@ mod tests {
         karts[0].pos.z = 455.0; // behind the helper plane (450) is z<450; 455 is past it
         karts[0].pos.z = 452.0;
         let ev = st.update(0.016, &karts);
-        assert!(ev.iter().any(|e| matches!(e, RaceEvent::Finished { id: 0, .. })), "{ev:?}");
+        assert!(
+            ev.iter()
+                .any(|e| matches!(e, RaceEvent::Finished { id: 0, .. })),
+            "{ev:?}"
+        );
 
         // no helper: pure distance (finish at length - 5 = 485)
         let t2 = track(50, false);
@@ -2695,7 +3042,9 @@ mod tests {
         assert!(!st2.cars[0].race_completed);
         k[0].pos.z = 487.0;
         let ev = st2.update(0.016, &k);
-        assert!(ev.iter().any(|e| matches!(e, RaceEvent::Finished { id: 0, .. })));
+        assert!(ev
+            .iter()
+            .any(|e| matches!(e, RaceEvent::Finished { id: 0, .. })));
         assert!(st2.is_game_over());
     }
 
@@ -2728,7 +3077,8 @@ mod tests {
     #[test]
     fn mode_success_rules() {
         let t = track(50, false);
-        let mut st = RaceState::from_event(EventDef::parse(EV_RACE).unwrap(), t.clone(), cfg(), 1, 2);
+        let mut st =
+            RaceState::from_event(EventDef::parse(EV_RACE).unwrap(), t.clone(), cfg(), 1, 2);
         // RACE: positions 1..3 succeed, 4th fails (`GetEventCompleted`: position < 4)
         for (p, ok) in [(1, true), (3, true), (4, false)] {
             st.cars[0].cur_pos = p;
@@ -2768,7 +3118,9 @@ mod tests {
         assert!((st.cars[0].timer_remaining - 4.5).abs() < 1e-5);
         // the < 5 s warning is checked BEFORE the decrement (CGameModeTimeAttackData::Update @00186ab8), so it fires one frame later
         let ev = st.update(0.1, &k);
-        assert!(ev.iter().any(|e| matches!(e, RaceEvent::TimerWarning { .. })));
+        assert!(ev
+            .iter()
+            .any(|e| matches!(e, RaceEvent::TimerWarning { .. })));
         assert!(st.cars[0].timer_warned);
     }
 
@@ -2794,8 +3146,16 @@ mod tests {
         let mut b = line(20, 10.0);
         b.0 = "race_002".to_string();
         let w = vec![
-            SplineWeight { name: "race_001".into(), min_ai_weighting: 1.0, max_ai_weighting: 0.8 },
-            SplineWeight { name: "race_002".into(), min_ai_weighting: 0.2, max_ai_weighting: 1.0 },
+            SplineWeight {
+                name: "race_001".into(),
+                min_ai_weighting: 1.0,
+                max_ai_weighting: 0.8,
+            },
+            SplineWeight {
+                name: "race_002".into(),
+                min_ai_weighting: 0.2,
+                max_ai_weighting: 1.0,
+            },
         ];
         let t = RaceTrack::from_parts(&[a, b], &[], &w, None);
         let mut rng = Rng::new(7);
@@ -2819,10 +3179,18 @@ mod tests {
         b.0 = "race_002".into();
         let mut c = line(20, 10.0);
         c.0 = "race_003".into();
-        let w = vec![SplineWeight { name: "race_003".into(), min_ai_weighting: 0.0, max_ai_weighting: 0.0 }];
+        let w = vec![SplineWeight {
+            name: "race_003".into(),
+            min_ai_weighting: 0.0,
+            max_ai_weighting: 0.0,
+        }];
         let t = RaceTrack::from_parts(&[a, b, c], &[], &w, None);
         let names: Vec<&str> = t.splines.iter().map(|s| s.name.as_str()).collect();
-        assert_eq!(names, vec!["race_001", "race_003"], "race_002 has a different node count and is deleted");
+        assert_eq!(
+            names,
+            vec!["race_001", "race_003"],
+            "race_002 has a different node count and is deleted"
+        );
         assert_eq!(t.splines[1].kind, SplineKind::Disabled);
         assert_eq!(t.race_lines(), vec![0]);
     }
@@ -2830,8 +3198,11 @@ mod tests {
     #[test]
     fn results_stars_and_rewards_flow() {
         let Some(a) = assets() else { return };
-        let Ok(cfg) = RulesConfig::load(&a) else { return };
-        let ev_path = a.join("xml_gameplay/eventdef_episode00/eventdef_episode00_event04_stage00.xml");
+        let Ok(cfg) = RulesConfig::load(&a) else {
+            return;
+        };
+        let ev_path =
+            a.join("xml_gameplay/eventdef_episode00/eventdef_episode00_event04_stage00.xml");
         let ev = EventDef::parse(&std::fs::read_to_string(ev_path).unwrap()).unwrap();
         assert_eq!(ev.kart_count, Some(3));
         let mut st = RaceState::from_event(ev, track(50, false), cfg, 3, 2);
@@ -2852,7 +3223,7 @@ mod tests {
         let r = st.results().unwrap().player.clone().unwrap();
         assert_eq!(r.position, 3);
         assert!(r.success); // position < 4
-        // 3rd of 3: (9-3)/8 * 8250 = 6187 -> rounded up to 6200, plus the deaths counter 8250/1.5 = 5500 (0 deaths): > Star3 (8300)
+                            // 3rd of 3: (9-3)/8 * 8250 = 6187 -> rounded up to 6200, plus the deaths counter 8250/1.5 = 5500 (0 deaths): > Star3 (8300)
         assert_eq!(r.score.finishing, 6187);
         assert_eq!(r.score.bonus_rounded, 6200);
         assert_eq!(r.score.deaths, 5500);
@@ -2863,7 +3234,10 @@ mod tests {
         assert_eq!(st.results().unwrap().player.as_ref().unwrap().stars, 2);
         // rewards: first completion with 2 stars pays the OneStar + TwoStar rewards of C01
         let r = st.results().unwrap().player.clone().unwrap();
-        assert!(r.rewards.iter().any(|x| x.tier == 1 && x.sub_type == "Coins" && x.quantity == 200));
+        assert!(r
+            .rewards
+            .iter()
+            .any(|x| x.tier == 1 && x.sub_type == "Coins" && x.quantity == 200));
         assert!(r.rewards.iter().any(|x| x.tier == 2 && x.quantity == 300));
         assert!(!r.rewards.iter().any(|x| x.tier == 3));
         st.show_results();
@@ -2909,7 +3283,12 @@ mod tests {
                 if ev.mode == GameMode::Unknown {
                     // 4 shipped files (episode00 event07 stage00/02, cobaltplateau_2, telepods_1) came out of the XOX2 decoder with
                     // their attribute names / values permuted (see PORT_STATUS): they have no <GameMode name=..>
-                    assert!(!txt.contains("<GameMode name="), "{:?} {}", f.path(), ev.mode_name);
+                    assert!(
+                        !txt.contains("<GameMode name="),
+                        "{:?} {}",
+                        f.path(),
+                        ev.mode_name
+                    );
                     bad += 1;
                     continue;
                 }
@@ -2919,20 +3298,34 @@ mod tests {
         }
         assert!(n >= 600, "{n}");
         assert!(bad <= 4, "{bad} eventdefs without a game mode");
-        assert!(modes[&GameMode::Race] > 100 && modes[&GameMode::TimeAttack] > 100 && modes[&GameMode::SeedRush] > 100);
+        assert!(
+            modes[&GameMode::Race] > 100
+                && modes[&GameMode::TimeAttack] > 100
+                && modes[&GameMode::SeedRush] > 100
+        );
     }
 
     #[test]
     fn real_reward_lookup() {
         let Some(a) = assets() else { return };
-        let Ok(cfg) = RulesConfig::load(&a) else { return };
+        let Ok(cfg) = RulesConfig::load(&a) else {
+            return;
+        };
         // eventdef_episode00_event04_stage00 -> Seedway Race tier 1 event 4 stage 0 = Event index 49 = CampaignEvent C01 (cc 55)
-        let idx = cfg.events.event_index_for_file("eventdef_episode00_event04_stage00.xml").unwrap();
+        let idx = cfg
+            .events
+            .event_index_for_file("eventdef_episode00_event04_stage00.xml")
+            .unwrap();
         assert_eq!(idx, 49);
         let ce = cfg.events.campaign_event(idx).unwrap();
-        assert_eq!((ce.tag.as_str(), ce.campaign_cc, ce.energy_cost), ("C01", 55, 1));
+        assert_eq!(
+            (ce.tag.as_str(), ce.campaign_cc, ce.energy_cost),
+            ("C01", 55, 1)
+        );
         let r1 = cfg.events.rewards_for(idx, 0, 1);
-        assert!(r1.iter().any(|r| r.kind == "Currency" && r.sub_type == "Coins" && r.quantity == 200));
+        assert!(r1
+            .iter()
+            .any(|r| r.kind == "Currency" && r.sub_type == "Coins" && r.quantity == 200));
         assert!(r1.iter().any(|r| r.sub_type == "XP" && r.quantity == 30));
         let r23 = cfg.events.rewards_for(idx, 1, 3);
         assert!(r23.iter().any(|r| r.tier == 2 && r.quantity == 300));
@@ -2953,10 +3346,18 @@ mod tests {
         assert_eq!(cfg.score.accel_theme[1], 0.3);
         assert_eq!(cfg.score.time_pct_over_for_min, 0.35);
         // star check on the real event: 1st of 3 with scale 55*150 = 8250 + bonus rounding
-        let ev = EventDef::parse(&std::fs::read_to_string(a.join("xml_gameplay/eventdef_episode00/eventdef_episode00_event04_stage00.xml")).unwrap())
-            .unwrap();
+        let ev = EventDef::parse(
+            &std::fs::read_to_string(
+                a.join("xml_gameplay/eventdef_episode00/eventdef_episode00_event04_stage00.xml"),
+            )
+            .unwrap(),
+        )
+        .unwrap();
         assert_eq!(ev.stars, [4100, 6200, 8300]);
-        assert_eq!(cfg.score.position_score(cfg.economy.race_max_score(55), 1), 8250);
+        assert_eq!(
+            cfg.score.position_score(cfg.economy.race_max_score(55), 1),
+            8250
+        );
     }
 
     #[test]
@@ -2966,8 +3367,12 @@ mod tests {
         for theme in std::fs::read_dir(a.join("tracks")).unwrap().flatten() {
             for run in std::fs::read_dir(theme.path()).unwrap().flatten() {
                 let stm = run.path().join("track.stm");
-                let Ok(data) = std::fs::read(&stm) else { continue };
-                let Ok(pvs) = abgtool::stm::parse_pvs_only(&data) else { continue };
+                let Ok(data) = std::fs::read(&stm) else {
+                    continue;
+                };
+                let Ok(pvs) = abgtool::stm::parse_pvs_only(&data) else {
+                    continue;
+                };
                 let xml_path = a
                     .join("xml_tracks")
                     .join(theme.file_name())

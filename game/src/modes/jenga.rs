@@ -56,7 +56,9 @@ pub const GAME_MODE_ID: u32 = 10;
 pub const TRIES: i32 = 4;
 /// Smackable types that count (`GetSmackableTypeFromEnvObjectType` result), in the original table order
 /// (`CGameModeJenga+0x28` array of `{total, smashed, fallen}` 12-byte entries; id list at `0xceca18`).
-pub const BLOCK_TYPES: [i32; 12] = [0x2e, 0x2f, 0x2d, 0x51, 0x50, 0x53, 0x52, 0x4f, 0x4e, 0x32, 0x33, 0x30];
+pub const BLOCK_TYPES: [i32; 12] = [
+    0x2e, 0x2f, 0x2d, 0x51, 0x50, 0x53, 0x52, 0x4f, 0x4e, 0x32, 0x33, 0x30,
+];
 /// Smackable type names (`CSmackableManager` type table at `0xdad720`, 0x40-byte records, name at +0).
 pub const BLOCK_TYPE_NAMES: [&str; 12] = [
     "smck_block_glass_3m_sq",
@@ -95,7 +97,10 @@ pub fn block_index(t: i32) -> Option<usize> {
 /// Smackable type id from its model/type name (case-insensitive; accepts `smck_PiratePig1_3m` and `smck_piratepig1_3m.xgm`).
 pub fn type_id_from_name(name: &str) -> Option<i32> {
     let n = name.trim_end_matches(".xgm").to_ascii_lowercase();
-    BLOCK_TYPE_NAMES.iter().position(|b| b.to_ascii_lowercase() == n).map(|i| BLOCK_TYPES[i])
+    BLOCK_TYPE_NAMES
+        .iter()
+        .position(|b| b.to_ascii_lowercase() == n)
+        .map(|i| BLOCK_TYPES[i])
 }
 
 /// Result state values of `CGameModeData+4` written by `CheckGameOverCondition`.
@@ -116,9 +121,19 @@ pub struct SlowMo {
     pub ramp_out: f32,
 }
 /// Entering slow motion when the kart crosses plane 1 (`Update`: `scale 0.35`, hold forever (`0x7f800000` = +inf), ramp in 0.1 s).
-pub const SLOWMO_ENTER: SlowMo = SlowMo { scale: 0.35, hold: f32::INFINITY, ramp_in: 0.1, ramp_out: 0.0 };
+pub const SLOWMO_ENTER: SlowMo = SlowMo {
+    scale: 0.35,
+    hold: f32::INFINITY,
+    ramp_in: 0.1,
+    ramp_out: 0.0,
+};
 /// Leaving slow motion 0.5 s after plane 2 (`scale 1.0`, ramp 0.1 s).
-pub const SLOWMO_LEAVE: SlowMo = SlowMo { scale: 1.0, hold: f32::INFINITY, ramp_in: 0.1, ramp_out: 0.0 };
+pub const SLOWMO_LEAVE: SlowMo = SlowMo {
+    scale: 1.0,
+    hold: f32::INFINITY,
+    ramp_in: 0.1,
+    ramp_out: 0.0,
+};
 
 /// Distance (race total spline distance) after which the decor swap happens (`DAT_00180f18` = 40.0).
 pub const SCENERY_SWAP_DIST: f32 = 40.0;
@@ -203,9 +218,13 @@ impl JengaEventDef {
             }
         }
         Ok(JengaEventDef {
-            environment: tag_attr(xml, "Environment", "pathname").unwrap_or("").to_string(),
+            environment: tag_attr(xml, "Environment", "pathname")
+                .unwrap_or("")
+                .to_string(),
             character: tag_attr(xml, "Character", "name").unwrap_or("").to_string(),
-            difficulty_level: tag_attr(xml, "Difficulty", "level").and_then(|v| v.parse().ok()).unwrap_or(0.5),
+            difficulty_level: tag_attr(xml, "Difficulty", "level")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(0.5),
             stars,
         })
     }
@@ -251,7 +270,10 @@ impl TowerBounds {
         let mut min = Vec3::splat(f32::from_bits(0x501502f9));
         let mut max = Vec3::splat(f32::from_bits(0xd01502f9));
         for pat in ["trophy_helper_01", "trophy_helper_02"] {
-            if let Some((_, p)) = helpers.iter().find(|(n, _)| n.to_ascii_lowercase().contains(pat)) {
+            if let Some((_, p)) = helpers
+                .iter()
+                .find(|(n, _)| n.to_ascii_lowercase().contains(pat))
+            {
                 min = min.min(*p);
                 max = max.max(*p);
             }
@@ -273,7 +295,11 @@ impl TowerBounds {
     /// Squared distance from `p` to the box (0 inside): the `fVar5` computed in `IsSmackableFallen` & co.
     pub fn dist2(&self, p: Vec3) -> f32 {
         let mut d = 0.0;
-        for (v, lo, hi) in [(p.x, self.min.x, self.max.x), (p.y, self.min.y, self.max.y), (p.z, self.min.z, self.max.z)] {
+        for (v, lo, hi) in [
+            (p.x, self.min.x, self.max.x),
+            (p.y, self.min.y, self.max.y),
+            (p.z, self.min.z, self.max.z),
+        ] {
             if v < lo {
                 d += (v - lo) * (v - lo);
             } else if v > hi {
@@ -485,21 +511,44 @@ impl JengaMode {
     /// `AreSmackablesSteady @ 00182194`: no still-active tower block intersects the tower region.
     pub fn are_smackables_steady(&self, blocks: &[JengaBlock]) -> bool {
         !blocks.iter().any(|b| {
-            block_index(b.type_id).is_some() && b.active && self.tower.dist2(b.pos) < b.radius * b.radius
+            block_index(b.type_id).is_some()
+                && b.active
+                && self.tower.dist2(b.pos) < b.radius * b.radius
         })
     }
 
     /// `OnSmashedCallback @ 00180380`: a tower smackable was smashed. Returns the points added.
-    pub fn on_block_smashed(&mut self, type_id: i32, effects: &mut Vec<CarEffect>, events: &mut Vec<ModeEvent>, at: Vec3) -> f32 {
-        let Some(i) = block_index(type_id) else { return 0.0 };
+    pub fn on_block_smashed(
+        &mut self,
+        type_id: i32,
+        effects: &mut Vec<CarEffect>,
+        events: &mut Vec<ModeEvent>,
+        at: Vec3,
+    ) -> f32 {
+        let Some(i) = block_index(type_id) else {
+            return 0.0;
+        };
         self.counts[i].smashed += 1;
         let pts = points_for_type(type_id);
         self.score += pts;
-        events.push(ModeEvent::ScoreChanged { car: 0, score: self.score as i64 });
+        events.push(ModeEvent::ScoreChanged {
+            car: 0,
+            score: self.score as i64,
+        });
         if PIG_TYPES.contains(&type_id) {
-            events.push(ModeEvent::Other { tag: "jenga_pig_hit_voice", value: type_id as f32 });
-            effects.push(CarEffect::Particle { name: FX_GREEN_PIG_SCORE_NAME.to_string(), car: None, pos: at });
-            effects.push(CarEffect::Sound { name: SND_PIG_POP.to_string(), car: None });
+            events.push(ModeEvent::Other {
+                tag: "jenga_pig_hit_voice",
+                value: type_id as f32,
+            });
+            effects.push(CarEffect::Particle {
+                name: FX_GREEN_PIG_SCORE_NAME.to_string(),
+                car: None,
+                pos: at,
+            });
+            effects.push(CarEffect::Sound {
+                name: SND_PIG_POP.to_string(),
+                car: None,
+            });
         }
         pts
     }
@@ -513,7 +562,9 @@ impl JengaMode {
     /// `OnWeaponFire @ 001802f8`: camera shake when a `matildaegg_whole` (type 0x5b) is fired beyond 40 m before the
     /// kart left the ramp.
     pub fn on_weapon_fire(&self, object_type: i32, race_total_dist: f32) -> bool {
-        object_type == WEAPON_SHAKE_TYPE && race_total_dist > WEAPON_SHAKE_MIN_DIST && !self.past_end
+        object_type == WEAPON_SHAKE_TYPE
+            && race_total_dist > WEAPON_SHAKE_MIN_DIST
+            && !self.past_end
     }
 
     /// Smooth launch blend of `Update @ 001809d0` (`DAT_00180f08/0c` = 70 / 57): returns
@@ -544,22 +595,41 @@ impl JengaMode {
 
     /// Per-frame logic of `CGameModeJenga::Update @ 001809d0` (the parts that are game rules; effects/camera numbers are
     /// emitted as requests).
-    pub fn update_car(&mut self, dt: f32, car: &JengaCar, effects: &mut Vec<CarEffect>, events: &mut Vec<ModeEvent>) {
+    pub fn update_car(
+        &mut self,
+        dt: f32,
+        car: &JengaCar,
+        effects: &mut Vec<CarEffect>,
+        events: &mut Vec<ModeEvent>,
+    ) {
         self.clock += dt;
         if car.spline_end_dist < car.race_total_dist {
             self.past_end = true;
         }
         // launch blend: the original writes `car+0x48c` and `player+0xf8` every frame
         let (c48c, pf8) = Self::launch_blend(car.race_total_dist, car.car_488, car.player_234);
-        effects.push(CarEffect::Other { tag: "JengaLaunchBlend", car: Some(0), vals: [c48c, pf8, 0.0, 0.0], pos: Vec3::ZERO });
+        effects.push(CarEffect::Other {
+            tag: "JengaLaunchBlend",
+            car: Some(0),
+            vals: [c48c, pf8, 0.0, 0.0],
+            pos: Vec3::ZERO,
+        });
         // jet stream / trail effect
         if !self.effect_alive && self.t_destroyed == -1.0 {
             let boost = !self.past_end;
-            let start = if boost { !car.in_slingshot && car.launch_power > 0.25 } else { true };
+            let start = if boost {
+                !car.in_slingshot && car.launch_power > 0.25
+            } else {
+                true
+            };
             if start {
                 self.effect_alive = true;
                 events.push(ModeEvent::Message {
-                    tag: format!("jenga_effect:{}:{}", FX_JET_STREAM_NAME, if boost { FX_BOOST } else { FX_TRAIL }),
+                    tag: format!(
+                        "jenga_effect:{}:{}",
+                        FX_JET_STREAM_NAME,
+                        if boost { FX_BOOST } else { FX_TRAIL }
+                    ),
                 });
             }
         }
@@ -585,22 +655,39 @@ impl JengaMode {
         // decor swap beyond 40 m
         if !self.scenery_swapped && SCENERY_SWAP_DIST < car.race_total_dist {
             self.scenery_swapped = true;
-            events.push(ModeEvent::Message { tag: "jenga_scenery_swap".to_string() });
+            events.push(ModeEvent::Message {
+                tag: "jenga_scenery_swap".to_string(),
+            });
         }
         // kart destroyed: leaves the spline corridor before the end of the ramp
         if self.t_destroyed == -1.0 {
             if !self.past_end && car.out_of_corridor {
                 self.t_destroyed = 0.0;
                 self.effect_alive = false;
-                effects.push(CarEffect::Particle { name: FX_KART_DESTRUCTION_NAME.to_string(), car: Some(0), pos: car.pos });
-                effects.push(CarEffect::Other { tag: "JengaKartDestroyed", car: Some(0), vals: [0.0; 4], pos: car.pos });
-                events.push(ModeEvent::Other { tag: "jenga_player_pop_voice", value: 0.0 });
+                effects.push(CarEffect::Particle {
+                    name: FX_KART_DESTRUCTION_NAME.to_string(),
+                    car: Some(0),
+                    pos: car.pos,
+                });
+                effects.push(CarEffect::Other {
+                    tag: "JengaKartDestroyed",
+                    car: Some(0),
+                    vals: [0.0; 4],
+                    pos: car.pos,
+                });
+                events.push(ModeEvent::Other {
+                    tag: "jenga_player_pop_voice",
+                    value: 0.0,
+                });
             }
         } else {
             self.t_destroyed += dt;
         }
         if self.t_destroyed >= 0.0 {
-            events.push(ModeEvent::Other { tag: "jenga_player_f8_zero", value: 0.0 });
+            events.push(ModeEvent::Other {
+                tag: "jenga_player_f8_zero",
+                value: 0.0,
+            });
         }
     }
 
@@ -615,7 +702,9 @@ impl JengaMode {
     ) -> JengaGameOver {
         // the host polls this every frame (slot 7); once the event is decided keep answering "over" without side effects
         if self.data_state != data_state::RUNNING {
-            return JengaGameOver::Over { won: self.data_state == data_state::WON };
+            return JengaGameOver::Over {
+                won: self.data_state == data_state::WON,
+            };
         }
         let mut tries_after: Option<i32> = None;
         // comparisons exactly as the compiled flag tests: `t_destroyed <= 1.0` waits, `t_plane2 > 2.0` settles, `game_time > 5.0`
@@ -642,26 +731,55 @@ impl JengaMode {
                 // clear its own on respawn
                 self.car_extra.pilot_detached = false;
                 self.car_extra.pilot_timer = 0.0;
-                effects.push(CarEffect::Other { tag: "JengaRespawnKart", car: Some(0), vals: [self.tries as f32, 0.0, 0.0, 0.0], pos: Vec3::ZERO });
+                effects.push(CarEffect::Other {
+                    tag: "JengaRespawnKart",
+                    car: Some(0),
+                    vals: [self.tries as f32, 0.0, 0.0, 0.0],
+                    pos: Vec3::ZERO,
+                });
                 return JengaGameOver::Retry;
             }
         }
         // finished: judge
         self.count_fallen(blocks);
         let won = !self.pigs_remaining();
-        self.data_state = if won { data_state::WON } else { data_state::LOST };
-        events.push(ModeEvent::Other { tag: if won { "jenga_win_music" } else { "jenga_lose_music" }, value: 0.0 });
+        self.data_state = if won {
+            data_state::WON
+        } else {
+            data_state::LOST
+        };
+        events.push(ModeEvent::Other {
+            tag: if won {
+                "jenga_win_music"
+            } else {
+                "jenga_lose_music"
+            },
+            value: 0.0,
+        });
         for (i, c) in self.counts.iter().enumerate() {
             self.score += c.fallen as f32 * points_for_type(BLOCK_TYPES[i]);
         }
-        events.push(ModeEvent::Finished { won, score: self.score as i64, stars: if won { stars_from_score(false, self.score as i64, self.def.stars) } else { 0 } });
+        events.push(ModeEvent::Finished {
+            won,
+            score: self.score as i64,
+            stars: if won {
+                stars_from_score(false, self.score as i64, self.def.stars)
+            } else {
+                0
+            },
+        });
         JengaGameOver::Over { won }
     }
 }
 
 fn slowmo_effect(s: SlowMo) -> CarEffect {
     // CarEffect has no hold/ramp fields: `Other` carries [scale, hold, ramp_in, ramp_out]
-    CarEffect::Other { tag: "EnterSlowMo", car: None, vals: [s.scale, s.hold, s.ramp_in, s.ramp_out], pos: Vec3::ZERO }
+    CarEffect::Other {
+        tag: "EnterSlowMo",
+        car: None,
+        vals: [s.scale, s.hold, s.ramp_in, s.ramp_out],
+        pos: Vec3::ZERO,
+    }
 }
 
 impl GameModeRules for JengaMode {
@@ -669,7 +787,13 @@ impl GameModeRules for JengaMode {
         GameModeKind::Jenga
     }
 
-    fn update(&mut self, dt: f32, karts: &[KartState], effects: &mut Vec<CarEffect>, events: &mut Vec<ModeEvent>) {
+    fn update(
+        &mut self,
+        dt: f32,
+        karts: &[KartState],
+        effects: &mut Vec<CarEffect>,
+        events: &mut Vec<ModeEvent>,
+    ) {
         effects.append(&mut self.pending_effects);
         if let Some(k) = karts.iter().find(|k| k.is_player).or_else(|| karts.first()) {
             let mut car = self.car_extra;
@@ -688,11 +812,31 @@ impl GameModeRules for JengaMode {
                     self.pending_effects.extend(fx);
                 }
             }
-            ModeInput::Other { tag: "jenga_spline_end_dist", value, .. } => self.car_extra.spline_end_dist = *value,
-            ModeInput::Other { tag: "jenga_launch_power", value, .. } => self.car_extra.launch_power = *value,
-            ModeInput::Other { tag: "jenga_out_of_corridor", value, .. } => self.car_extra.out_of_corridor = *value != 0.0,
-            ModeInput::Other { tag: "jenga_pilot_detached", value, .. } => self.car_extra.pilot_detached = *value != 0.0,
-            ModeInput::Other { tag: "jenga_pilot_timer", value, .. } => self.car_extra.pilot_timer = *value,
+            ModeInput::Other {
+                tag: "jenga_spline_end_dist",
+                value,
+                ..
+            } => self.car_extra.spline_end_dist = *value,
+            ModeInput::Other {
+                tag: "jenga_launch_power",
+                value,
+                ..
+            } => self.car_extra.launch_power = *value,
+            ModeInput::Other {
+                tag: "jenga_out_of_corridor",
+                value,
+                ..
+            } => self.car_extra.out_of_corridor = *value != 0.0,
+            ModeInput::Other {
+                tag: "jenga_pilot_detached",
+                value,
+                ..
+            } => self.car_extra.pilot_detached = *value != 0.0,
+            ModeInput::Other {
+                tag: "jenga_pilot_timer",
+                value,
+                ..
+            } => self.car_extra.pilot_timer = *value,
             _ => {}
         }
     }
@@ -739,20 +883,35 @@ mod tests {
     #[test]
     fn parse_real_jenga_eventdefs() {
         for i in 1..=3 {
-            let Some(x) = load(&format!("xml/gameplay/eventdef_other/eventdef_jenga_{i}.xml")) else { return };
+            let Some(x) = load(&format!(
+                "xml/gameplay/eventdef_other/eventdef_jenga_{i}.xml"
+            )) else {
+                return;
+            };
             let d = JengaEventDef::from_xml(&x).unwrap();
             assert_eq!(d.stars, [60000, 80000, 90000]);
             assert!(d.environment.contains("theme002"));
-            assert!(d.environment.ends_with(["run002", "run004", "run005"][i - 1]));
+            assert!(d
+                .environment
+                .ends_with(["run002", "run004", "run005"][i - 1]));
             assert_eq!(d.character, "red");
         }
-        assert!(JengaEventDef::from_xml("<EventDefinition><GameMode name=\"RACE\"/></EventDefinition>").is_err());
+        assert!(JengaEventDef::from_xml(
+            "<EventDefinition><GameMode name=\"RACE\"/></EventDefinition>"
+        )
+        .is_err());
     }
 
     #[test]
     fn episode_config_lists_jenga_events() {
-        let Some(x) = load("xml/gameplay/misc/episode_config.xml") else { return };
-        for (n, f) in [(0, "EventDef_Jenga_1.xml"), (1, "EventDef_Jenga_2.xml"), (2, "EventDef_Jenga_3.xml")] {
+        let Some(x) = load("xml/gameplay/misc/episode_config.xml") else {
+            return;
+        };
+        for (n, f) in [
+            (0, "EventDef_Jenga_1.xml"),
+            (1, "EventDef_Jenga_2.xml"),
+            (2, "EventDef_Jenga_3.xml"),
+        ] {
             assert!(x.contains(&format!("episode_jenga_0{n}")));
             assert!(x.contains(f));
         }
@@ -765,9 +924,15 @@ mod tests {
         for t in 0x2d..0x2d + 0x27 {
             table[(t - 0x2d) as usize] = points_for_type(t);
         }
-        assert_eq!(&table[..8], &[500.0, 500.0, 500.0, 8000.0, 0.0, 5000.0, 5000.0, 0.0]);
+        assert_eq!(
+            &table[..8],
+            &[500.0, 500.0, 500.0, 8000.0, 0.0, 5000.0, 5000.0, 0.0]
+        );
         assert!(table[8..32].iter().all(|&v| v == 0.0));
-        assert_eq!(&table[32..], &[0.0, 1000.0, 1000.0, 1000.0, 1000.0, 1000.0, 1000.0]);
+        assert_eq!(
+            &table[32..],
+            &[0.0, 1000.0, 1000.0, 1000.0, 1000.0, 1000.0, 1000.0]
+        );
         assert_eq!(points_for_type(0x7d), 0.0);
         assert_eq!(points_for_type(0x2c), 0.0);
     }
@@ -808,16 +973,40 @@ mod tests {
         let t = tower();
         let mut v = Vec::new();
         for i in 0..n_pigs {
-            let pos = if i < fallen { Vec3::new(100.0, 0.0, -90.0) } else { t.centre };
-            v.push(JengaBlock { type_id: 0x32, pos, radius: 2.0, active: false });
+            let pos = if i < fallen {
+                Vec3::new(100.0, 0.0, -90.0)
+            } else {
+                t.centre
+            };
+            v.push(JengaBlock {
+                type_id: 0x32,
+                pos,
+                radius: 2.0,
+                active: false,
+            });
         }
-        v.push(JengaBlock { type_id: 0x2e, pos: t.centre, radius: 2.0, active: false });
-        v.push(JengaBlock { type_id: 0x30, pos: Vec3::new(0.0, 0.0, 200.0), radius: 2.0, active: false });
+        v.push(JengaBlock {
+            type_id: 0x2e,
+            pos: t.centre,
+            radius: 2.0,
+            active: false,
+        });
+        v.push(JengaBlock {
+            type_id: 0x30,
+            pos: Vec3::new(0.0, 0.0, 200.0),
+            radius: 2.0,
+            active: false,
+        });
         v
     }
 
     fn mode() -> JengaMode {
-        let def = JengaEventDef { environment: "x".into(), character: "red".into(), difficulty_level: 0.1, stars: [60000, 80000, 90000] };
+        let def = JengaEventDef {
+            environment: "x".into(),
+            character: "red".into(),
+            difficulty_level: 0.1,
+            stars: [60000, 80000, 90000],
+        };
         JengaMode::new(def, tower())
     }
 
@@ -838,9 +1027,18 @@ mod tests {
     fn smash_scoring() {
         let mut m = mode();
         let (mut fx, mut ev) = (Vec::new(), Vec::new());
-        assert_eq!(m.on_block_smashed(0x2e, &mut fx, &mut ev, Vec3::ZERO), 500.0);
-        assert_eq!(m.on_block_smashed(0x32, &mut fx, &mut ev, Vec3::ZERO), 5000.0);
-        assert_eq!(m.on_block_smashed(0x30, &mut fx, &mut ev, Vec3::ZERO), 8000.0);
+        assert_eq!(
+            m.on_block_smashed(0x2e, &mut fx, &mut ev, Vec3::ZERO),
+            500.0
+        );
+        assert_eq!(
+            m.on_block_smashed(0x32, &mut fx, &mut ev, Vec3::ZERO),
+            5000.0
+        );
+        assert_eq!(
+            m.on_block_smashed(0x30, &mut fx, &mut ev, Vec3::ZERO),
+            8000.0
+        );
         assert_eq!(m.on_block_smashed(0x7d, &mut fx, &mut ev, Vec3::ZERO), 0.0); // not a tower type
         assert_eq!(m.score, 13500.0);
         assert_eq!(fx.len(), 2); // only the pig spawns effect + sound
@@ -894,11 +1092,20 @@ mod tests {
         let car = JengaCar::default();
         let (mut fx, mut ev) = (Vec::new(), Vec::new());
         m.t_plane2 = 1.0;
-        assert_eq!(m.check_game_over(&car, &b, 0.0, &mut fx, &mut ev), JengaGameOver::NotOver);
+        assert_eq!(
+            m.check_game_over(&car, &b, 0.0, &mut fx, &mut ev),
+            JengaGameOver::NotOver
+        );
         m.t_plane2 = 2.5; // timer done but the block is still moving inside the box
-        assert_eq!(m.check_game_over(&car, &b, 0.0, &mut fx, &mut ev), JengaGameOver::NotOver);
+        assert_eq!(
+            m.check_game_over(&car, &b, 0.0, &mut fx, &mut ev),
+            JengaGameOver::NotOver
+        );
         b[0].active = false;
-        assert_eq!(m.check_game_over(&car, &b, 0.0, &mut fx, &mut ev), JengaGameOver::Retry);
+        assert_eq!(
+            m.check_game_over(&car, &b, 0.0, &mut fx, &mut ev),
+            JengaGameOver::Retry
+        );
     }
 
     #[test]
@@ -908,12 +1115,22 @@ mod tests {
         m.initialise_counts(&b);
         let (mut fx, mut ev) = (Vec::new(), Vec::new());
         // pilot thrown off before plane 2 and detach timer < 2 -> try ends immediately
-        let car = JengaCar { pilot_detached: true, pilot_timer: 0.5, ..Default::default() };
-        assert_eq!(m.check_game_over(&car, &b, 0.0, &mut fx, &mut ev), JengaGameOver::Retry);
+        let car = JengaCar {
+            pilot_detached: true,
+            pilot_timer: 0.5,
+            ..Default::default()
+        };
+        assert_eq!(
+            m.check_game_over(&car, &b, 0.0, &mut fx, &mut ev),
+            JengaGameOver::Retry
+        );
         assert_eq!(m.tries, 3);
         // kart destroyed >= 1 s ago -> judged regardless of settling
         m.t_destroyed = 1.2;
-        assert_eq!(m.check_game_over(&JengaCar::default(), &b, 0.0, &mut fx, &mut ev), JengaGameOver::Retry);
+        assert_eq!(
+            m.check_game_over(&JengaCar::default(), &b, 0.0, &mut fx, &mut ev),
+            JengaGameOver::Retry
+        );
         assert_eq!(m.tries, 2);
     }
 
@@ -922,15 +1139,43 @@ mod tests {
         let mut m = mode();
         let t = m.tower;
         let (mut fx, mut ev) = (Vec::new(), Vec::new());
-        let far = JengaCar { pos: Vec3::new(0.0, 5.0, t.min.z + 40.0), race_total_dist: 10.0, spline_end_dist: 100.0, ..Default::default() };
+        let far = JengaCar {
+            pos: Vec3::new(0.0, 5.0, t.min.z + 40.0),
+            race_total_dist: 10.0,
+            spline_end_dist: 100.0,
+            ..Default::default()
+        };
         m.update_car(0.1, &far, &mut fx, &mut ev);
         assert!(!m.plane1_crossed);
-        let p1 = JengaCar { pos: Vec3::new(0.0, 5.0, t.min.z + 24.0), race_total_dist: 50.0, ..far };
+        let p1 = JengaCar {
+            pos: Vec3::new(0.0, 5.0, t.min.z + 24.0),
+            race_total_dist: 50.0,
+            ..far
+        };
         m.update_car(0.1, &p1, &mut fx, &mut ev);
         assert!(m.plane1_crossed);
-        let slow: Vec<_> = fx.iter().filter(|e| matches!(e, CarEffect::Other { tag: "EnterSlowMo", .. })).cloned().collect();
-        assert!(matches!(slow[0], CarEffect::Other { vals, .. } if vals[0] == 0.35 && vals[1].is_infinite() && vals[2] == 0.1));
-        let p2 = JengaCar { pos: Vec3::new(0.0, 5.0, t.min.z + 9.0), race_total_dist: 120.0, spline_end_dist: 100.0, ..far };
+        let slow: Vec<_> = fx
+            .iter()
+            .filter(|e| {
+                matches!(
+                    e,
+                    CarEffect::Other {
+                        tag: "EnterSlowMo",
+                        ..
+                    }
+                )
+            })
+            .cloned()
+            .collect();
+        assert!(
+            matches!(slow[0], CarEffect::Other { vals, .. } if vals[0] == 0.35 && vals[1].is_infinite() && vals[2] == 0.1)
+        );
+        let p2 = JengaCar {
+            pos: Vec3::new(0.0, 5.0, t.min.z + 9.0),
+            race_total_dist: 120.0,
+            spline_end_dist: 100.0,
+            ..far
+        };
         m.update_car(0.1, &p2, &mut fx, &mut ev);
         assert!(m.past_end && m.scenery_swapped);
         assert_eq!(m.t_plane2, 0.0);
@@ -938,7 +1183,19 @@ mod tests {
             m.update_car(0.1, &p2, &mut fx, &mut ev);
         }
         assert!(m.slowmo_left);
-        let slow: Vec<_> = fx.iter().filter(|e| matches!(e, CarEffect::Other { tag: "EnterSlowMo", .. })).cloned().collect();
+        let slow: Vec<_> = fx
+            .iter()
+            .filter(|e| {
+                matches!(
+                    e,
+                    CarEffect::Other {
+                        tag: "EnterSlowMo",
+                        ..
+                    }
+                )
+            })
+            .cloned()
+            .collect();
         assert_eq!(slow.len(), 2);
         assert!(matches!(slow[1], CarEffect::Other { vals, .. } if vals[0] == 1.0));
         // collision after the end of the ramp detaches the pilot
@@ -950,7 +1207,13 @@ mod tests {
     fn kart_destroyed_when_leaving_corridor() {
         let mut m = mode();
         let (mut fx, mut ev) = (Vec::new(), Vec::new());
-        let car = JengaCar { out_of_corridor: true, race_total_dist: 10.0, spline_end_dist: 100.0, pos: Vec3::new(0.0, 0.0, 50.0), ..Default::default() };
+        let car = JengaCar {
+            out_of_corridor: true,
+            race_total_dist: 10.0,
+            spline_end_dist: 100.0,
+            pos: Vec3::new(0.0, 0.0, 50.0),
+            ..Default::default()
+        };
         m.update_car(0.1, &car, &mut fx, &mut ev);
         assert_eq!(m.t_destroyed, 0.0);
         m.update_car(0.25, &car, &mut fx, &mut ev);
@@ -959,7 +1222,10 @@ mod tests {
 
     #[test]
     fn launch_blend_endpoints() {
-        assert_eq!(JengaMode::launch_blend(0.0, 2.0, 0.5), (2.0, 0.5 + 0.5 * 1.4));
+        assert_eq!(
+            JengaMode::launch_blend(0.0, 2.0, 0.5),
+            (2.0, 0.5 + 0.5 * 1.4)
+        );
         let (a, b) = JengaMode::launch_blend(200.0, 2.0, 0.5);
         assert_eq!(a, 0.0);
         assert!((b - (0.5 + 0.25)).abs() < 1e-6);
@@ -1003,8 +1269,14 @@ mod tests {
         l.initialise_counts(&b);
         l.tries = 1;
         l.t_plane2 = 2.5;
-        assert_eq!(l.check_game_over(&car, &b, 0.0, &mut fx, &mut ev), JengaGameOver::Over { won: false });
-        assert_eq!(l.check_game_over(&car, &b, 0.0, &mut fx, &mut ev), JengaGameOver::Over { won: false });
+        assert_eq!(
+            l.check_game_over(&car, &b, 0.0, &mut fx, &mut ev),
+            JengaGameOver::Over { won: false }
+        );
+        assert_eq!(
+            l.check_game_over(&car, &b, 0.0, &mut fx, &mut ev),
+            JengaGameOver::Over { won: false }
+        );
         assert_eq!(l.tries, 0);
     }
 
@@ -1017,22 +1289,40 @@ mod tests {
         let (mut fx, mut ev) = (Vec::new(), Vec::new());
         // settle needs t_plane2 strictly > 2.0
         m.t_plane2 = 2.0;
-        assert_eq!(m.check_game_over(&car, &b, 0.0, &mut fx, &mut ev), JengaGameOver::NotOver);
+        assert_eq!(
+            m.check_game_over(&car, &b, 0.0, &mut fx, &mut ev),
+            JengaGameOver::NotOver
+        );
         m.t_plane2 = 2.0001;
-        assert_eq!(m.check_game_over(&car, &b, 0.0, &mut fx, &mut ev), JengaGameOver::Retry);
+        assert_eq!(
+            m.check_game_over(&car, &b, 0.0, &mut fx, &mut ev),
+            JengaGameOver::Retry
+        );
         // destroyed: exactly 1.0 still waits (needs the settle path), > 1.0 judges
         let mut m = mode();
         m.initialise_counts(&b);
         m.t_destroyed = 1.0;
-        assert_eq!(m.check_game_over(&car, &b, 0.0, &mut fx, &mut ev), JengaGameOver::NotOver);
+        assert_eq!(
+            m.check_game_over(&car, &b, 0.0, &mut fx, &mut ev),
+            JengaGameOver::NotOver
+        );
         m.t_destroyed = 1.0001;
-        assert_eq!(m.check_game_over(&car, &b, 0.0, &mut fx, &mut ev), JengaGameOver::Retry);
+        assert_eq!(
+            m.check_game_over(&car, &b, 0.0, &mut fx, &mut ev),
+            JengaGameOver::Retry
+        );
         // force-end switch: needs game_time strictly > 5.0
         let mut m = mode();
         m.initialise_counts(&b);
         m.force_end_flag = true;
-        assert_eq!(m.check_game_over(&car, &b, 5.0, &mut fx, &mut ev), JengaGameOver::NotOver);
-        assert_eq!(m.check_game_over(&car, &b, 5.5, &mut fx, &mut ev), JengaGameOver::Over { won: false });
+        assert_eq!(
+            m.check_game_over(&car, &b, 5.0, &mut fx, &mut ev),
+            JengaGameOver::NotOver
+        );
+        assert_eq!(
+            m.check_game_over(&car, &b, 5.5, &mut fx, &mut ev),
+            JengaGameOver::Over { won: false }
+        );
         assert_eq!(m.tries, 0);
     }
 
@@ -1040,33 +1330,62 @@ mod tests {
     fn trait_update_path_does_not_think_the_kart_is_past_the_ramp() {
         let mut m = mode();
         let (mut fx, mut ev) = (Vec::new(), Vec::new());
-        let k = KartState { is_player: true, spline_distance: 12.0, pos: Vec3::new(0.0, 0.0, 500.0), ..Default::default() };
+        let k = KartState {
+            is_player: true,
+            spline_distance: 12.0,
+            pos: Vec3::new(0.0, 0.0, 500.0),
+            ..Default::default()
+        };
         for _ in 0..3 {
             m.update(0.1, &[k.clone()], &mut fx, &mut ev);
         }
         assert!(!m.past_end);
         assert!(!m.on_car_collision(false));
         // once the host reports the end of the spline the flag flips
-        m.on_input(&ModeInput::Other { tag: "jenga_spline_end_dist", car: None, value: 10.0 }, &mut ev);
+        m.on_input(
+            &ModeInput::Other {
+                tag: "jenga_spline_end_dist",
+                car: None,
+                value: 10.0,
+            },
+            &mut ev,
+        );
         m.update(0.1, &[k], &mut fx, &mut ev);
         assert!(m.past_end);
         assert!(m.on_car_collision(false));
         // every frame the launch blend request goes out
-        assert!(fx.iter().any(|e| matches!(e, CarEffect::Other { tag: "JengaLaunchBlend", .. })));
+        assert!(fx.iter().any(|e| matches!(
+            e,
+            CarEffect::Other {
+                tag: "JengaLaunchBlend",
+                ..
+            }
+        )));
     }
 
     #[test]
     fn trait_smash_effects_are_queued_until_next_update() {
         let mut m = mode();
         let mut ev = Vec::new();
-        m.on_input(&ModeInput::Smashed { car: 0, object: "smck_PiratePig1_3m".into() }, &mut ev);
+        m.on_input(
+            &ModeInput::Smashed {
+                car: 0,
+                object: "smck_PiratePig1_3m".into(),
+            },
+            &mut ev,
+        );
         assert_eq!(m.score(), 5000);
         assert_eq!(m.pending_effects.len(), 2);
         let mut fx = Vec::new();
-        let k = KartState { is_player: true, ..Default::default() };
+        let k = KartState {
+            is_player: true,
+            ..Default::default()
+        };
         m.update(0.1, &[k], &mut fx, &mut ev);
         assert!(m.pending_effects.is_empty());
-        assert!(fx.iter().any(|e| matches!(e, CarEffect::Sound { name, .. } if name == SND_PIG_POP)));
+        assert!(fx
+            .iter()
+            .any(|e| matches!(e, CarEffect::Sound { name, .. } if name == SND_PIG_POP)));
     }
 
     #[test]
@@ -1078,7 +1397,10 @@ mod tests {
         m.car_extra.pilot_timer = 0.5;
         let (mut fx, mut ev) = (Vec::new(), Vec::new());
         let car = m.car_extra;
-        assert_eq!(m.check_game_over(&car, &b, 0.0, &mut fx, &mut ev), JengaGameOver::Retry);
+        assert_eq!(
+            m.check_game_over(&car, &b, 0.0, &mut fx, &mut ev),
+            JengaGameOver::Retry
+        );
         assert!(!m.car_extra.pilot_detached);
     }
 }

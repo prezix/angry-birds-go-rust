@@ -39,11 +39,15 @@ pub enum ItemKind {
     Gem,
     GiftBox,
     /// `kind` 0..2 = banana / melon / strawberry, 3..5 = wafer / lolly / ice cream (snow variant)
-    SeedToken { fruit: u8 },
+    SeedToken {
+        fruit: u8,
+    },
     SeedTokenLarge,
     BoostPad,
     /// 0 small .. 3 extra large
-    AiHotspot { size: u8 },
+    AiHotspot {
+        size: u8,
+    },
     /// `pickup_special_item_marker`: no object of its own, a slot that is replaced by a mega coin / gift box / gem (see `replace_markers`)
     SpecialMarker,
     /// breakable / blocking env object (index into the 126-entry smackable table is in `Smackable::type_id`)
@@ -101,31 +105,95 @@ pub struct KartState {
 
 impl Default for KartState {
     fn default() -> Self {
-        KartState { pos: Vec3::ZERO, vel: Vec3::ZERO, radius: 1.2, mass: 1000.0, is_ai: false, has_player: true, coin_doubler: false, non_collide: false, time_left: 1.0e9, progress: None }
+        KartState {
+            pos: Vec3::ZERO,
+            vel: Vec3::ZERO,
+            radius: 1.2,
+            mass: 1000.0,
+            is_ai: false,
+            has_player: true,
+            coin_doubler: false,
+            non_collide: false,
+            time_left: 1.0e9,
+            progress: None,
+        }
     }
 }
 
 #[derive(Debug, Clone)]
 pub enum ItemEvent {
-    CoinCollected { item: usize, value: i32 },
-    MegaCoinCollected { item: usize, value: i32 },
-    GemCollected { item: usize },
-    GiftBoxCollected { item: usize, first_of_race: bool },
+    CoinCollected {
+        item: usize,
+        value: i32,
+    },
+    MegaCoinCollected {
+        item: usize,
+        value: i32,
+    },
+    GemCollected {
+        item: usize,
+    },
+    GiftBoxCollected {
+        item: usize,
+        first_of_race: bool,
+    },
     /// a fruit / ice token; `count` is the new fruit count, `goal_reached` when this pick switched the tokens to coin mode
-    TokenCollected { item: usize, fruit: u8, count: u32, goal_reached: bool },
+    TokenCollected {
+        item: usize,
+        fruit: u8,
+        count: u32,
+        goal_reached: bool,
+    },
     /// a token picked while in coin mode (state >= 2): worth one coin
-    TokenCoin { item: usize, value: i32 },
-    TokenLargeCollected { item: usize, count: u32 },
+    TokenCoin {
+        item: usize,
+        value: i32,
+    },
+    TokenLargeCollected {
+        item: usize,
+        count: u32,
+    },
     /// the kart overlaps a boost pad this frame (`car+0x1be0 = 1`): the car applies its boost push while this is reported; `rising` on the first frame
-    BoostPadHit { item: usize, rising: bool },
-    HotspotTaken { item: usize, size: u8 },
-    SmackableHit { item: usize, type_id: u32, impact: f32, smashed: bool, kart_dv: Vec3, bounty: u32, index: usize, kart_pos: Vec3 },
-    SmackableSmashed { item: Option<usize>, type_id: u32, pos: Vec3, fragments: usize, explosion: f32 },
-    Explosion { pos: Vec3, strength: f32 },
-    GatePassed { gate: usize },
-    GateMissed { gate: usize, penalty: f32 },
+    BoostPadHit {
+        item: usize,
+        rising: bool,
+    },
+    HotspotTaken {
+        item: usize,
+        size: u8,
+    },
+    SmackableHit {
+        item: usize,
+        type_id: u32,
+        impact: f32,
+        smashed: bool,
+        kart_dv: Vec3,
+        bounty: u32,
+        index: usize,
+        kart_pos: Vec3,
+    },
+    SmackableSmashed {
+        item: Option<usize>,
+        type_id: u32,
+        pos: Vec3,
+        fragments: usize,
+        explosion: f32,
+    },
+    Explosion {
+        pos: Vec3,
+        strength: f32,
+    },
+    GatePassed {
+        gate: usize,
+    },
+    GateMissed {
+        gate: usize,
+        penalty: f32,
+    },
     /// a random power box was smashed (type 89); the power-up grant is not reachable in the decompile
-    PowerBoxSmashed { pos: Vec3 },
+    PowerBoxSmashed {
+        pos: Vec3,
+    },
 }
 
 /// One thing to draw: the model (path under `assets292/pak`), its world matrix and a tint.
@@ -186,7 +254,10 @@ pub fn pickup_kind_from_helper(name: &str) -> Option<ItemKind> {
         ("pickup_gem", ItemKind::Gem),
         ("pickup_giftbox", ItemKind::GiftBox),
         ("pickup_seedrushtoken", ItemKind::SeedToken { fruit: 0 }),
-        ("pickup_seedrushtoken_snow", ItemKind::SeedToken { fruit: 3 }),
+        (
+            "pickup_seedrushtoken_snow",
+            ItemKind::SeedToken { fruit: 3 },
+        ),
         ("pickup_seedrushtoken_large", ItemKind::SeedTokenLarge),
         ("pickup_special_item_marker", ItemKind::SpecialMarker),
         ("boost_pad", ItemKind::BoostPad),
@@ -198,11 +269,21 @@ pub fn pickup_kind_from_helper(name: &str) -> Option<ItemKind> {
     if let Some((_, k)) = TABLE.iter().find(|(n, _)| n.eq_ignore_ascii_case(name)) {
         return Some(*k);
     }
-    TABLE.iter().find(|(n, _)| envobjs::partial_match_nocase(name, n)).map(|(_, k)| *k)
+    TABLE
+        .iter()
+        .find(|(n, _)| envobjs::partial_match_nocase(name, n))
+        .map(|(_, k)| *k)
 }
 
 fn fruit_model(f: u8) -> &'static str {
-    ["fruit_banana", "fruit_melon", "fruit_strawberry", "ice_wafer", "ice_lolly", "ice_cream"][(f as usize).min(5)]
+    [
+        "fruit_banana",
+        "fruit_melon",
+        "fruit_strawberry",
+        "ice_wafer",
+        "ice_lolly",
+        "ice_cream",
+    ][(f as usize).min(5)]
 }
 
 impl ItemWorld {
@@ -212,12 +293,18 @@ impl ItemWorld {
         Self::build_with_assets(eventdef_xml, stm, default_assets_root().as_deref())
     }
 
-    pub fn build_with_assets(eventdef_xml: &str, stm: &Stm, assets: Option<&Path>) -> Result<ItemWorld, String> {
+    pub fn build_with_assets(
+        eventdef_xml: &str,
+        stm: &Stm,
+        assets: Option<&Path>,
+    ) -> Result<ItemWorld, String> {
         let ev = eventdef::parse(eventdef_xml)?;
         let records = eventdef::expand(&ev.defs, ev.difficulty_level);
         let ground = ItemGround::build(stm);
         let splines = spline::splines_of(stm);
-        let race_spline = splines.iter().position(|s| s.name.to_ascii_lowercase().starts_with("race_"));
+        let race_spline = splines
+            .iter()
+            .position(|s| s.name.to_ascii_lowercase().starts_with("race_"));
         let mut w = ItemWorld {
             records,
             items: Vec::new(),
@@ -251,7 +338,10 @@ impl ItemWorld {
         }
         let info = match &self.assets {
             Some(a) => load_model_info(a, sub, file),
-            None => ModelInfo { rel_path: key.clone(), ..Default::default() },
+            None => ModelInfo {
+                rel_path: key.clone(),
+                ..Default::default()
+            },
         };
         self.models.by_name.insert(key, info.clone());
         info
@@ -263,9 +353,14 @@ impl ItemWorld {
             let r = self.records[ri].clone();
             // helper names that resolve neither to a pickup class nor an env object have no object
             let pickup = pickup_kind_from_helper(&r.helper);
-            let env = if pickup.is_none() { envobjs::env_object_for_helper(&r.helper) } else { None };
+            let env = if pickup.is_none() {
+                envobjs::env_object_for_helper(&r.helper)
+            } else {
+                None
+            };
             let Some(placed) = place::place(&r, &self.splines, &self.ground) else {
-                self.unplaced.push((ri, format!("spline '{}' not found in the track", r.spline)));
+                self.unplaced
+                    .push((ri, format!("spline '{}' not found in the track", r.spline)));
                 continue;
             };
             let mut item = Item {
@@ -280,7 +375,8 @@ impl ItemWorld {
                 smackable: None,
                 gate: None,
                 radius: 0.0,
-                phase: 0.1 * (placed.world.w_axis.x + placed.world.w_axis.y + placed.world.w_axis.z),
+                phase: 0.1
+                    * (placed.world.w_axis.x + placed.world.w_axis.y + placed.world.w_axis.z),
             };
             if let Some(k) = pickup {
                 item.kind = k;
@@ -290,7 +386,9 @@ impl ItemWorld {
                         let base = if fruit >= 3 { 3u8 } else { 0 };
                         let mut f = (rand_u32(&mut self.rng) % 3) as u8;
                         if let Some(last) = self.items.iter().rev().find_map(|i| match i.kind {
-                            ItemKind::SeedToken { fruit } if (fruit >= 3) == (base == 3) => Some(fruit - base),
+                            ItemKind::SeedToken { fruit } if (fruit >= 3) == (base == 3) => {
+                                Some(fruit - base)
+                            }
                             _ => None,
                         }) {
                             if f == last {
@@ -298,27 +396,55 @@ impl ItemWorld {
                             }
                         }
                         item.kind = ItemKind::SeedToken { fruit: base + f };
-                        item.radius = self.model("envobjects", &format!("{}.xgm", fruit_model(base + f))).radius;
+                        item.radius = self
+                            .model("envobjects", &format!("{}.xgm", fruit_model(base + f)))
+                            .radius;
                     }
                     ItemKind::AiHotspot { size } => item.radius = HOTSPOT_RADII[size as usize],
                     ItemKind::Coin => item.radius = self.model("envobjects", "coin.xgm").radius,
-                    ItemKind::MegaCoin => item.radius = self.model("envobjects", "megacoin.xgm").radius,
+                    ItemKind::MegaCoin => {
+                        item.radius = self.model("envobjects", "megacoin.xgm").radius
+                    }
                     ItemKind::Gem => item.radius = self.model("envobjects", "diamond.xgm").radius,
-                    ItemKind::GiftBox => item.radius = self.model("envobjects", "giftbox.xgm").radius,
-                    ItemKind::SeedTokenLarge => item.radius = self.model("envobjects", "fruit_banana.xgm").radius,
-                    ItemKind::BoostPad => item.radius = self.model("envobjects", "boost_pad.xgm").radius,
+                    ItemKind::GiftBox => {
+                        item.radius = self.model("envobjects", "giftbox.xgm").radius
+                    }
+                    ItemKind::SeedTokenLarge => {
+                        item.radius = self.model("envobjects", "fruit_banana.xgm").radius
+                    }
+                    ItemKind::BoostPad => {
+                        item.radius = self.model("envobjects", "boost_pad.xgm").radius
+                    }
                     _ => {}
                 }
-                if matches!(k, ItemKind::Coin | ItemKind::MegaCoin | ItemKind::Gem | ItemKind::GiftBox | ItemKind::SeedToken { .. } | ItemKind::SeedTokenLarge | ItemKind::BoostPad)
-                    && item.radius == 0.0
+                if matches!(
+                    k,
+                    ItemKind::Coin
+                        | ItemKind::MegaCoin
+                        | ItemKind::Gem
+                        | ItemKind::GiftBox
+                        | ItemKind::SeedToken { .. }
+                        | ItemKind::SeedTokenLarge
+                        | ItemKind::BoostPad
+                ) && item.radius == 0.0
                 {
                     item.radius = pickup_model_radius(k);
                 }
             } else if let Some(ei) = env {
                 let e = &ENV_OBJECTS[ei];
                 if e.smackable != NO_SMACKABLE {
-                    item.kind = if r.slalom.is_some() { ItemKind::SlalomPost } else { ItemKind::Smackable };
-                    let idx = self.add_smackable_from_item(e.smackable, placed.world, e.w6, Some(self.items.len()), false);
+                    item.kind = if r.slalom.is_some() {
+                        ItemKind::SlalomPost
+                    } else {
+                        ItemKind::Smackable
+                    };
+                    let idx = self.add_smackable_from_item(
+                        e.smackable,
+                        placed.world,
+                        e.w6,
+                        Some(self.items.len()),
+                        false,
+                    );
                     item.smackable = Some(idx);
                 }
             }
@@ -344,7 +470,9 @@ impl ItemWorld {
             let sp = self.records[self.items[l].record].slalom.unwrap();
             let (a, b) = (self.items[l].pos(), self.items[r].pos());
             let mid = a + (b - a) * 0.5;
-            let spline_pos = self.race_spline.map_or(0.0, |s| closest_param(&self.splines[s], mid, None));
+            let spline_pos = self
+                .race_spline
+                .map_or(0.0, |s| closest_param(&self.splines[s], mid, None));
             let idx = self.gates.len();
             self.items[l].gate = Some(idx);
             self.items[r].gate = Some(idx);
@@ -364,10 +492,24 @@ impl ItemWorld {
     }
 
     /// `CSmackableManager::AddSmackable`: creates a body of `type_id` at `world`.
-    pub fn add_smackable_from_item(&mut self, type_id: u32, world: Mat4, _w6: bool, item: Option<usize>, temporary: bool) -> usize {
+    pub fn add_smackable_from_item(
+        &mut self,
+        type_id: u32,
+        world: Mat4,
+        _w6: bool,
+        item: Option<usize>,
+        temporary: bool,
+    ) -> usize {
         let def = smackdefs::SMACKABLES[type_id as usize];
         let info = self.model("smackables", &format!("{}.xgm", def.name));
-        let (center, half) = if info.loaded { ((info.bbox_min + info.bbox_max) * 0.5, (info.bbox_max - info.bbox_min) * 0.5) } else { (Vec3::ZERO, Vec3::splat(1.0)) };
+        let (center, half) = if info.loaded {
+            (
+                (info.bbox_min + info.bbox_max) * 0.5,
+                (info.bbox_max - info.bbox_min) * 0.5,
+            )
+        } else {
+            (Vec3::ZERO, Vec3::splat(1.0))
+        };
         let fixed = item.map_or(false, |i| {
             let helper = &self.records[self.items.get(i).map_or(0, |it| it.record)].helper;
             envobjs::env_object_for_helper(helper).map_or(false, |e| ENV_OBJECTS[e].w6)
@@ -429,7 +571,11 @@ impl ItemWorld {
             };
             let r = self.model("envobjects", model).radius;
             self.items[i].kind = kind;
-            self.items[i].radius = if r > 0.0 { r } else { pickup_model_radius(kind) };
+            self.items[i].radius = if r > 0.0 {
+                r
+            } else {
+                pickup_model_radius(kind)
+            };
         }
     }
 
@@ -463,7 +609,13 @@ impl ItemWorld {
         ev
     }
 
-    fn update_pickups(&mut self, dt: f32, k: &KartState, ev: &mut Vec<ItemEvent>, boost_now: &mut bool) {
+    fn update_pickups(
+        &mut self,
+        dt: f32,
+        k: &KartState,
+        ev: &mut Vec<ItemEvent>,
+        boost_now: &mut bool,
+    ) {
         for idx in 0..self.items.len() {
             let (kind, pos, active, picked) = {
                 let it = &self.items[idx];
@@ -479,7 +631,13 @@ impl ItemWorld {
             if !active {
                 continue;
             }
-            let is_pickup = !matches!(kind, ItemKind::Smackable | ItemKind::SlalomPost | ItemKind::Unknown | ItemKind::SpecialMarker);
+            let is_pickup = !matches!(
+                kind,
+                ItemKind::Smackable
+                    | ItemKind::SlalomPost
+                    | ItemKind::Unknown
+                    | ItemKind::SpecialMarker
+            );
             if !is_pickup {
                 continue;
             }
@@ -497,19 +655,29 @@ impl ItemWorld {
                 }
             }
             let r = PICKUP_RADIUS + self.items[idx].radius;
-            let r = if let ItemKind::AiHotspot { .. } = kind { self.items[idx].radius + PICKUP_RADIUS } else { r };
+            let r = if let ItemKind::AiHotspot { .. } = kind {
+                self.items[idx].radius + PICKUP_RADIUS
+            } else {
+                r
+            };
             if (k.pos - pos).length_squared() > r * r {
                 continue;
             }
             match kind {
                 ItemKind::Coin => {
                     self.pick(idx);
-                    ev.push(ItemEvent::CoinCollected { item: idx, value: if k.coin_doubler { 2 } else { 1 } });
+                    ev.push(ItemEvent::CoinCollected {
+                        item: idx,
+                        value: if k.coin_doubler { 2 } else { 1 },
+                    });
                 }
                 ItemKind::MegaCoin => {
                     if k.has_player {
                         self.pick(idx);
-                        ev.push(ItemEvent::MegaCoinCollected { item: idx, value: MEGA_COIN_VALUE * if k.coin_doubler { 2 } else { 1 } });
+                        ev.push(ItemEvent::MegaCoinCollected {
+                            item: idx,
+                            value: MEGA_COIN_VALUE * if k.coin_doubler { 2 } else { 1 },
+                        });
                     }
                 }
                 ItemKind::Gem => {
@@ -523,25 +691,38 @@ impl ItemWorld {
                         self.pick(idx);
                         let first = !self.first_giftbox_done;
                         self.first_giftbox_done = true;
-                        ev.push(ItemEvent::GiftBoxCollected { item: idx, first_of_race: first });
+                        ev.push(ItemEvent::GiftBoxCollected {
+                            item: idx,
+                            first_of_race: first,
+                        });
                     }
                 }
                 ItemKind::SeedToken { fruit } => {
                     if k.has_player {
                         self.pick(idx);
                         if self.coin_state >= 2 {
-                            ev.push(ItemEvent::TokenCoin { item: idx, value: if k.coin_doubler { 2 } else { 1 } });
+                            ev.push(ItemEvent::TokenCoin {
+                                item: idx,
+                                value: if k.coin_doubler { 2 } else { 1 },
+                            });
                         } else {
                             self.fruit_count += 1;
                             // below state 2 the token is gone at once (no fly-to-kart)
                             self.items[idx].active = false;
                             let mut goal = false;
-                            if self.token_goal.map_or(false, |g| self.fruit_count >= g) && self.coin_state == 0 {
+                            if self.token_goal.map_or(false, |g| self.fruit_count >= g)
+                                && self.coin_state == 0
+                            {
                                 self.coin_state = 1; // ShowCoins
                                 self.coin_timer = 0.0;
                                 goal = true;
                             }
-                            ev.push(ItemEvent::TokenCollected { item: idx, fruit, count: self.fruit_count, goal_reached: goal });
+                            ev.push(ItemEvent::TokenCollected {
+                                item: idx,
+                                fruit,
+                                count: self.fruit_count,
+                                goal_reached: goal,
+                            });
                         }
                     }
                 }
@@ -549,13 +730,19 @@ impl ItemWorld {
                     if k.has_player {
                         self.pick(idx);
                         self.fruit_count += 1;
-                        ev.push(ItemEvent::TokenLargeCollected { item: idx, count: self.fruit_count });
+                        ev.push(ItemEvent::TokenLargeCollected {
+                            item: idx,
+                            count: self.fruit_count,
+                        });
                     }
                 }
                 ItemKind::BoostPad => {
                     // never consumed: the flag is set while the kart overlaps the pad
                     *boost_now = true;
-                    ev.push(ItemEvent::BoostPadHit { item: idx, rising: !self.boost_last });
+                    ev.push(ItemEvent::BoostPadHit {
+                        item: idx,
+                        rising: !self.boost_last,
+                    });
                 }
                 ItemKind::AiHotspot { size } => {
                     self.items[idx].active = false; // consumed by the first AI that takes it (SetHotspotTarget accepts)
@@ -597,7 +784,10 @@ impl ItemWorld {
             if self.smackables[i].ability_owner.is_some() {
                 continue;
             }
-            let Some(c) = smackables::kart_contact(&self.smackables[i], k.pos, k.vel, k.radius) else { continue };
+            let Some(c) = smackables::kart_contact(&self.smackables[i], k.pos, k.vel, k.radius)
+            else {
+                continue;
+            };
             if c.closing_speed <= 0.0 {
                 continue;
             }
@@ -610,12 +800,22 @@ impl ItemWorld {
             }
             if !fixed {
                 // the body takes the opposite momentum
-                let push = -c.normal * (c.closing_speed * (1.0 + def.restitution) * k.mass / (k.mass + def.mass));
+                let push = -c.normal
+                    * (c.closing_speed * (1.0 + def.restitution) * k.mass / (k.mass + def.mass));
                 self.smackables[i].vel += push;
             }
             let smashed = self.smackables[i].should_smash();
             let item = self.smackables[i].item;
-            ev.push(ItemEvent::SmackableHit { item: item.unwrap_or(usize::MAX), type_id: def_type(&self.smackables[i]), impact: mag, smashed, kart_dv: dv, bounty: def.bounty, index: i, kart_pos: k.pos });
+            ev.push(ItemEvent::SmackableHit {
+                item: item.unwrap_or(usize::MAX),
+                type_id: def_type(&self.smackables[i]),
+                impact: mag,
+                smashed,
+                kart_dv: dv,
+                bounty: def.bounty,
+                index: i,
+                kart_pos: k.pos,
+            });
             if smashed {
                 smash.push(i);
             }
@@ -627,7 +827,11 @@ impl ItemWorld {
         for i in 0..self.smackables.len() {
             let s = &mut self.smackables[i];
             s.age += dt;
-            if s.state != SmackState::Active || s.fixed || s.asleep || (s.vel == Vec3::ZERO && s.ang_vel == Vec3::ZERO) {
+            if s.state != SmackState::Active
+                || s.fixed
+                || s.asleep
+                || (s.vel == Vec3::ZERO && s.ang_vel == Vec3::ZERO)
+            {
                 continue;
             }
             if !s.no_gravity {
@@ -651,7 +855,10 @@ impl ItemWorld {
         }
         // temporary debris far from the kart is removed (GetSpawnUnspawn: UNRESOLVED radius; 150 m here)
         for s in self.smackables.iter_mut() {
-            if s.temporary && s.state == SmackState::Active && (s.world.w_axis.truncate() - k.pos).length_squared() > 150.0 * 150.0 {
+            if s.temporary
+                && s.state == SmackState::Active
+                && (s.world.w_axis.truncate() - k.pos).length_squared() > 150.0 * 150.0
+            {
                 s.state = SmackState::Smashed;
             }
         }
@@ -669,29 +876,53 @@ impl ItemWorld {
         let mm = parent.model_matrix();
         let mut frags = 0;
         for (name, pos) in info.nodes.clone() {
-            let Some(t) = smackable_type_from_name(&name) else { continue };
+            let Some(t) = smackable_type_from_name(&name) else {
+                continue;
+            };
             // permanent cap / temporary cap (AddSmackable): debris counts against the 40 temporary slots, oldest is dropped first
-            let live_tmp = self.smackables.iter().filter(|s| s.temporary && s.state == SmackState::Active).count();
+            let live_tmp = self
+                .smackables
+                .iter()
+                .filter(|s| s.temporary && s.state == SmackState::Active)
+                .count();
             if live_tmp >= smackables::MAX_TEMPORARY {
-                if let Some(old) = self.smackables.iter_mut().filter(|s| s.temporary && s.state == SmackState::Active).max_by(|a, b| a.age.total_cmp(&b.age)) {
+                if let Some(old) = self
+                    .smackables
+                    .iter_mut()
+                    .filter(|s| s.temporary && s.state == SmackState::Active)
+                    .max_by(|a, b| a.age.total_cmp(&b.age))
+                {
                     old.state = SmackState::Smashed;
                 }
             }
             let wp = mm.transform_point3(pos);
-            let basis = Mat4::from_cols(parent.world.x_axis, parent.world.y_axis, parent.world.z_axis, wp.extend(1.0));
+            let basis = Mat4::from_cols(
+                parent.world.x_axis,
+                parent.world.y_axis,
+                parent.world.z_axis,
+                wp.extend(1.0),
+            );
             let fi = self.add_smackable_from_item(t, basis, false, None, true);
             let r = wp - parent.world.w_axis.truncate();
             self.smackables[fi].state = SmackState::Active;
-            self.smackables[fi].vel = smackables::fragment_velocity(parent.vel, parent.ang_vel, r, dt);
+            self.smackables[fi].vel =
+                smackables::fragment_velocity(parent.vel, parent.ang_vel, r, dt);
             frags += 1;
         }
         let pos = parent.center();
         let expl = parent.explosion_override.unwrap_or(def.explosion);
         if expl > 0.0 {
-            ev.push(ItemEvent::Explosion { pos, strength: expl });
+            ev.push(ItemEvent::Explosion {
+                pos,
+                strength: expl,
+            });
             for j in 0..self.smackables.len() {
                 let sj = &self.smackables[j];
-                if j == i || sj.state != SmackState::Active || sj.fixed || (0x6d..=0x7c).contains(&sj.type_id) {
+                if j == i
+                    || sj.state != SmackState::Active
+                    || sj.fixed
+                    || (0x6d..=0x7c).contains(&sj.type_id)
+                {
                     continue;
                 }
                 if let Some(v) = smackables::explosion_velocity(expl, sj.center() - pos) {
@@ -702,7 +933,13 @@ impl ItemWorld {
         if parent.type_id == 89 {
             ev.push(ItemEvent::PowerBoxSmashed { pos });
         }
-        ev.push(ItemEvent::SmackableSmashed { item: parent.item, type_id: parent.type_id, pos, fragments: frags, explosion: expl });
+        ev.push(ItemEvent::SmackableSmashed {
+            item: parent.item,
+            type_id: parent.type_id,
+            pos,
+            fragments: frags,
+            explosion: expl,
+        });
     }
 
     fn update_gates(&mut self, k: &KartState, ev: &mut Vec<ItemEvent>) {
@@ -712,7 +949,11 @@ impl ItemWorld {
         let progress = match (k.progress, self.race_spline) {
             (Some(p), _) => p,
             (None, Some(s)) => {
-                let hint = if self.kart_progress > 0.0 { Some(self.kart_progress) } else { None };
+                let hint = if self.kart_progress > 0.0 {
+                    Some(self.kart_progress)
+                } else {
+                    None
+                };
                 let p = closest_param(&self.splines[s], k.pos, hint);
                 self.kart_progress = p;
                 p
@@ -756,7 +997,11 @@ impl ItemWorld {
         let rows_half = gate.rows as f32 * 0.5 * gate.row_spacing;
         let ofs = (k.pos - centre).dot(right.normalize_or_zero());
         // lateral clamp so the wall stays on the road (widths are positive here; see slalom.rs UNRESOLVED about the left edge)
-        let lat = if ofs > 0.0 { ofs.min(sp.right_width(t) - rows_half) } else { ofs.max(-(sp.left_width(t) - rows_half)) };
+        let lat = if ofs > 0.0 {
+            ofs.min(sp.right_width(t) - rows_half)
+        } else {
+            ofs.max(-(sp.left_width(t) - rows_half))
+        };
         for (_, _, lateral, forward) in slalom::wall_offsets(&gate) {
             let mut p = centre + right * lat + right * lateral + fwd * forward;
             let mut ok = false;
@@ -783,15 +1028,37 @@ impl ItemWorld {
         for it in &self.items {
             let t = self.time;
             let (model, extra): (Option<String>, Mat4) = match it.kind {
-                ItemKind::Coin => (Some("envobjects/coin.xgm".into()), Mat4::from_rotation_y(3.0 * std::f32::consts::PI * t + it.phase)),
-                ItemKind::MegaCoin => (Some("envobjects/megacoin.xgm".into()), Mat4::from_rotation_y(3.0 * std::f32::consts::PI * t + it.phase)),
-                ItemKind::Gem => (Some("envobjects/diamond.xgm".into()), Mat4::from_rotation_y(3.0 * std::f32::consts::PI * t + it.phase)),
-                ItemKind::GiftBox => (Some("envobjects/giftbox.xgm".into()), Mat4::from_rotation_y(1.5 * std::f32::consts::PI * t + it.phase)),
+                ItemKind::Coin => (
+                    Some("envobjects/coin.xgm".into()),
+                    Mat4::from_rotation_y(3.0 * std::f32::consts::PI * t + it.phase),
+                ),
+                ItemKind::MegaCoin => (
+                    Some("envobjects/megacoin.xgm".into()),
+                    Mat4::from_rotation_y(3.0 * std::f32::consts::PI * t + it.phase),
+                ),
+                ItemKind::Gem => (
+                    Some("envobjects/diamond.xgm".into()),
+                    Mat4::from_rotation_y(3.0 * std::f32::consts::PI * t + it.phase),
+                ),
+                ItemKind::GiftBox => (
+                    Some("envobjects/giftbox.xgm".into()),
+                    Mat4::from_rotation_y(1.5 * std::f32::consts::PI * t + it.phase),
+                ),
                 ItemKind::SeedToken { fruit } => {
-                    let m = if self.coin_state >= 2 { "coin".to_string() } else { fruit_model(fruit).to_string() };
-                    (Some(format!("envobjects/{m}.xgm")), Mat4::from_rotation_y(1.5 * std::f32::consts::PI * t + it.phase))
+                    let m = if self.coin_state >= 2 {
+                        "coin".to_string()
+                    } else {
+                        fruit_model(fruit).to_string()
+                    };
+                    (
+                        Some(format!("envobjects/{m}.xgm")),
+                        Mat4::from_rotation_y(1.5 * std::f32::consts::PI * t + it.phase),
+                    )
                 }
-                ItemKind::SeedTokenLarge => (Some("envobjects/fruit_banana.xgm".into()), Mat4::from_rotation_y(3.0 * std::f32::consts::PI * t + it.phase)),
+                ItemKind::SeedTokenLarge => (
+                    Some("envobjects/fruit_banana.xgm".into()),
+                    Mat4::from_rotation_y(3.0 * std::f32::consts::PI * t + it.phase),
+                ),
                 ItemKind::BoostPad => (Some("envobjects/boost_pad.xgm".into()), Mat4::IDENTITY),
                 _ => (None, Mat4::IDENTITY),
             };
@@ -802,7 +1069,11 @@ impl ItemWorld {
                         let s = (1.0 - it.pick_timer / PICK_ANIM_TIME).clamp(0.0, 1.0);
                         world = it.world * extra * Mat4::from_scale(Vec3::splat(s));
                     }
-                    out.push(DrawInstance { model, world, tint: white });
+                    out.push(DrawInstance {
+                        model,
+                        world,
+                        tint: white,
+                    });
                 }
             }
         }
@@ -810,7 +1081,11 @@ impl ItemWorld {
             if s.state == SmackState::Smashed {
                 continue;
             }
-            out.push(DrawInstance { model: format!("smackables/{}.xgm", s.def().name.to_ascii_lowercase()), world: s.model_matrix(), tint: white });
+            out.push(DrawInstance {
+                model: format!("smackables/{}.xgm", s.def().name.to_ascii_lowercase()),
+                world: s.model_matrix(),
+                tint: white,
+            });
         }
         out
     }
@@ -839,14 +1114,23 @@ impl ItemWorld {
                     }
                     add(&mut names, "envobjects", "coin.xgm".into());
                 }
-                ItemKind::SeedTokenLarge => add(&mut names, "envobjects", "fruit_banana.xgm".into()),
+                ItemKind::SeedTokenLarge => {
+                    add(&mut names, "envobjects", "fruit_banana.xgm".into())
+                }
                 ItemKind::BoostPad => add(&mut names, "envobjects", "boost_pad.xgm".into()),
                 _ => {}
             }
         }
         let types: Vec<u32> = self.smackables.iter().map(|s| s.type_id).collect();
         for t in types {
-            add(&mut names, "smackables", format!("{}.xgm", smackdefs::SMACKABLES[t as usize].name.to_ascii_lowercase()));
+            add(
+                &mut names,
+                "smackables",
+                format!(
+                    "{}.xgm",
+                    smackdefs::SMACKABLES[t as usize].name.to_ascii_lowercase()
+                ),
+            );
         }
         // fragments of every smackable model
         let frag_models: Vec<String> = names
@@ -854,7 +1138,11 @@ impl ItemWorld {
             .filter(|(s, _)| s == "smackables")
             .flat_map(|(_, f)| {
                 let info = self.model("smackables", f);
-                info.nodes.iter().filter_map(|(n, _)| smackable_type_from_name(n)).map(|t| smackdefs::SMACKABLES[t as usize].name.to_ascii_lowercase()).collect::<Vec<_>>()
+                info.nodes
+                    .iter()
+                    .filter_map(|(n, _)| smackable_type_from_name(n))
+                    .map(|t| smackdefs::SMACKABLES[t as usize].name.to_ascii_lowercase())
+                    .collect::<Vec<_>>()
             })
             .collect();
         for f in frag_models {
@@ -864,7 +1152,10 @@ impl ItemWorld {
             .into_iter()
             .map(|(sub, f)| {
                 let info = self.model(&sub, &f);
-                ModelNeed { model: format!("{sub}/{f}"), textures: info.textures }
+                ModelNeed {
+                    model: format!("{sub}/{f}"),
+                    textures: info.textures,
+                }
             })
             .collect()
     }
@@ -891,11 +1182,17 @@ impl Smackable {
 
 /// `GetSmackableTypeFromHelperName @001d9a20`: hash match first, then case-insensitive substring; here the exact name, then substring.
 pub fn smackable_type_from_name(name: &str) -> Option<u32> {
-    if let Some(i) = smackdefs::SMACKABLES.iter().position(|d| d.name.eq_ignore_ascii_case(name)) {
+    if let Some(i) = smackdefs::SMACKABLES
+        .iter()
+        .position(|d| d.name.eq_ignore_ascii_case(name))
+    {
         return Some(i as u32);
     }
     let l = name.to_ascii_lowercase();
-    smackdefs::SMACKABLES.iter().position(|d| l.contains(&d.name.to_ascii_lowercase())).map(|i| i as u32)
+    smackdefs::SMACKABLES
+        .iter()
+        .position(|d| l.contains(&d.name.to_ascii_lowercase()))
+        .map(|i| i as u32)
 }
 
 /// Half-diagonal radii of the pickup models (`CXGSModel+0xCC`), measured from the shipped .xgm files; used when no assets folder is available.
@@ -940,7 +1237,10 @@ pub fn closest_param(sp: &CSpline, p: Vec3, hint: Option<f32>) -> f32 {
         return 0.0;
     }
     let (lo, hi) = match hint {
-        Some(h) => ((h as i64 - 40).max(0) as usize, ((h as i64 + 40) as usize).min(n - 2)),
+        Some(h) => (
+            (h as i64 - 40).max(0) as usize,
+            ((h as i64 + 40) as usize).min(n - 2),
+        ),
         None => (0, n - 2),
     };
     let mut best = (f32::MAX, 0.0f32);
@@ -1000,6 +1300,9 @@ impl ItemWorld {
     pub fn smackable_model_need(&mut self, name: &str) -> ModelNeed {
         let f = format!("{}.xgm", name.to_ascii_lowercase());
         let info = self.model("smackables", &f);
-        ModelNeed { model: format!("smackables/{f}"), textures: info.textures }
+        ModelNeed {
+            model: format!("smackables/{f}"),
+            textures: info.textures,
+        }
     }
 }

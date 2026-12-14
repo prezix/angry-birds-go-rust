@@ -75,7 +75,11 @@ pub struct Key {
 
 impl Key {
     fn trs(&self) -> Trs {
-        Trs { scale: self.scale, rot: self.rot, pos: self.pos }
+        Trs {
+            scale: self.scale,
+            rot: self.rot,
+            pos: self.pos,
+        }
     }
 }
 
@@ -134,12 +138,22 @@ impl HierNode {
         let mut m = [0f32; 16];
         for (i, v) in m.iter_mut().enumerate() {
             let o = 4 + i * 4;
-            *v = f32::from_le_bytes([self.raw[o], self.raw[o + 1], self.raw[o + 2], self.raw[o + 3]]);
+            *v = f32::from_le_bytes([
+                self.raw[o],
+                self.raw[o + 1],
+                self.raw[o + 2],
+                self.raw[o + 3],
+            ]);
         }
         m
     }
     pub fn tail(&self) -> [u8; 4] {
-        [self.raw[0x44], self.raw[0x45], self.raw[0x46], self.raw[0x47]]
+        [
+            self.raw[0x44],
+            self.raw[0x45],
+            self.raw[0x46],
+            self.raw[0x47],
+        ]
     }
 }
 
@@ -214,7 +228,9 @@ pub struct Anim {
 }
 
 fn u16_at(d: &[u8], at: usize) -> Result<u16, String> {
-    d.get(at..at + 2).map(|b| u16::from_le_bytes([b[0], b[1]])).ok_or_else(|| format!("xga: read past end at 0x{at:X}"))
+    d.get(at..at + 2)
+        .map(|b| u16::from_le_bytes([b[0], b[1]]))
+        .ok_or_else(|| format!("xga: read past end at 0x{at:X}"))
 }
 fn u32_at(d: &[u8], at: usize) -> Result<u32, String> {
     d.get(at..at + 4)
@@ -271,7 +287,9 @@ pub fn parse(d: &[u8]) -> Result<Anim, String> {
     }
     let format_version = u32_at(d, 12)?;
     if !(FORMAT_V26..=0x0101_0128).contains(&format_version) {
-        return Err(format!("xga: unsupported format version 0x{format_version:08X}"));
+        return Err(format!(
+            "xga: unsupported format version 0x{format_version:08X}"
+        ));
     }
     // loader table entries 9..=11 all use LoadAnimBlock_04 (negates rotation xyz); the physique block is _04 (negates) for
     // 0x26 and _06 (does not) for 0x27 / 0x28
@@ -302,7 +320,11 @@ pub fn parse(d: &[u8]) -> Result<Anim, String> {
     let mut ended = false;
 
     // Close the current group: attach names, push, start the next one.
-    fn close(anim: &mut Anim, group: &mut Group, names: &mut Vec<(u16, String)>) -> Result<(), String> {
+    fn close(
+        anim: &mut Anim,
+        group: &mut Group,
+        names: &mut Vec<(u16, String)>,
+    ) -> Result<(), String> {
         if let Some(ts) = group.track_set.as_mut() {
             if !names.is_empty() {
                 if names.len() != ts.tracks.len() {
@@ -336,13 +358,20 @@ pub fn parse(d: &[u8]) -> Result<Anim, String> {
             return Err(format!("xga: bad chunk size 0x{size:X} at 0x{at:X}"));
         }
         let id = (id_full & 0xFFFF) as u16;
-        let cref = ChunkRef { id, id_high: (id_full >> 16) as u16, offset: at, size };
+        let cref = ChunkRef {
+            id,
+            id_high: (id_full >> 16) as u16,
+            offset: at,
+            size,
+        };
         let data = &d[at + 8..at + size];
         anim.chunks.push(cref.clone());
         group.chunks.push(cref);
         match id {
             0x1F => {
-                anim.ext = (0..data.len() / 4).map(|i| u32_at(data, i * 4)).collect::<Result<_, _>>()?;
+                anim.ext = (0..data.len() / 4)
+                    .map(|i| u32_at(data, i * 4))
+                    .collect::<Result<_, _>>()?;
                 if anim.ext.len() >= 4 {
                     anim.fps = f32::from_bits(anim.ext[2]);
                     anim.key_stride = f32::from_bits(anim.ext[3]);
@@ -357,17 +386,32 @@ pub fn parse(d: &[u8]) -> Result<Anim, String> {
                 let frames = u32_at(data, 8)?;
                 let track_count = if id == 0x12 { 1 } else { u32_at(data, 0x10)? };
                 if storage != 1 && storage != 2 && storage != 4 {
-                    return Err(format!("xga: unsupported storage type {storage} in chunk 0x{id:02X} at 0x{at:X}"));
+                    return Err(format!(
+                        "xga: unsupported storage type {storage} in chunk 0x{id:02X} at 0x{at:X}"
+                    ));
                 }
                 if storage == 2 && id == 0x12 {
-                    return Err("xga: storage type 2 in a 0x12 chunk is not used by any shipped file".into());
+                    return Err(
+                        "xga: storage type 2 in a 0x12 chunk is not used by any shipped file"
+                            .into(),
+                    );
                 }
                 let mut bone_map = Vec::new();
                 let mut track_headers = Vec::new();
                 if id == 0x1B {
-                    let want = 0x14 + track_count as usize * 4 + if storage == 2 { track_count as usize * 0x30 } else { 0 };
+                    let want = 0x14
+                        + track_count as usize * 4
+                        + if storage == 2 {
+                            track_count as usize * 0x30
+                        } else {
+                            0
+                        };
                     if data.len() != want {
-                        return Err(format!("xga: 0x1b size {} != expected {} at 0x{at:X}", data.len(), want));
+                        return Err(format!(
+                            "xga: 0x1b size {} != expected {} at 0x{at:X}",
+                            data.len(),
+                            want
+                        ));
                     }
                     for i in 0..track_count as usize {
                         bone_map.push(u32_at(data, 0x14 + i * 4)?);
@@ -375,7 +419,9 @@ pub fn parse(d: &[u8]) -> Result<Anim, String> {
                     if storage == 2 {
                         let base = 0x14 + track_count as usize * 4;
                         for t in 0..track_count as usize {
-                            let words = (0..12).map(|w| u32_at(data, base + t * 0x30 + w * 4)).collect::<Result<Vec<_>, _>>()?;
+                            let words = (0..12)
+                                .map(|w| u32_at(data, base + t * 0x30 + w * 4))
+                                .collect::<Result<Vec<_>, _>>()?;
                             track_headers.push(words);
                         }
                     }
@@ -383,7 +429,10 @@ pub fn parse(d: &[u8]) -> Result<Anim, String> {
                     return Err(format!("xga: 0x12 size {} != 0x14 at 0x{at:X}", data.len()));
                 }
                 if let Some(old) = pending.take() {
-                    return Err(format!("xga: header chunk 0x{:02X} without block before chunk at 0x{at:X}", old.chunk_kind));
+                    return Err(format!(
+                        "xga: header chunk 0x{:02X} without block before chunk at 0x{at:X}",
+                        old.chunk_kind
+                    ));
                 }
                 pending = Some(PendingSet {
                     chunk_kind: id,
@@ -396,9 +445,14 @@ pub fn parse(d: &[u8]) -> Result<Anim, String> {
                 });
             }
             0x13 | 0x1C => {
-                let p = pending.take().ok_or_else(|| format!("xga: block chunk 0x{id:02X} at 0x{at:X} without header"))?;
+                let p = pending.take().ok_or_else(|| {
+                    format!("xga: block chunk 0x{id:02X} at 0x{at:X} without header")
+                })?;
                 if (id == 0x13) != (p.chunk_kind == 0x12) {
-                    return Err(format!("xga: block 0x{id:02X} does not match header 0x{:02X}", p.chunk_kind));
+                    return Err(format!(
+                        "xga: block 0x{id:02X} does not match header 0x{:02X}",
+                        p.chunk_kind
+                    ));
                 }
                 let neg = id == 0x13 || negate_quat;
                 let mut tracks: Vec<Track> = Vec::new();
@@ -427,7 +481,10 @@ pub fn parse(d: &[u8]) -> Result<Anim, String> {
                     }
                     let total: u32 = tracks.iter().map(|t| t.keys.len() as u32).sum();
                     if total != p.count {
-                        return Err(format!("xga: key total {total} != header count {}", p.count));
+                        return Err(format!(
+                            "xga: key total {total} != header count {}",
+                            p.count
+                        ));
                     }
                 } else {
                     let samples = p.count as usize;
@@ -449,10 +506,16 @@ pub fn parse(d: &[u8]) -> Result<Anim, String> {
                     }
                 }
                 if o != data.len() {
-                    return Err(format!("xga: block 0x{id:02X} at 0x{at:X} used {o} of {} payload bytes", data.len()));
+                    return Err(format!(
+                        "xga: block 0x{id:02X} at 0x{at:X} used {o} of {} payload bytes",
+                        data.len()
+                    ));
                 }
                 if group.track_set.is_some() {
-                    return Err(format!("xga: second track set inside group {}", group.index));
+                    return Err(format!(
+                        "xga: second track set inside group {}",
+                        group.index
+                    ));
                 }
                 group.track_set = Some(TrackSet {
                     chunk_kind: p.chunk_kind,
@@ -487,7 +550,11 @@ pub fn parse(d: &[u8]) -> Result<Anim, String> {
                     node_count: n as u16,
                     aux16: u16_at(data, 2)?,
                     aux32: u32_at(data, 4)?,
-                    nodes: (0..n).map(|i| HierNode { raw: data[8 + i * 0x48..8 + (i + 1) * 0x48].to_vec() }).collect(),
+                    nodes: (0..n)
+                        .map(|i| HierNode {
+                            raw: data[8 + i * 0x48..8 + (i + 1) * 0x48].to_vec(),
+                        })
+                        .collect(),
                 });
             }
             0x22 => {
@@ -503,7 +570,10 @@ pub fn parse(d: &[u8]) -> Result<Anim, String> {
                 });
             }
             0x23 => {
-                let h = anim.helpers.last_mut().ok_or("xga: helper block before helper header")?;
+                let h = anim
+                    .helpers
+                    .last_mut()
+                    .ok_or("xga: helper block before helper header")?;
                 if data.len() < 8 {
                     return Err("xga: helper block too small".into());
                 }
@@ -514,13 +584,22 @@ pub fn parse(d: &[u8]) -> Result<Anim, String> {
                 }
                 let mut o = 8;
                 let v3 = |o: &mut usize| -> Result<[f32; 3], String> {
-                    let r = [f32_at(data, *o)?, f32_at(data, *o + 4)?, f32_at(data, *o + 8)?];
+                    let r = [
+                        f32_at(data, *o)?,
+                        f32_at(data, *o + 4)?,
+                        f32_at(data, *o + 8)?,
+                    ];
                     *o += 12;
                     Ok(r)
                 };
                 let pos = if fp { Some(v3(&mut o)?) } else { None };
                 let rot = if fr {
-                    let r = [-f32_at(data, o)?, -f32_at(data, o + 4)?, -f32_at(data, o + 8)?, f32_at(data, o + 12)?];
+                    let r = [
+                        -f32_at(data, o)?,
+                        -f32_at(data, o + 4)?,
+                        -f32_at(data, o + 8)?,
+                        f32_at(data, o + 12)?,
+                    ];
                     o += 16;
                     Some(r)
                 } else {
@@ -529,7 +608,12 @@ pub fn parse(d: &[u8]) -> Result<Anim, String> {
                 let scale = if fs { Some(v3(&mut o)?) } else { None };
                 let index = u16_at(data, 0)?;
                 h.blocks += 1;
-                h.samples.push(HelperSample { index, pos, rot, scale });
+                h.samples.push(HelperSample {
+                    index,
+                    pos,
+                    rot,
+                    scale,
+                });
             }
             0x11 => {
                 close(&mut anim, &mut group, &mut names)?;
@@ -553,9 +637,15 @@ pub fn parse(d: &[u8]) -> Result<Anim, String> {
         close(&mut anim, &mut group, &mut names)?;
     }
     for h in &mut anim.helpers {
-        let mut merged: std::collections::BTreeMap<u16, HelperSample> = std::collections::BTreeMap::new();
+        let mut merged: std::collections::BTreeMap<u16, HelperSample> =
+            std::collections::BTreeMap::new();
         for s in h.samples.drain(..) {
-            let e = merged.entry(s.index).or_insert(HelperSample { index: s.index, pos: None, rot: None, scale: None });
+            let e = merged.entry(s.index).or_insert(HelperSample {
+                index: s.index,
+                pos: None,
+                rot: None,
+                scale: None,
+            });
             e.pos = e.pos.or(s.pos);
             e.rot = e.rot.or(s.rot);
             e.scale = e.scale.or(s.scale);
@@ -635,8 +725,15 @@ impl TrackSet {
 /// `XGSGenerateKeyFrameMatrixSimple`: lerp scale and translation; rotation is a shortest-path lerp, switching to a
 /// slerp when the 4D dot is below 0.99 (constant read from the binary). The result is not renormalised.
 pub fn lerp_keys(a: &Key, b: &Key, t: f32) -> Trs {
-    let l3 = |x: [f32; 3], y: [f32; 3]| [x[0] + t * (y[0] - x[0]), x[1] + t * (y[1] - x[1]), x[2] + t * (y[2] - x[2])];
-    let mut dot = a.rot[0] * b.rot[0] + a.rot[1] * b.rot[1] + a.rot[2] * b.rot[2] + a.rot[3] * b.rot[3];
+    let l3 = |x: [f32; 3], y: [f32; 3]| {
+        [
+            x[0] + t * (y[0] - x[0]),
+            x[1] + t * (y[1] - x[1]),
+            x[2] + t * (y[2] - x[2]),
+        ]
+    };
+    let mut dot =
+        a.rot[0] * b.rot[0] + a.rot[1] * b.rot[1] + a.rot[2] * b.rot[2] + a.rot[3] * b.rot[3];
     let mut sign = 1.0f32;
     if dot < 0.0 {
         dot = -dot;
@@ -655,7 +752,11 @@ pub fn lerp_keys(a: &Key, b: &Key, t: f32) -> Trs {
         a.rot[2] * wa + b.rot[2] * wb,
         a.rot[3] * wa + b.rot[3] * wb,
     ];
-    Trs { scale: l3(a.scale, b.scale), rot, pos: l3(a.pos, b.pos) }
+    Trs {
+        scale: l3(a.scale, b.scale),
+        rot,
+        pos: l3(a.pos, b.pos),
+    }
 }
 
 /// Minimal reader for the node-name (0x1e) and hierarchy (0x25) chunks of an `.xgm`, to cross-check an animation's
@@ -691,9 +792,21 @@ impl Trs {
     pub fn to_matrix(&self) -> [f32; 16] {
         let [x, y, z, w] = self.rot;
         let r = [
-            [1.0 - 2.0 * (y * y + z * z), 2.0 * (x * y + z * w), 2.0 * (z * x - y * w)],
-            [2.0 * (x * y - z * w), 1.0 - 2.0 * (z * z + x * x), 2.0 * (y * z + x * w)],
-            [2.0 * (z * x + y * w), 2.0 * (y * z - x * w), 1.0 - 2.0 * (x * x + y * y)],
+            [
+                1.0 - 2.0 * (y * y + z * z),
+                2.0 * (x * y + z * w),
+                2.0 * (z * x - y * w),
+            ],
+            [
+                2.0 * (x * y - z * w),
+                1.0 - 2.0 * (z * z + x * x),
+                2.0 * (y * z + x * w),
+            ],
+            [
+                2.0 * (z * x + y * w),
+                2.0 * (y * z - x * w),
+                1.0 - 2.0 * (x * x + y * y),
+            ],
         ];
         let mut m = [0f32; 16];
         for i in 0..3 {
@@ -721,7 +834,10 @@ pub mod scml {
 
     impl Element {
         pub fn attr(&self, key: &str) -> Option<&str> {
-            self.attrs.iter().find(|(k, _)| k == key).map(|(_, v)| v.as_str())
+            self.attrs
+                .iter()
+                .find(|(k, _)| k == key)
+                .map(|(_, v)| v.as_str())
         }
         pub fn num(&self, key: &str) -> Option<f64> {
             self.attr(key).and_then(|v| v.parse().ok())
@@ -756,7 +872,11 @@ pub mod scml {
                 if done.name != name.trim() {
                     return Err(format!("scml: </{}> closes <{}>", name.trim(), done.name));
                 }
-                stack.last_mut().ok_or("scml: unbalanced close tag")?.children.push(done);
+                stack
+                    .last_mut()
+                    .ok_or("scml: unbalanced close tag")?
+                    .children
+                    .push(done);
             } else {
                 let self_close = tag.ends_with('/');
                 let body = tag.trim_end_matches('/');
@@ -787,7 +907,9 @@ pub mod scml {
             return Err("scml: unclosed tag".into());
         }
         let mut root = stack.pop().unwrap();
-        root.children.pop().ok_or_else(|| "scml: empty document".to_string())
+        root.children
+            .pop()
+            .ok_or_else(|| "scml: empty document".to_string())
     }
 
     #[derive(Clone, Debug)]
@@ -866,7 +988,10 @@ pub mod scml {
                     name: f.attr("name").unwrap_or("").to_string(),
                     width: f.num("width").unwrap_or(0.0),
                     height: f.num("height").unwrap_or(0.0),
-                    pivot: (f.num("pivot_x").unwrap_or(0.0), f.num("pivot_y").unwrap_or(1.0)),
+                    pivot: (
+                        f.num("pivot_x").unwrap_or(0.0),
+                        f.num("pivot_y").unwrap_or(1.0),
+                    ),
                 });
             }
         }
@@ -922,7 +1047,10 @@ pub mod scml {
                     timelines,
                 });
             }
-            entities.push(Entity { name: e.attr("name").unwrap_or("").to_string(), animations });
+            entities.push(Entity {
+                name: e.attr("name").unwrap_or("").to_string(),
+                animations,
+            });
         }
         Ok(Scml { files, entities })
     }
@@ -945,7 +1073,12 @@ mod tests {
         let mut v = inv_dt.to_le_bytes().to_vec();
         v.extend_from_slice(&frame.to_le_bytes());
         v.extend_from_slice(&[0, 0]);
-        for f in [1.0f32, 1.0, 1.0].iter().chain(&rot).chain(&pos).chain(&[1.0f32, 1.0, 1.0]) {
+        for f in [1.0f32, 1.0, 1.0]
+            .iter()
+            .chain(&rot)
+            .chain(&pos)
+            .chain(&[1.0f32, 1.0, 1.0])
+        {
             v.extend_from_slice(&f.to_le_bytes());
         }
         assert_eq!(v.len(), KEY_SIZE);
@@ -957,7 +1090,20 @@ mod tests {
         let mut d = words(&[0x15, 0x18]);
         d.extend_from_slice(b"XGSM");
         d.extend(words(&[FORMAT_V26, 1, 0]));
-        d.extend(chunk(0x1F, &words(&[0, 0, 30.0f32.to_bits(), 1.0f32.to_bits(), 0, 0, 0, 0x0200_001C, 0])));
+        d.extend(chunk(
+            0x1F,
+            &words(&[
+                0,
+                0,
+                30.0f32.to_bits(),
+                1.0f32.to_bits(),
+                0,
+                0,
+                0,
+                0x0200_001C,
+                0,
+            ]),
+        ));
         let mut h = words(&[2, 2, 5, 0, 1, 0xAABBCCDD]);
         h.extend(words(&[0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0]));
         d.extend(chunk(0x1B, &h));
@@ -1025,19 +1171,27 @@ mod tests {
 <timeline id="0" name="t"><key id="0" spin="-1"><object folder="0" file="0" angle="0"/></key><key id="1" time="750"><object folder="0" file="0" angle="180"/></key></timeline></animation></entity></spriter_data>"#;
         let s = scml::parse(xml).unwrap();
         assert_eq!(s.entities[0].animations[0].length_ms, 1500);
-        assert_eq!(s.entities[0].animations[0].timelines[0].keys[1].time_ms, 750);
+        assert_eq!(
+            s.entities[0].animations[0].timelines[0].keys[1].time_ms,
+            750
+        );
         assert_eq!(s.files[0].name, "a.png");
     }
 
     /// Runs only when the extracted 2.9.2 assets are next to the repo.
     #[test]
     fn real_files_parse_when_present() {
-        let base = std::env::var("ABG_PAK").map(std::path::PathBuf::from).unwrap_or_else(|_| {
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../assets292/pak")
-        });
+        let base = std::env::var("ABG_PAK")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|_| {
+                std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../assets292/pak")
+            });
         let root = base.join("characters/animation/big_red");
         let Ok(rd) = std::fs::read_dir(&root) else {
-            eprintln!("skipped: {} not found (set ABG_PAK to the extracted pak directory)", root.display());
+            eprintln!(
+                "skipped: {} not found (set ABG_PAK to the extracted pak directory)",
+                root.display()
+            );
             return;
         };
         let mut n = 0;

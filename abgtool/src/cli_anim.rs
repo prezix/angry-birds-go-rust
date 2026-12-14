@@ -14,10 +14,13 @@ pub const USAGE: &str = "\
 pub fn dispatch(args: &[String]) -> Option<Result<(), String>> {
     let cmd = args.first()?.as_str();
     match cmd {
-        "anim-info" if args.len() == 2 || args.len() == 3 => {
-            Some(info(&args[1], args.get(2).and_then(|s| s.parse().ok()).unwrap_or(3)))
+        "anim-info" if args.len() == 2 || args.len() == 3 => Some(info(
+            &args[1],
+            args.get(2).and_then(|s| s.parse().ok()).unwrap_or(3),
+        )),
+        "anim-scan" if args.len() == 2 || args.len() == 3 => {
+            Some(scan(&args[1], args.get(2).map(String::as_str)))
         }
-        "anim-scan" if args.len() == 2 || args.len() == 3 => Some(scan(&args[1], args.get(2).map(String::as_str))),
         "anim-xref" if args.len() == 3 => Some(xref(&args[1], &args[2])),
         "anim-scml" if args.len() == 2 => Some(scml(&args[1])),
         "anim-sample" if args.len() == 5 => Some(sample(&args[1], &args[2], &args[3], &args[4])),
@@ -38,7 +41,11 @@ fn files_with_extension(root: &Path, ext: &str) -> Result<Vec<PathBuf>, String> 
             let path = item.map_err(|e| e.to_string())?.path();
             if path.is_dir() {
                 pending.push(path);
-            } else if path.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case(ext)) {
+            } else if path
+                .extension()
+                .and_then(|e| e.to_str())
+                .is_some_and(|e| e.eq_ignore_ascii_case(ext))
+            {
                 found.push(path);
             }
         }
@@ -77,14 +84,24 @@ fn info(path: &str, keys: usize) -> Result<(), String> {
         a.duration(),
         a.negate_quat
     );
-    println!("  ext header words: {}", a.ext.iter().map(|w| format!("{w:08X}")).collect::<Vec<_>>().join(" "));
+    println!(
+        "  ext header words: {}",
+        a.ext
+            .iter()
+            .map(|w| format!("{w:08X}"))
+            .collect::<Vec<_>>()
+            .join(" ")
+    );
     for g in &a.groups {
         println!(
             "  group {} name {:?} chunks {} hierarchy {}",
             g.index,
             g.name.as_deref().unwrap_or(""),
             g.chunks.len(),
-            g.hierarchy.as_ref().map(|h| h.node_count.to_string()).unwrap_or_else(|| "-".into())
+            g.hierarchy
+                .as_ref()
+                .map(|h| h.node_count.to_string())
+                .unwrap_or_else(|| "-".into())
         );
         let Some(ts) = &g.track_set else {
             println!("    no animation data");
@@ -100,7 +117,12 @@ fn info(path: &str, keys: usize) -> Result<(), String> {
             ts.tracks.len()
         );
         for (i, t) in ts.tracks.iter().enumerate() {
-            println!("    track {i:2} node {:2} {:<24} keys {}", t.node_index, t.name, t.keys.len());
+            println!(
+                "    track {i:2} node {:2} {:<24} keys {}",
+                t.node_index,
+                t.name,
+                t.keys.len()
+            );
             for k in t.keys.iter().take(keys) {
                 println!(
                     "        f{:<4} inv_dt {:<8.4} S[{:.4} {:.4} {:.4}] R[{:.5} {:.5} {:.5} {:.5}] T[{:.4} {:.4} {:.4}]",
@@ -112,9 +134,17 @@ fn info(path: &str, keys: usize) -> Result<(), String> {
     if !a.helpers.is_empty() {
         println!("  helpers ({}):", a.helpers.len());
         for h in &a.helpers {
-            println!("    {:<16} limit {} samples {}", h.name, h.limit, h.samples.len());
+            println!(
+                "    {:<16} limit {} samples {}",
+                h.name,
+                h.limit,
+                h.samples.len()
+            );
             for s in h.samples.iter().take(keys) {
-                println!("        idx {} pos {:?} rot {:?} scale {:?}", s.index, s.pos, s.rot, s.scale);
+                println!(
+                    "        idx {} pos {:?} rot {:?} scale {:?}",
+                    s.index, s.pos, s.rot, s.scale
+                );
             }
         }
     }
@@ -122,7 +152,13 @@ fn info(path: &str, keys: usize) -> Result<(), String> {
     for c in &a.chunks {
         *ids.entry(c.id).or_default() += 1;
     }
-    println!("  chunk ids: {}", ids.iter().map(|(k, v)| format!("0x{k:02X}x{v}")).collect::<Vec<_>>().join(" "));
+    println!(
+        "  chunk ids: {}",
+        ids.iter()
+            .map(|(k, v)| format!("0x{k:02X}x{v}"))
+            .collect::<Vec<_>>()
+            .join(" ")
+    );
     Ok(())
 }
 
@@ -133,14 +169,22 @@ fn sample(path: &str, group: &str, track: &str, t: &str) -> Result<(), String> {
     let t: f32 = t.parse().map_err(|_| "bad time")?;
     let s = a.sample(g, tr, t).ok_or("no such track")?;
     println!("frame {:.3}", a.frame_at(t));
-    println!("scale {:?}\nrot(xyzw) {:?}\npos {:?}", s.scale, s.rot, s.pos);
+    println!(
+        "scale {:?}\nrot(xyzw) {:?}\npos {:?}",
+        s.scale, s.rot, s.pos
+    );
     Ok(())
 }
 
 fn has_nan(ts: &TrackSet) -> bool {
     ts.tracks.iter().flat_map(|t| &t.keys).any(|k| {
         k.inv_dt.is_nan()
-            || k.scale.iter().chain(&k.rot).chain(&k.pos).chain(&k.tail).any(|v| !v.is_finite())
+            || k.scale
+                .iter()
+                .chain(&k.rot)
+                .chain(&k.pos)
+                .chain(&k.tail)
+                .any(|v| !v.is_finite())
     })
 }
 
@@ -151,7 +195,11 @@ pub fn validate(a: &Anim) -> Vec<String> {
         bad.push(format!("{} trailing bytes", a.trailing));
     }
     if a.ext.len() >= 9 && a.ext[1] as usize != a.helpers.len() {
-        bad.push(format!("ext helper count {} != {} helper headers", a.ext[1], a.helpers.len()));
+        bad.push(format!(
+            "ext helper count {} != {} helper headers",
+            a.ext[1],
+            a.helpers.len()
+        ));
     }
     if a.ext.len() >= 9 && (a.ext[0] != 0 || a.ext[6] != 0) {
         bad.push(format!("ext words 0 / 6 are {} / {}", a.ext[0], a.ext[6]));
@@ -159,19 +207,30 @@ pub fn validate(a: &Anim) -> Vec<String> {
     for g in &a.groups {
         let Some(ts) = &g.track_set else { continue };
         if ts.frames != a.frames {
-            bad.push(format!("group {} frames {} != {}", g.index, ts.frames, a.frames));
+            bad.push(format!(
+                "group {} frames {} != {}",
+                g.index, ts.frames, a.frames
+            ));
         }
         if has_nan(ts) {
             bad.push(format!("group {} has NaN/inf", g.index));
         }
         if let Some(h) = &g.hierarchy {
             if ts.chunk_kind == 0x1B && h.node_count as usize != ts.tracks.len() {
-                bad.push(format!("group {} hierarchy {} != tracks {}", g.index, h.node_count, ts.tracks.len()));
+                bad.push(format!(
+                    "group {} hierarchy {} != tracks {}",
+                    g.index,
+                    h.node_count,
+                    ts.tracks.len()
+                ));
             }
         }
         for (ti, t) in ts.tracks.iter().enumerate() {
             if t.node_index as usize != ti && ts.chunk_kind == 0x1B {
-                bad.push(format!("group {} track {ti} node index {}", g.index, t.node_index));
+                bad.push(format!(
+                    "group {} track {ti} node index {}",
+                    g.index, t.node_index
+                ));
             }
             if t.name.is_empty() {
                 bad.push(format!("group {} track {ti} has no name", g.index));
@@ -180,7 +239,10 @@ pub fn validate(a: &Anim) -> Vec<String> {
                 for (i, k) in t.keys.iter().enumerate() {
                     let want = ((i as f32 * a.key_stride) as i64).min(a.frames as i64);
                     if k.frame as i64 != want {
-                        bad.push(format!("group {} track {ti} sample {i} frame {} != {want}", g.index, k.frame));
+                        bad.push(format!(
+                            "group {} track {ti} sample {i} frame {} != {want}",
+                            g.index, k.frame
+                        ));
                         break;
                     }
                 }
@@ -188,26 +250,47 @@ pub fn validate(a: &Anim) -> Vec<String> {
                 for i in 0..t.keys.len() {
                     if i == 0 {
                         if t.keys[0].inv_dt != 0.0 || t.keys[0].frame != 0 {
-                            bad.push(format!("group {} track {ti} first key inv_dt {} frame {}", g.index, t.keys[0].inv_dt, t.keys[0].frame));
+                            bad.push(format!(
+                                "group {} track {ti} first key inv_dt {} frame {}",
+                                g.index, t.keys[0].inv_dt, t.keys[0].frame
+                            ));
                         }
                         continue;
                     }
                     let (p, k) = (&t.keys[i - 1], &t.keys[i]);
-                    if k.frame == p.frame && i + 1 == t.keys.len() && k.inv_dt == 0.0 && k.pos == p.pos && k.rot == p.rot && k.scale == p.scale {
+                    if k.frame == p.frame
+                        && i + 1 == t.keys.len()
+                        && k.inv_dt == 0.0
+                        && k.pos == p.pos
+                        && k.rot == p.rot
+                        && k.scale == p.scale
+                    {
                         continue;
                     }
                     if k.frame <= p.frame {
-                        bad.push(format!("group {} track {ti} key {i} frame {} not after {}", g.index, k.frame, p.frame));
+                        bad.push(format!(
+                            "group {} track {ti} key {i} frame {} not after {}",
+                            g.index, k.frame, p.frame
+                        ));
                         break;
                     }
                     let want = 1.0 / (k.frame - p.frame) as f32;
                     if (k.inv_dt - want).abs() > want * 1.0e-4 {
-                        bad.push(format!("group {} track {ti} key {i} inv_dt {} != 1/{}", g.index, k.inv_dt, k.frame - p.frame));
+                        bad.push(format!(
+                            "group {} track {ti} key {i} inv_dt {} != 1/{}",
+                            g.index,
+                            k.inv_dt,
+                            k.frame - p.frame
+                        ));
                         break;
                     }
                 }
                 if t.frame_map.len() != ts.frames as usize {
-                    bad.push(format!("group {} track {ti} map length {}", g.index, t.frame_map.len()));
+                    bad.push(format!(
+                        "group {} track {ti} map length {}",
+                        g.index,
+                        t.frame_map.len()
+                    ));
                 }
                 for (f, &m) in t.frame_map.iter().enumerate() {
                     let m = m as usize;
@@ -215,7 +298,11 @@ pub fn validate(a: &Anim) -> Vec<String> {
                         && t.keys[m].frame as usize <= f
                         && t.keys.get(m + 1).map_or(true, |n| n.frame as usize > f);
                     if !ok {
-                        bad.push(format!("group {} track {ti} frame {f} maps to key {m} (frames {:?})", g.index, t.keys.get(m).map(|k| k.frame)));
+                        bad.push(format!(
+                            "group {} track {ti} frame {f} maps to key {m} (frames {:?})",
+                            g.index,
+                            t.keys.get(m).map(|k| k.frame)
+                        ));
                         break;
                     }
                 }
@@ -259,8 +346,15 @@ pub fn validate(a: &Anim) -> Vec<String> {
         }
         if let Some(ts) = &g.track_set {
             for (ti, t) in ts.tracks.iter().enumerate() {
-                if let Some(k) = t.keys.iter().find(|k| ((k.rot.iter().map(|v| v * v).sum::<f32>()).sqrt() - 1.0).abs() > 0.01) {
-                    bad.push(format!("group {} track {ti} rotation length {} at frame {}", g.index, k.rot.iter().map(|v| v * v).sum::<f32>().sqrt(), k.frame));
+                if let Some(k) = t.keys.iter().find(|k| {
+                    ((k.rot.iter().map(|v| v * v).sum::<f32>()).sqrt() - 1.0).abs() > 0.01
+                }) {
+                    bad.push(format!(
+                        "group {} track {ti} rotation length {} at frame {}",
+                        g.index,
+                        k.rot.iter().map(|v| v * v).sum::<f32>().sqrt(),
+                        k.frame
+                    ));
                     break;
                 }
             }
@@ -268,7 +362,12 @@ pub fn validate(a: &Anim) -> Vec<String> {
     }
     for h in &a.helpers {
         if h.samples.iter().any(|s| {
-            s.pos.iter().flatten().chain(s.rot.iter().flatten()).chain(s.scale.iter().flatten()).any(|v| !v.is_finite())
+            s.pos
+                .iter()
+                .flatten()
+                .chain(s.rot.iter().flatten())
+                .chain(s.scale.iter().flatten())
+                .any(|v| !v.is_finite())
         }) {
             bad.push(format!("helper {} has NaN", h.name));
         }
@@ -279,9 +378,14 @@ pub fn validate(a: &Anim) -> Vec<String> {
 /// Compare an animation's track names (and hierarchy chunk) with a skeleton. Returns (names_equal, hierarchy_equal).
 fn compare_skeleton(a: &Anim, xgm: &[u8]) -> Result<(bool, bool), String> {
     let (names, hier) = anim::skeleton_of_xgm(xgm)?;
-    let g = a.groups.iter().find(|g| g.track_set.as_ref().is_some_and(|t| t.chunk_kind == 0x1B)).ok_or("no physique group")?;
+    let g = a
+        .groups
+        .iter()
+        .find(|g| g.track_set.as_ref().is_some_and(|t| t.chunk_kind == 0x1B))
+        .ok_or("no physique group")?;
     let ts = g.track_set.as_ref().unwrap();
-    let names_eq = ts.tracks.len() == names.len() && ts.tracks.iter().zip(&names).all(|(t, n)| &t.name == n);
+    let names_eq =
+        ts.tracks.len() == names.len() && ts.tracks.iter().zip(&names).all(|(t, n)| &t.name == n);
     let hier_eq = match (&g.hierarchy, hier.first()) {
         (Some(h), Some(x)) => {
             let nodes_ok = x.len() == 8 + h.nodes.len() * 0x48
@@ -302,7 +406,12 @@ fn xref(xga: &str, xgm: &str) -> Result<(), String> {
     let (names, _) = anim::skeleton_of_xgm(&m)?;
     let (ne, he) = compare_skeleton(&a, &m)?;
     println!("skeleton {} nodes, names equal index by index: {ne}, hierarchy node head/tail bytes identical: {he}", names.len());
-    if let Some(ts) = a.groups.iter().filter_map(|g| g.track_set.as_ref()).find(|t| t.chunk_kind == 0x1B) {
+    if let Some(ts) = a
+        .groups
+        .iter()
+        .filter_map(|g| g.track_set.as_ref())
+        .find(|t| t.chunk_kind == 0x1B)
+    {
         for (i, (t, n)) in ts.tracks.iter().zip(&names).enumerate() {
             if &t.name != n {
                 println!("  node {i}: track {:?} vs skeleton {:?}", t.name, n);
@@ -315,11 +424,13 @@ fn xref(xga: &str, xgm: &str) -> Result<(), String> {
 fn scan(dir: &str, models: Option<&str>) -> Result<(), String> {
     let files = files_with_extension(Path::new(dir), "xga")?;
     let (mut ok, mut failed, mut problems) = (0usize, 0usize, 0usize);
-    let (mut tracks, mut keys, mut helpers, mut samples, mut terminators) = (0usize, 0usize, 0usize, 0usize, 0usize);
+    let (mut tracks, mut keys, mut helpers, mut samples, mut terminators) =
+        (0usize, 0usize, 0usize, 0usize, 0usize);
     let mut storage: BTreeMap<(u16, u32), usize> = BTreeMap::new();
     let mut groups_hist: BTreeMap<usize, usize> = BTreeMap::new();
     let mut fps_hist: BTreeMap<String, usize> = BTreeMap::new();
-    let (mut xref_total, mut xref_names, mut xref_hier, mut xref_missing, mut xref_other) = (0usize, 0usize, 0usize, 0usize, 0usize);
+    let (mut xref_total, mut xref_names, mut xref_hier, mut xref_missing, mut xref_other) =
+        (0usize, 0usize, 0usize, 0usize, 0usize);
     let (mut env_found, mut env_total) = (0usize, 0usize);
     let mut helper_limits: BTreeMap<u32, usize> = BTreeMap::new();
     let mut helper_stats = (0usize, 0usize, 0usize, 0usize, 0usize);
@@ -349,11 +460,15 @@ fn scan(dir: &str, models: Option<&str>) -> Result<(), String> {
             println!("PROBLEM {}: {}", f.display(), bad.join("; "));
         }
         *groups_hist.entry(a.groups.len()).or_default() += 1;
-        *fps_hist.entry(format!("{} fps stride {}", a.fps, a.key_stride)).or_default() += 1;
+        *fps_hist
+            .entry(format!("{} fps stride {}", a.fps, a.key_stride))
+            .or_default() += 1;
         for g in &a.groups {
             if let Some(ts) = &g.track_set {
                 *storage.entry((ts.chunk_kind, ts.storage)).or_default() += 1;
-                *stride_hist.entry((ts.chunk_kind, ts.storage, a.key_stride as u32)).or_default() += 1;
+                *stride_hist
+                    .entry((ts.chunk_kind, ts.storage, a.key_stride as u32))
+                    .or_default() += 1;
                 tracks += ts.tracks.len();
                 keys += ts.tracks.iter().map(|t| t.keys.len()).sum::<usize>();
             }
@@ -366,7 +481,11 @@ fn scan(dir: &str, models: Option<&str>) -> Result<(), String> {
             helper_stats.1 += h.samples.iter().filter(|s| s.pos.is_some()).count();
             helper_stats.2 += h.samples.iter().filter(|s| s.rot.is_some()).count();
             helper_stats.3 += h.samples.iter().filter(|s| s.scale.is_some()).count();
-            helper_stats.4 += h.samples.iter().filter(|s| s.index as u32 >= h.limit).count();
+            helper_stats.4 += h
+                .samples
+                .iter()
+                .filter(|s| s.index as u32 >= h.limit)
+                .count();
         }
         samples += a.helpers.iter().map(|h| h.samples.len()).sum::<usize>();
         if !comps_is_character(f) {
@@ -374,21 +493,36 @@ fn scan(dir: &str, models: Option<&str>) -> Result<(), String> {
             env_found += hit;
             env_total += total;
             if hit != total {
-                println!("ENV {}: {hit} of {total} object names found in sibling models", f.display());
+                println!(
+                    "ENV {}: {hit} of {total} object names found in sibling models",
+                    f.display()
+                );
             }
         }
         // skeleton cross-check: <root>/characters/animation/<name>/x.xga  <->  <root>/characters/models/<name>_l0N.xgm
-        let comps: Vec<String> = f.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect();
+        let comps: Vec<String> = f
+            .components()
+            .map(|c| c.as_os_str().to_string_lossy().into_owned())
+            .collect();
         if let Some(p) = comps.iter().position(|c| c == "animation") {
-            if p > 0 && comps[p - 1] == "characters" && p + 2 < comps.len() && a.groups.iter().any(|g| g.hierarchy.is_some()) {
+            if p > 0
+                && comps[p - 1] == "characters"
+                && p + 2 < comps.len()
+                && a.groups.iter().any(|g| g.hierarchy.is_some())
+            {
                 let root: PathBuf = match models {
                     Some(m) => PathBuf::from(m),
                     None => comps[..p].iter().collect::<PathBuf>().join("models"),
                 };
                 xref_total += 1;
-                let mut cands: Vec<PathBuf> = files_with_extension(&root, "xgm").unwrap_or_default();
+                let mut cands: Vec<PathBuf> =
+                    files_with_extension(&root, "xgm").unwrap_or_default();
                 let stem = comps[p + 1].clone();
-                cands.sort_by_key(|c| !c.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with(&stem)));
+                cands.sort_by_key(|c| {
+                    !c.file_name()
+                        .and_then(|n| n.to_str())
+                        .is_some_and(|n| n.starts_with(&stem))
+                });
                 let mut hit = None;
                 for m in &cands {
                     if let Ok(xd) = fs::read(m) {
@@ -404,13 +538,25 @@ fn scan(dir: &str, models: Option<&str>) -> Result<(), String> {
                     Some((m, h)) => {
                         xref_names += 1;
                         xref_hier += h as usize;
-                        let same = m.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with(&stem));
+                        let same = m
+                            .file_name()
+                            .and_then(|n| n.to_str())
+                            .is_some_and(|n| n.starts_with(&stem));
                         if !same {
                             xref_other += 1;
-                            *other_pairs.entry((stem.clone(), m.file_name().unwrap().to_string_lossy().into_owned())).or_default() += 1;
+                            *other_pairs
+                                .entry((
+                                    stem.clone(),
+                                    m.file_name().unwrap().to_string_lossy().into_owned(),
+                                ))
+                                .or_default() += 1;
                         }
                         if !h {
-                            println!("XREF {} vs {}: hierarchy structure differs", f.display(), m.display());
+                            println!(
+                                "XREF {} vs {}: hierarchy structure differs",
+                                f.display(),
+                                m.display()
+                            );
                         }
                     }
                     None => {
@@ -421,10 +567,16 @@ fn scan(dir: &str, models: Option<&str>) -> Result<(), String> {
             }
         }
     }
-    println!("{} files: parsed {ok}, failed {failed}, with validation problems {problems}", files.len());
+    println!(
+        "{} files: parsed {ok}, failed {failed}, with validation problems {problems}",
+        files.len()
+    );
     println!("tracks {tracks}, keys {keys} (incl. {terminators} duplicate end-of-track keys), helpers {helpers}, helper samples {samples}");
     for ((k, s), n) in &storage {
-        println!("  track sets chunk 0x{k:02X} storage {s} ({}): {n}", storage_name(*s));
+        println!(
+            "  track sets chunk 0x{k:02X} storage {s} ({}): {n}",
+            storage_name(*s)
+        );
     }
     println!("  (chunk, storage, stride) histogram: {stride_hist:?}");
     println!("  groups per file: {groups_hist:?}");
@@ -452,20 +604,29 @@ fn terminator_keys(a: &Anim) -> usize {
         .filter_map(|g| g.track_set.as_ref())
         .filter(|ts| !ts.is_dense())
         .flat_map(|ts| &ts.tracks)
-        .filter(|t| t.keys.len() > 1 && t.keys[t.keys.len() - 1].frame == t.keys[t.keys.len() - 2].frame)
+        .filter(|t| {
+            t.keys.len() > 1 && t.keys[t.keys.len() - 1].frame == t.keys[t.keys.len() - 2].frame
+        })
         .count()
 }
 
 fn contains_name(hay: &[u8], name: &str) -> bool {
     let n = name.as_bytes();
-    !n.is_empty() && hay.windows(n.len() + 1).any(|w| &w[..n.len()] == n && (w[n.len()] == 0 || n.len() >= 31))
+    !n.is_empty()
+        && hay
+            .windows(n.len() + 1)
+            .any(|w| &w[..n.len()] == n && (w[n.len()] == 0 || n.len() >= 31))
 }
 
 /// Environment / prop animations name their target object in chunk 0x2d; the object must exist as a NUL-terminated
 /// name inside a sibling model (`.xgm`) of the `animations` directory. Returns (found, total) object names.
 fn env_targets(path: &Path, a: &Anim) -> (usize, usize) {
     let dir = path.parent().unwrap_or(Path::new("."));
-    let search = if dir.file_name().is_some_and(|n| n == "animations") { dir.parent().unwrap_or(dir) } else { dir };
+    let search = if dir.file_name().is_some_and(|n| n == "animations") {
+        dir.parent().unwrap_or(dir)
+    } else {
+        dir
+    };
     let models: Vec<Vec<u8>> = fs::read_dir(search)
         .into_iter()
         .flatten()
@@ -475,7 +636,13 @@ fn env_targets(path: &Path, a: &Anim) -> (usize, usize) {
         .filter_map(|p| fs::read(p).ok())
         .collect();
     let names: Vec<&str> = a.groups.iter().filter_map(|g| g.name.as_deref()).collect();
-    (names.iter().filter(|n| models.iter().any(|m| contains_name(m, n))).count(), names.len())
+    (
+        names
+            .iter()
+            .filter(|n| models.iter().any(|m| contains_name(m, n)))
+            .count(),
+        names.len(),
+    )
 }
 
 fn comps_is_character(p: &Path) -> bool {
@@ -486,9 +653,16 @@ fn comps_is_character(p: &Path) -> bool {
 fn scml(path: &str) -> Result<(), String> {
     let s = fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
     let d = anim::scml::parse(&s)?;
-    println!("{path}: Spriter SCML, {} image files, {} entities", d.files.len(), d.entities.len());
+    println!(
+        "{path}: Spriter SCML, {} image files, {} entities",
+        d.files.len(),
+        d.entities.len()
+    );
     for f in &d.files {
-        println!("  file {}/{} {} {}x{} pivot {:?}", f.folder, f.id, f.name, f.width, f.height, f.pivot);
+        println!(
+            "  file {}/{} {} {}x{} pivot {:?}",
+            f.folder, f.id, f.name, f.width, f.height, f.pivot
+        );
     }
     for e in &d.entities {
         println!("  entity {:?}", e.name);
@@ -502,9 +676,17 @@ fn scml(path: &str) -> Result<(), String> {
                 a.timelines.len()
             );
             for t in &a.timelines {
-                println!("      timeline {} {:?}: {} keys", t.id, t.name, t.keys.len());
+                println!(
+                    "      timeline {} {:?}: {} keys",
+                    t.id,
+                    t.name,
+                    t.keys.len()
+                );
                 for k in t.keys.iter().take(3) {
-                    println!("        t={} spin {} curve {:?} {:?}", k.time_ms, k.spin, k.curve_type, k.object);
+                    println!(
+                        "        t={} spin {} curve {:?} {:?}",
+                        k.time_ms, k.spin, k.curve_type, k.object
+                    );
                 }
             }
         }

@@ -8,11 +8,16 @@ pub struct Lrand48 {
 
 impl Lrand48 {
     pub fn new(seed: u32) -> Lrand48 {
-        Lrand48 { x: ((seed as u64) << 16) | 0x330E }
+        Lrand48 {
+            x: ((seed as u64) << 16) | 0x330E,
+        }
     }
     /// Seed from the system clock (offline: there is no server time).
     pub fn from_clock() -> Lrand48 {
-        let n = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(1);
+        let n = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos() as u64)
+            .unwrap_or(1);
         Lrand48::new((n ^ (n >> 32)) as u32)
     }
     /// `lrand48()`: 0 .. 2^31-1

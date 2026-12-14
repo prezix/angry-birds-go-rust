@@ -27,6 +27,29 @@ pub struct ShopItem {
     pub real_money: bool,
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub enum CatalogPrice {
+    InGame {
+        currency: String,
+        amount: i32,
+    },
+    ReceiptOnly {
+        product_id: String,
+        display_price: Option<f32>,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct CatalogEntry {
+    pub sku: String,
+    pub category: String,
+    pub thumbnail: String,
+    pub price: CatalogPrice,
+    pub rewards: Vec<Reward>,
+    pub badge: Option<String>,
+    pub free_display_amount: i32,
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Bundle {
     pub index: i32,
@@ -107,7 +130,10 @@ impl StoreData {
         let t = read_text(&dir.join("currencyshop.xml"))?;
         let d = roxmltree::Document::parse(&t).map_err(|e| e.to_string())?;
         // DistributionSharedMain is the generic distribution
-        if let Some(main) = d.descendants().find(|n| n.is_element() && n.tag_name().name() == "DistributionSharedMain") {
+        if let Some(main) = d
+            .descendants()
+            .find(|n| n.is_element() && n.tag_name().name() == "DistributionSharedMain")
+        {
             for cat in elems(&main, "Category") {
                 let ctype = attr(&cat, "type").unwrap_or("").to_string();
                 for it in elems(&cat, "Item") {
@@ -139,8 +165,12 @@ impl StoreData {
                 s.bundles.push(Bundle {
                     index: attr_i32(&b, "index").unwrap_or(0),
                     items: nodes.iter().map(Reward::parse).collect(),
-                    extra_free_modifier: nodes.first().and_then(|n| attr_i32(n, "ExtraFreeModifier")),
-                    rounding_tolerance: nodes.first().and_then(|n| attr_i32(n, "RoundingTolerance")),
+                    extra_free_modifier: nodes
+                        .first()
+                        .and_then(|n| attr_i32(n, "ExtraFreeModifier")),
+                    rounding_tolerance: nodes
+                        .first()
+                        .and_then(|n| attr_i32(n, "RoundingTolerance")),
                 });
             }
         }
@@ -154,7 +184,8 @@ impl StoreData {
                         PartsCost {
                             cost: attr_i32(&sl, "cost").unwrap_or(0),
                             max_cost: attr_i32(&sl, "maxCost").unwrap_or(0),
-                            progression_multiplier: attr_f32(&sl, "progressionMultiplier").unwrap_or(0.0),
+                            progression_multiplier: attr_f32(&sl, "progressionMultiplier")
+                                .unwrap_or(0.0),
                             progression_add: attr_f32(&sl, "progressionAdd").unwrap_or(0.0),
                         },
                     ));
@@ -168,7 +199,12 @@ impl StoreData {
                         .map(|sl| {
                             (
                                 attr(&sl, "rarity").unwrap_or("").to_string(),
-                                sl.text().unwrap_or("").split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect(),
+                                sl.text()
+                                    .unwrap_or("")
+                                    .split(',')
+                                    .map(|x| x.trim().to_string())
+                                    .filter(|x| !x.is_empty())
+                                    .collect(),
                             )
                         })
                         .collect(),
@@ -178,7 +214,10 @@ impl StoreData {
         if let Ok(t) = read_text(&dir.join("itemlist.xml")) {
             let wrapped = format!("<W>{t}</W>");
             let d = roxmltree::Document::parse(&wrapped).map_err(|e| e.to_string())?;
-            for it in d.descendants().filter(|n| n.is_element() && n.tag_name().name() == "Item") {
+            for it in d
+                .descendants()
+                .filter(|n| n.is_element() && n.tag_name().name() == "Item")
+            {
                 s.powerup_items.push((
                     attr(&it, "tag").unwrap_or("").to_string(),
                     attr_i32(&it, "cost").unwrap_or(0),
@@ -190,12 +229,30 @@ impl StoreData {
         if let Ok(t) = read_text(&dir.join("miscproducts.xml")) {
             let wrapped = format!("<W>{t}</W>");
             let d = roxmltree::Document::parse(&wrapped).map_err(|e| e.to_string())?;
-            s.misc_products = d.descendants().filter(|n| n.is_element() && n.tag_name().name() == "Product").map(|n| (attr(&n, "tag").unwrap_or("").to_string(), attr(&n, "product_ID").unwrap_or("").to_string())).collect();
+            s.misc_products = d
+                .descendants()
+                .filter(|n| n.is_element() && n.tag_name().name() == "Product")
+                .map(|n| {
+                    (
+                        attr(&n, "tag").unwrap_or("").to_string(),
+                        attr(&n, "product_ID").unwrap_or("").to_string(),
+                    )
+                })
+                .collect();
         }
         if let Ok(t) = read_text(&dir.join("telepodkarts.xml")) {
             let wrapped = format!("<W>{t}</W>");
             let d = roxmltree::Document::parse(&wrapped).map_err(|e| e.to_string())?;
-            s.telepod_karts = d.descendants().filter(|n| n.is_element() && n.tag_name().name() == "Kart").map(|n| (attr(&n, "tag").unwrap_or("").to_string(), attr(&n, "product_ID").unwrap_or("").to_string())).collect();
+            s.telepod_karts = d
+                .descendants()
+                .filter(|n| n.is_element() && n.tag_name().name() == "Kart")
+                .map(|n| {
+                    (
+                        attr(&n, "tag").unwrap_or("").to_string(),
+                        attr(&n, "product_ID").unwrap_or("").to_string(),
+                    )
+                })
+                .collect();
         }
         if let Ok(t) = read_text(&dir.join("offers.xml")) {
             let d = roxmltree::Document::parse(&t).map_err(|e| e.to_string())?;
@@ -220,8 +277,45 @@ impl StoreData {
     pub fn bundle(&self, index: i32) -> Option<&Bundle> {
         self.bundles.iter().find(|b| b.index == index)
     }
+    /// Visible, internally consistent entries from the original XML. Invalid/missing bundles never reach the UI.
+    pub fn catalog(&self, category: &str) -> Vec<CatalogEntry> {
+        self.items
+            .iter()
+            .filter(|item| !item.hidden && item.category.eq_ignore_ascii_case(category))
+            .filter_map(|item| {
+                let rewards = self.bundle(item.bundle_index)?.items.clone();
+                if rewards.is_empty() || rewards.iter().any(|reward| reward.quantity <= 0) {
+                    return None;
+                }
+                let price = if item.real_money {
+                    CatalogPrice::ReceiptOnly {
+                        product_id: item.product_id.clone()?,
+                        display_price: item.tracked_investment,
+                    }
+                } else {
+                    let (currency, amount) = item.price.clone()?;
+                    if amount <= 0 {
+                        return None;
+                    }
+                    CatalogPrice::InGame { currency, amount }
+                };
+                Some(CatalogEntry {
+                    sku: item.tag.clone(),
+                    category: item.category.clone(),
+                    thumbnail: item.thumbnail.clone(),
+                    price,
+                    rewards,
+                    badge: item.badge.clone(),
+                    free_display_amount: item.free_display_amount,
+                })
+            })
+            .collect()
+    }
     pub fn parts_cost(&self, rarity: &str) -> Option<PartsCost> {
-        self.parts_costs.iter().find(|(r, _)| r.eq_ignore_ascii_case(rarity)).map(|(_, c)| *c)
+        self.parts_costs
+            .iter()
+            .find(|(r, _)| r.eq_ignore_ascii_case(rarity))
+            .map(|(_, c)| *c)
     }
     /// `CSoftCurrencyShopManager::GetBestTierIndex @0017a92c`: the tier with the highest `requiredRank` that is <= the player's rank
     /// (rank = `CPlayerInfo::GetRank`, 0 based).

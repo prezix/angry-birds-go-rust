@@ -101,7 +101,10 @@ struct Tag {
 
 impl Tag {
     fn get(&self, k: &str) -> Option<&str> {
-        self.attrs.iter().find(|(n, _)| n == k).map(|(_, v)| v.as_str())
+        self.attrs
+            .iter()
+            .find(|(n, _)| n == k)
+            .map(|(_, v)| v.as_str())
     }
 }
 
@@ -128,7 +131,10 @@ fn scan_tags(xml: &str) -> Vec<Tag> {
         while i < b.len() && !b[i].is_ascii_whitespace() && b[i] != b'/' && b[i] != b'>' {
             i += 1;
         }
-        let mut tag = Tag { name: xml[s..i].to_string(), attrs: Vec::new() };
+        let mut tag = Tag {
+            name: xml[s..i].to_string(),
+            attrs: Vec::new(),
+        };
         loop {
             while i < b.len() && (b[i].is_ascii_whitespace() || b[i] == b'/') {
                 i += 1;
@@ -284,7 +290,13 @@ impl SlalomEventDef {
         }
         let mut timers = DEFAULT_TIMERS;
         if let Some(d) = tags.iter().find(|t| t.name == "Difficulty") {
-            let names = ["timer_veryeasy", "timer_easy", "timer_medium", "timer_hard", "timer_impossible"];
+            let names = [
+                "timer_veryeasy",
+                "timer_easy",
+                "timer_medium",
+                "timer_hard",
+                "timer_impossible",
+            ];
             for (i, n) in names.iter().enumerate() {
                 if let Some(v) = fattr(d, n) {
                     timers[i] = v;
@@ -329,7 +341,13 @@ impl SlalomEventDef {
                 _ => {}
             }
         }
-        Ok(SlalomEventDef { timers, stars, gates, coin_items, game_mode_name: gm })
+        Ok(SlalomEventDef {
+            timers,
+            stars,
+            gates,
+            coin_items,
+            game_mode_name: gm,
+        })
     }
 
     /// `CEventDefinitionManager::GetTimerDuration(EDifficultyAdjust) @ 000fee20`.
@@ -392,20 +410,33 @@ pub struct SlalomCarProbe {
 /// (the `min` on the left branch is as written in the original, `0x18641c`); `pos = base + lat*right(s)
 /// + (row - rows/2)*row_spacing*right(s) + (col - cols/2)*col_spacing*forward(s)`; then snapped to the ground within 20 m
 /// (raise 10 m and retry once) and lifted by 5.
-pub fn tnt_crate_positions(gate: &SlalomGateDef, car: &SlalomCarProbe, spline: &dyn SplineProbe) -> Vec<Vec3> {
+pub fn tnt_crate_positions(
+    gate: &SlalomGateDef,
+    car: &SlalomCarProbe,
+    spline: &dyn SplineProbe,
+) -> Vec<Vec3> {
     let mut out = Vec::new();
     let rows_f = gate.rows as f32;
     let cols_f = gate.cols as f32;
     for col in 0..gate.cols.max(0) {
         for row in 0..gate.rows.max(0) {
-            let base = spline.position_ahead(car.spline_pos, car.lookahead_param * TNT_LOOKAHEAD_FACTOR);
+            let base =
+                spline.position_ahead(car.spline_pos, car.lookahead_param * TNT_LOOKAHEAD_FACTOR);
             let s = spline.closest_spline_pos(base);
             let lat = if car.lateral_offset <= 0.0 {
                 let edge = spline.left_width(s) + rows_f * 0.5 * gate.row_spacing;
-                if car.lateral_offset <= edge { car.lateral_offset } else { edge }
+                if car.lateral_offset <= edge {
+                    car.lateral_offset
+                } else {
+                    edge
+                }
             } else {
                 let edge = spline.right_width(s) - rows_f * 0.5 * gate.row_spacing;
-                if car.lateral_offset <= edge { car.lateral_offset } else { edge }
+                if car.lateral_offset <= edge {
+                    car.lateral_offset
+                } else {
+                    edge
+                }
             };
             let right = spline.right_vector(s);
             let fwd = spline.forward_vector(s);
@@ -572,11 +603,24 @@ impl SlalomMode {
     /// `AddLeftGate @ 001855d0` + `AddRightGate @ 001855e8`: register a gate once both posts exist. `spline_pos` is the
     /// closest spline position of the midpoint of the posts. Returns the gate index. Ignored (None) past `MAX_GATES`
     /// (the original has no bound check; the array simply ends at 32 records).
-    pub fn add_gate(&mut self, def: SlalomGateDef, left: Vec3, right: Vec3, spline_pos: f32) -> Option<usize> {
+    pub fn add_gate(
+        &mut self,
+        def: SlalomGateDef,
+        left: Vec3,
+        right: Vec3,
+        spline_pos: f32,
+    ) -> Option<usize> {
         if self.gates.len() >= MAX_GATES {
             return None;
         }
-        self.gates.push(SlalomGate { def, left, right, spline_pos, passed: false, coins: Vec::new() });
+        self.gates.push(SlalomGate {
+            def,
+            left,
+            right,
+            spline_pos,
+            passed: false,
+            coins: Vec::new(),
+        });
         Some(self.gates.len() - 1)
     }
 
@@ -615,16 +659,22 @@ impl SlalomMode {
         if self.data_state == data_state::RUNNING {
             if kart.race_time > 0.0 {
                 if !self.low_time_warning && self.time_left < LOW_TIME_WARNING_SECONDS {
-                    events.push(ModeEvent::Message { tag: format!("ui_event:0x{:x}", ui_event::LOW_TIME_START) });
+                    events.push(ModeEvent::Message {
+                        tag: format!("ui_event:0x{:x}", ui_event::LOW_TIME_START),
+                    });
                     self.low_time_warning = true;
                 }
                 self.time_left -= dt;
                 // (base) `data+8 += dt` while running and the race clock is > 0
                 self.data_race_time += dt;
-                events.push(ModeEvent::Timer { remaining: self.time_left });
+                events.push(ModeEvent::Timer {
+                    remaining: self.time_left,
+                });
             }
         } else {
-            events.push(ModeEvent::Message { tag: format!("ui_event:0x{:x}", ui_event::LOW_TIME_STOP) });
+            events.push(ModeEvent::Message {
+                tag: format!("ui_event:0x{:x}", ui_event::LOW_TIME_STOP),
+            });
         }
         // (base) position bookkeeping: data+0x10 = car+0x1a9c, data+0x14 = min(data+0x14, position)
         self.data_position = kart.race_position as i32;
@@ -648,8 +698,15 @@ impl SlalomMode {
         if self.msg_type != 0 {
             self.msg_timer -= dt;
             if self.msg_timer <= 0.0 {
-                let v = if self.msg_type == 1 { VOICE_CLEAN } else { VOICE_MISSED };
-                events.push(ModeEvent::Other { tag: "slalom_voice", value: v as f32 });
+                let v = if self.msg_type == 1 {
+                    VOICE_CLEAN
+                } else {
+                    VOICE_MISSED
+                };
+                events.push(ModeEvent::Other {
+                    tag: "slalom_voice",
+                    value: v as f32,
+                });
                 self.msg_type = 0;
             }
         }
@@ -677,7 +734,9 @@ impl SlalomMode {
                     self.msg_timer = GATE_VOICE_DELAY;
                     self.msg_type = 1;
                     self.gates_cleaned_stat += 1;
-                    events.push(ModeEvent::Message { tag: format!("ui_event:0x{:x}", ui_event::GATE_CLEAN) });
+                    events.push(ModeEvent::Message {
+                        tag: format!("ui_event:0x{:x}", ui_event::GATE_CLEAN),
+                    });
                 }
                 GateResult::Missed => {
                     self.missed_any = true;
@@ -685,7 +744,9 @@ impl SlalomMode {
                     self.time_left -= self.gates[gi].def.time_penalty;
                     self.msg_timer = GATE_VOICE_DELAY;
                     self.msg_type = 2;
-                    events.push(ModeEvent::Message { tag: format!("ui_event:0x{:x}", ui_event::GATE_MISSED) });
+                    events.push(ModeEvent::Message {
+                        tag: format!("ui_event:0x{:x}", ui_event::GATE_MISSED),
+                    });
                     let def = self.gates[gi].def.clone();
                     match world {
                         Some(w) => {
@@ -696,23 +757,42 @@ impl SlalomMode {
                                     velocity: Vec3::ZERO,
                                     owner: None,
                                 });
-                                effects.push(CarEffect::Particle { name: TNT_SPAWN_EFFECT.to_string(), car: None, pos: p });
+                                effects.push(CarEffect::Particle {
+                                    name: TNT_SPAWN_EFFECT.to_string(),
+                                    car: None,
+                                    pos: p,
+                                });
                             }
                         }
                         None => effects.push(CarEffect::Other {
                             tag: "SlalomTnTSpawn",
                             car: Some(kart.id),
-                            vals: [gi as f32, def.cols as f32, def.rows as f32, def.time_penalty],
+                            vals: [
+                                gi as f32,
+                                def.cols as f32,
+                                def.rows as f32,
+                                def.time_penalty,
+                            ],
                             pos: kart.pos,
                         }),
                     }
-                    events.push(ModeEvent::Message { tag: format!("ui_event:0x{:x}", ui_event::GATE_TNT_SPAWN) });
+                    events.push(ModeEvent::Message {
+                        tag: format!("ui_event:0x{:x}", ui_event::GATE_TNT_SPAWN),
+                    });
                     for c in self.gates[gi].coins.clone() {
-                        effects.push(CarEffect::Other { tag: "SlalomCoinDeactivate", car: None, vals: [c as f32, 0.0, 0.0, 0.0], pos: Vec3::ZERO });
+                        effects.push(CarEffect::Other {
+                            tag: "SlalomCoinDeactivate",
+                            car: None,
+                            vals: [c as f32, 0.0, 0.0, 0.0],
+                            pos: Vec3::ZERO,
+                        });
                     }
                 }
             }
-            events.push(ModeEvent::Other { tag: "slalom_gate", value: if res == GateResult::Clean { 1.0 } else { 0.0 } });
+            events.push(ModeEvent::Other {
+                tag: "slalom_gate",
+                value: if res == GateResult::Clean { 1.0 } else { 0.0 },
+            });
         }
     }
 
@@ -723,9 +803,17 @@ impl SlalomMode {
             return;
         }
         self.finish_time = Some(time);
-        self.data_state = if self.event_completed() { data_state::COMPLETED } else { data_state::FAILED };
+        self.data_state = if self.event_completed() {
+            data_state::COMPLETED
+        } else {
+            data_state::FAILED
+        };
         let won = self.data_state == data_state::COMPLETED;
-        events.push(ModeEvent::Finished { won, score: self.score_total, stars: self.stars() });
+        events.push(ModeEvent::Finished {
+            won,
+            score: self.score_total,
+            stars: self.stars(),
+        });
     }
 
     /// Like [`GameModeRules::update`] but with the spline queries available.
@@ -752,17 +840,39 @@ impl GameModeRules for SlalomMode {
         GameModeKind::Slalom
     }
 
-    fn update(&mut self, dt: f32, karts: &[KartState], effects: &mut Vec<CarEffect>, events: &mut Vec<ModeEvent>) {
+    fn update(
+        &mut self,
+        dt: f32,
+        karts: &[KartState],
+        effects: &mut Vec<CarEffect>,
+        events: &mut Vec<ModeEvent>,
+    ) {
         self.update_with_world(dt, karts, None, effects, events);
     }
 
     fn on_input(&mut self, input: &ModeInput, events: &mut Vec<ModeEvent>) {
         match input {
             ModeInput::KartFinished { time, .. } => self.finish(*time, events),
-            ModeInput::Other { tag: "slalom_car_spline_pos", value, .. } => self.car.spline_pos = *value,
-            ModeInput::Other { tag: "slalom_car_lateral", value, .. } => self.car.lateral_offset = *value,
-            ModeInput::Other { tag: "slalom_car_lookahead", value, .. } => self.car.lookahead_param = *value,
-            ModeInput::Other { tag: "score_total", value, .. } => self.score_total = *value as i64,
+            ModeInput::Other {
+                tag: "slalom_car_spline_pos",
+                value,
+                ..
+            } => self.car.spline_pos = *value,
+            ModeInput::Other {
+                tag: "slalom_car_lateral",
+                value,
+                ..
+            } => self.car.lateral_offset = *value,
+            ModeInput::Other {
+                tag: "slalom_car_lookahead",
+                value,
+                ..
+            } => self.car.lookahead_param = *value,
+            ModeInput::Other {
+                tag: "score_total",
+                value,
+                ..
+            } => self.score_total = *value as i64,
             _ => {}
         }
     }
@@ -800,12 +910,25 @@ mod tests {
     const DIR: &str = "xml/gameplay/eventdef_episode04/eventdef_episode04_event02_stage00.xml";
 
     fn load(rel: &str) -> Option<String> {
-        let p = Path::new(ASSETS292).join(rel);
-        if !p.exists() {
-            eprintln!("skip: {} missing", p.display());
-            return None;
+        let roots: Vec<std::path::PathBuf> = [
+            crate::meta::find_assets_root(),
+            Some(Path::new(env!("CARGO_MANIFEST_DIR")).join("../assets292")),
+            Some(Path::new(ASSETS292).to_path_buf()),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        let alt = rel.replace("xml/gameplay/", "xml_gameplay/");
+        for root in &roots {
+            for candidate in [rel, alt.as_str()] {
+                let p = root.join(candidate);
+                if p.is_file() {
+                    return std::fs::read_to_string(p).ok();
+                }
+            }
         }
-        std::fs::read_to_string(p).ok()
+        eprintln!("skip: {rel} missing");
+        None
     }
 
     #[test]
@@ -829,7 +952,9 @@ mod tests {
         let mut n = 0;
         for ev in ["event02", "event06", "event10"] {
             for st in 0..3 {
-                let rel = format!("xml/gameplay/eventdef_episode04/eventdef_episode04_{ev}_stage0{st}.xml");
+                let rel = format!(
+                    "xml/gameplay/eventdef_episode04/eventdef_episode04_{ev}_stage0{st}.xml"
+                );
                 let x = load(&rel).unwrap();
                 let d = SlalomEventDef::from_xml(&x).unwrap();
                 assert!(!d.gates.is_empty());
@@ -853,7 +978,17 @@ mod tests {
         let d = SlalomEventDef::from_xml(x).unwrap();
         assert_eq!(d.timers, DEFAULT_TIMERS);
         let g = &d.gates[0];
-        assert_eq!((g.separation, g.time_penalty, g.cols, g.rows, g.col_spacing, g.row_spacing), (8.0, 5.0, 3, 3, 10.0, 10.0));
+        assert_eq!(
+            (
+                g.separation,
+                g.time_penalty,
+                g.cols,
+                g.rows,
+                g.col_spacing,
+                g.row_spacing
+            ),
+            (8.0, 5.0, 3, 3, 10.0, 10.0)
+        );
         assert_eq!(g.post_lateral_offsets(), (-4.0, 4.0));
     }
 
@@ -861,20 +996,37 @@ mod tests {
     fn gate_classification() {
         let l = Vec3::new(-4.0, 0.0, 10.0);
         let r = Vec3::new(4.0, 0.0, 10.0);
-        assert_eq!(classify_gate(l, r, Vec3::new(0.0, 0.0, 10.0)), GateResult::Clean);
-        assert_eq!(classify_gate(l, r, Vec3::new(3.0, 0.5, 10.0)), GateResult::Clean);
-        assert_eq!(classify_gate(l, r, Vec3::new(-6.0, 0.0, 10.0)), GateResult::Missed);
-        assert_eq!(classify_gate(l, r, Vec3::new(6.0, 0.0, 10.0)), GateResult::Missed);
+        assert_eq!(
+            classify_gate(l, r, Vec3::new(0.0, 0.0, 10.0)),
+            GateResult::Clean
+        );
+        assert_eq!(
+            classify_gate(l, r, Vec3::new(3.0, 0.5, 10.0)),
+            GateResult::Clean
+        );
+        assert_eq!(
+            classify_gate(l, r, Vec3::new(-6.0, 0.0, 10.0)),
+            GateResult::Missed
+        );
+        assert_eq!(
+            classify_gate(l, r, Vec3::new(6.0, 0.0, 10.0)),
+            GateResult::Missed
+        );
     }
 
     fn mode_with_gates() -> SlalomMode {
         let xml = load(DIR).unwrap_or_else(|| {
-            "<EventDefinition><GameMode name=\"SLALOM\"/><Difficulty timer_veryeasy=\"60\" timer_easy=\"50\" timer_medium=\"40\" timer_hard=\"30\" timer_impossible=\"20\"/><Stars Star1=\"1\" Star2=\"2\" Star3=\"3\"/><TrackItem helpername=\"slalom_gate\" spline=\"c\"/></EventDefinition>".to_string()
+            "<EventDefinition><GameMode name=\"SLALOM\"/><Difficulty timer_veryeasy=\"60\" timer_easy=\"50\" timer_medium=\"40\" timer_hard=\"30\" timer_impossible=\"20\"/><Stars Star1=\"1\" Star2=\"2\" Star3=\"3\"/><TrackItem helpername=\"slalom_gate\" spline=\"c\"/><TrackItem helpername=\"slalom_gate\" spline=\"c\"/></EventDefinition>".to_string()
         });
         let def = SlalomEventDef::from_xml(&xml).unwrap();
         let mut m = SlalomMode::new(def.clone(), DIFFICULTY_MEDIUM);
         for (i, g) in def.gates.iter().take(2).enumerate() {
-            m.add_gate(g.clone(), Vec3::new(-4.0, 0.0, 100.0 * (i + 1) as f32), Vec3::new(4.0, 0.0, 100.0 * (i + 1) as f32), 10.0 * (i + 1) as f32);
+            m.add_gate(
+                g.clone(),
+                Vec3::new(-4.0, 0.0, 100.0 * (i + 1) as f32),
+                Vec3::new(4.0, 0.0, 100.0 * (i + 1) as f32),
+                10.0 * (i + 1) as f32,
+            );
         }
         m
     }
@@ -885,15 +1037,26 @@ mod tests {
         let t0 = m.time_left();
         let mut fx = Vec::new();
         let mut ev = Vec::new();
-        let mut k = KartState { is_player: true, race_time: 1.0, race_position: 1, ..Default::default() };
+        let mut k = KartState {
+            is_player: true,
+            race_time: 1.0,
+            race_position: 1,
+            ..Default::default()
+        };
         // before the first gate: nothing happens
-        m.set_car_probe(SlalomCarProbe { spline_pos: 5.0, ..Default::default() });
+        m.set_car_probe(SlalomCarProbe {
+            spline_pos: 5.0,
+            ..Default::default()
+        });
         k.pos = Vec3::new(0.0, 0.0, 90.0);
         m.update(0.1, &[k.clone()], &mut fx, &mut ev);
         assert!(!m.gates[0].passed);
         assert!((m.time_left() - (t0 - 0.1)).abs() < 1e-4);
         // pass gate 0 in the middle -> clean, no time change beyond dt
-        m.set_car_probe(SlalomCarProbe { spline_pos: 10.5, ..Default::default() });
+        m.set_car_probe(SlalomCarProbe {
+            spline_pos: 10.5,
+            ..Default::default()
+        });
         k.pos = Vec3::new(1.0, 0.0, 100.0);
         m.update(0.1, &[k.clone()], &mut fx, &mut ev);
         assert!(m.gates[0].passed);
@@ -902,28 +1065,46 @@ mod tests {
         assert!((m.time_left() - (t0 - 0.2)).abs() < 1e-4);
         assert!(fx.is_empty());
         // pass gate 1 outside -> penalty + TNT request
-        m.set_car_probe(SlalomCarProbe { spline_pos: 20.5, ..Default::default() });
+        m.set_car_probe(SlalomCarProbe {
+            spline_pos: 20.5,
+            ..Default::default()
+        });
         k.pos = Vec3::new(9.0, 0.0, 200.0);
         let pen = m.gates[1].def.time_penalty;
         m.update(0.1, &[k.clone()], &mut fx, &mut ev);
         assert!(m.gates[1].passed && m.missed_any);
         assert!((m.time_left() - (t0 - 0.3 - pen)).abs() < 1e-3);
-        assert!(matches!(fx[0], CarEffect::Other { tag: "SlalomTnTSpawn", .. }));
+        assert!(matches!(
+            fx[0],
+            CarEffect::Other {
+                tag: "SlalomTnTSpawn",
+                ..
+            }
+        ));
         assert_eq!(m.msg_type, 2);
         // voice line fires 0.75 s later
         for _ in 0..8 {
             m.update(0.1, &[k.clone()], &mut fx, &mut ev);
         }
         assert_eq!(m.msg_type, 0);
-        assert!(ev.iter().any(|e| matches!(e, ModeEvent::Other { tag: "slalom_voice", value } if *value == 0.0)));
+        assert!(ev.iter().any(
+            |e| matches!(e, ModeEvent::Other { tag: "slalom_voice", value } if *value == 0.0)
+        ));
     }
 
     #[test]
     fn no_gate_evaluation_without_time() {
         let mut m = mode_with_gates();
         m.time_left = 0.0;
-        m.set_car_probe(SlalomCarProbe { spline_pos: 99.0, ..Default::default() });
-        let k = KartState { is_player: true, race_time: 1.0, ..Default::default() };
+        m.set_car_probe(SlalomCarProbe {
+            spline_pos: 99.0,
+            ..Default::default()
+        });
+        let k = KartState {
+            is_player: true,
+            race_time: 1.0,
+            ..Default::default()
+        };
         let (mut fx, mut ev) = (Vec::new(), Vec::new());
         m.update_gates(0.1, &k, None, &mut fx, &mut ev);
         assert!(!m.gates[0].passed);
@@ -967,16 +1148,26 @@ mod tests {
     fn low_time_warning_once() {
         let mut m = mode_with_gates();
         m.time_left = 5.05;
-        let k = KartState { is_player: true, race_time: 1.0, ..Default::default() };
+        let k = KartState {
+            is_player: true,
+            race_time: 1.0,
+            ..Default::default()
+        };
         let (mut fx, mut ev) = (Vec::new(), Vec::new());
         m.update(0.1, &[k.clone()], &mut fx, &mut ev); // 5.05 -> 4.95 (flag set next frame: check is before the decrement)
         assert!(!m.low_time_warning);
         m.update(0.1, &[k.clone()], &mut fx, &mut ev);
         assert!(m.low_time_warning);
-        let n = ev.iter().filter(|e| matches!(e, ModeEvent::Message { tag } if tag == "ui_event:0x1f")).count();
+        let n = ev
+            .iter()
+            .filter(|e| matches!(e, ModeEvent::Message { tag } if tag == "ui_event:0x1f"))
+            .count();
         assert_eq!(n, 1);
         m.update(0.1, &[k], &mut fx, &mut ev);
-        let n = ev.iter().filter(|e| matches!(e, ModeEvent::Message { tag } if tag == "ui_event:0x1f")).count();
+        let n = ev
+            .iter()
+            .filter(|e| matches!(e, ModeEvent::Message { tag } if tag == "ui_event:0x1f"))
+            .count();
         assert_eq!(n, 1);
     }
 
@@ -1019,7 +1210,11 @@ mod tests {
             col_spacing: 15.0,
             row_spacing: 8.0,
         };
-        let car = SlalomCarProbe { spline_pos: 100.0, lateral_offset: 2.0, lookahead_param: 20.0 };
+        let car = SlalomCarProbe {
+            spline_pos: 100.0,
+            lateral_offset: 2.0,
+            lookahead_param: 20.0,
+        };
         let v = tnt_crate_positions(&def, &car, &Straight);
         assert_eq!(v.len(), 3);
         // base z = 100 + 20*1.5 = 130; col offset (0 - 0.5)*15 = -7.5; lateral 2 + (row-1.5)*8
@@ -1029,7 +1224,10 @@ mod tests {
             assert!((p.y - 5.0).abs() < 1e-4);
         }
         // right-edge clamp: right_width 20 - 1.5*8 = 8 < lateral 15 -> lateral becomes 8
-        let car2 = SlalomCarProbe { lateral_offset: 15.0, ..car };
+        let car2 = SlalomCarProbe {
+            lateral_offset: 15.0,
+            ..car
+        };
         let v2 = tnt_crate_positions(&def, &car2, &Straight);
         assert!((v2[0].x - (8.0 + (0.0 - 1.5) * 8.0)).abs() < 1e-4);
     }
@@ -1039,16 +1237,42 @@ mod tests {
         let mut m = mode_with_gates();
         // stored spline pos is bogus (1e9) but the live query (Straight: closest pos = z) says the gate is at z = 100
         m.gates[0].spline_pos = 1.0e9;
-        m.set_car_probe(SlalomCarProbe { spline_pos: 100.5, lateral_offset: 0.0, lookahead_param: 10.0 });
-        let k = KartState { is_player: true, race_time: 1.0, pos: Vec3::new(50.0, 0.0, 100.0), ..Default::default() };
+        m.set_car_probe(SlalomCarProbe {
+            spline_pos: 100.5,
+            lateral_offset: 0.0,
+            lookahead_param: 10.0,
+        });
+        let k = KartState {
+            is_player: true,
+            race_time: 1.0,
+            pos: Vec3::new(50.0, 0.0, 100.0),
+            ..Default::default()
+        };
         let (mut fx, mut ev) = (Vec::new(), Vec::new());
         m.update_with_world(0.1, &[k], Some(&Straight), &mut fx, &mut ev);
         assert!(m.gates[0].passed && m.missed_any);
-        let spawns: Vec<_> = fx.iter().filter_map(|e| if let CarEffect::SpawnObject { kind, .. } = e { Some(kind.clone()) } else { None }).collect();
-        assert_eq!(spawns.len() as i32, m.gates[0].def.cols * m.gates[0].def.rows);
+        let spawns: Vec<_> = fx
+            .iter()
+            .filter_map(|e| {
+                if let CarEffect::SpawnObject { kind, .. } = e {
+                    Some(kind.clone())
+                } else {
+                    None
+                }
+            })
+            .collect();
+        assert_eq!(
+            spawns.len() as i32,
+            m.gates[0].def.cols * m.gates[0].def.rows
+        );
         assert!(spawns.iter().all(|k| k == "smck_TNT_Box_3m"));
-        assert!(fx.iter().any(|e| matches!(e, CarEffect::Particle { name, .. } if name == "KingSlingSpawnIn")));
-        assert_eq!(tnt_instance_name(2, 0, 1), "Slalom TnT Gate (2) Col (0) Row (1)");
+        assert!(fx
+            .iter()
+            .any(|e| matches!(e, CarEffect::Particle { name, .. } if name == "KingSlingSpawnIn")));
+        assert_eq!(
+            tnt_instance_name(2, 0, 1),
+            "Slalom TnT Gate (2) Col (0) Row (1)"
+        );
     }
 
     #[test]

@@ -76,7 +76,12 @@ pub struct TrackSelect {
 fn track_tile(index: usize) -> Rect {
     let (w, h, gap) = (384.0, 352.0, 70.0);
     let total = 3.0 * w + 2.0 * gap;
-    [(STAGE_W - total) / 2.0 + index as f32 * (w + gap), 330.0, w, h]
+    [
+        (STAGE_W - total) / 2.0 + index as f32 * (w + gap),
+        330.0,
+        w,
+        h,
+    ]
 }
 
 impl TrackSelect {
@@ -88,7 +93,9 @@ impl TrackSelect {
         if contains(back_rect(), x, y) {
             return Some(Hit::Back);
         }
-        (0..crate::track::TRACKS.len()).find(|&i| contains(track_tile(i), x, y)).map(Hit::Tile)
+        (0..crate::track::TRACKS.len())
+            .find(|&i| contains(track_tile(i), x, y))
+            .map(Hit::Tile)
     }
 
     pub fn cursor_moved(&mut self, x: f32, y: f32) -> bool {
@@ -123,29 +130,104 @@ impl TrackSelect {
         let stage = [0.0, 0.0, STAGE_W, STAGE_H];
         out.push(sprite(&tx.splash, SPLASH_ART, stage, 1.0));
         out.push(solid(tx.white, stage, [0.07, 0.09, 0.14], 0.9));
-        out.push(solid(tx.white, [0.0, 0.0, STAGE_W, 190.0], [0.0, 0.0, 0.0], 0.25));
+        out.push(solid(
+            tx.white,
+            [0.0, 0.0, STAGE_W, 190.0],
+            [0.0, 0.0, 0.0],
+            0.25,
+        ));
         let title_w = 684.0;
         let title_h = title_w * TITLE_BOARD[3] / TITLE_BOARD[2];
-        out.push(sprite(&tx.trackselect, TITLE_BOARD, [(STAGE_W - title_w) / 2.0, 36.0, title_w, title_h], fade));
-        tx.title_font.draw_centered("SELECT TRACK", STAGE_W / 2.0, 36.0 + title_h / 2.0, 0.9, [0.25, 0.16, 0.08, fade], &mut out);
+        out.push(sprite(
+            &tx.trackselect,
+            TITLE_BOARD,
+            [(STAGE_W - title_w) / 2.0, 36.0, title_w, title_h],
+            fade,
+        ));
+        tx.title_font.draw_centered(
+            "SELECT TRACK",
+            STAGE_W / 2.0,
+            36.0 + title_h / 2.0,
+            0.9,
+            [0.25, 0.16, 0.08, fade],
+            &mut out,
+        );
 
         for (i, def) in crate::track::TRACKS.iter().enumerate() {
             let hovered = self.hover == Some(Hit::Tile(i));
             let pressed = self.pressed == Some(Hit::Tile(i));
-            let grow = if pressed { 0.95 } else if hovered { 1.06 } else { 1.0 };
+            let grow = if pressed {
+                0.95
+            } else if hovered {
+                1.06
+            } else {
+                1.0
+            };
             let rect = grown(track_tile(i), grow);
-            out.push(sprite(&tx.trackselect, if hovered { BUTTON_ON } else { BUTTON_FRAME }, rect, fade));
+            out.push(sprite(
+                &tx.trackselect,
+                if hovered { BUTTON_ON } else { BUTTON_FRAME },
+                rect,
+                fade,
+            ));
             // a small swatch of the track's own colours inside the round button
             let c = [rect[0] + rect[2] / 2.0, rect[1] + rect[3] / 2.0];
-            out.push(solid(tx.white, [c[0] - 70.0, c[1] - 66.0, 140.0, 62.0], def.sky, 0.95 * fade));
-            out.push(solid(tx.white, [c[0] - 70.0, c[1] - 4.0, 140.0, 40.0], def.grass, 0.95 * fade));
-            out.push(solid(tx.white, [c[0] - 70.0, c[1] + 36.0, 140.0, 22.0], def.road, 0.95 * fade));
-            tx.title_font.draw_centered(&format!("{}", i + 1), c[0], c[1] - 18.0, 1.0, [1.0, 1.0, 1.0, fade], &mut out);
-            tx.body_font.draw_centered(def.name, c[0], rect[1] + rect[3] + 40.0, 1.0, [1.0, 1.0, 1.0, fade], &mut out);
-            tx.body_font.draw_centered(&format!("{} LAPS", def.laps), c[0], rect[1] + rect[3] + 82.0, 0.8, [1.0, 0.85, 0.35, fade], &mut out);
+            out.push(solid(
+                tx.white,
+                [c[0] - 70.0, c[1] - 66.0, 140.0, 62.0],
+                def.sky,
+                0.95 * fade,
+            ));
+            out.push(solid(
+                tx.white,
+                [c[0] - 70.0, c[1] - 4.0, 140.0, 40.0],
+                def.grass,
+                0.95 * fade,
+            ));
+            out.push(solid(
+                tx.white,
+                [c[0] - 70.0, c[1] + 36.0, 140.0, 22.0],
+                def.road,
+                0.95 * fade,
+            ));
+            tx.title_font.draw_centered(
+                &format!("{}", i + 1),
+                c[0],
+                c[1] - 18.0,
+                1.0,
+                [1.0, 1.0, 1.0, fade],
+                &mut out,
+            );
+            tx.body_font.draw_centered(
+                def.name,
+                c[0],
+                rect[1] + rect[3] + 40.0,
+                1.0,
+                [1.0, 1.0, 1.0, fade],
+                &mut out,
+            );
+            tx.body_font.draw_centered(
+                &format!("{} LAPS", def.laps),
+                c[0],
+                rect[1] + rect[3] + 82.0,
+                0.8,
+                [1.0, 0.85, 0.35, fade],
+                &mut out,
+            );
         }
-        let back_grow = if self.pressed == Some(Hit::Back) { 0.92 } else if self.hover == Some(Hit::Back) { 1.1 } else { 1.0 };
-        out.push(sprite(&tx.trackselect, BACK_ARROW, grown(back_rect(), back_grow), fade));
+        let back_grow = if self.pressed == Some(Hit::Back) {
+            0.92
+        } else if self.hover == Some(Hit::Back) {
+            1.1
+        } else {
+            1.0
+        };
+        out.push(sprite(
+            &tx.trackselect,
+            BACK_ARROW,
+            grown(back_rect(), back_grow),
+            fade,
+        ));
         out
     }
 }
@@ -159,7 +241,12 @@ pub struct EventSelect {
 fn tile_rect(index: usize) -> Rect {
     let (w, h, gap) = (384.0, 352.0, 40.0);
     let total = 4.0 * w + 3.0 * gap;
-    [(STAGE_W - total) / 2.0 + index as f32 * (w + gap), 380.0, w, h]
+    [
+        (STAGE_W - total) / 2.0 + index as f32 * (w + gap),
+        380.0,
+        w,
+        h,
+    ]
 }
 
 fn back_rect() -> Rect {
@@ -175,7 +262,9 @@ impl EventSelect {
         if contains(back_rect(), x, y) {
             return Some(Hit::Back);
         }
-        (0..Event::ALL.len()).find(|&i| contains(tile_rect(i), x, y)).map(Hit::Tile)
+        (0..Event::ALL.len())
+            .find(|&i| contains(tile_rect(i), x, y))
+            .map(Hit::Tile)
     }
 
     /// Returns true when the cursor should be a pointer.
@@ -218,39 +307,96 @@ impl EventSelect {
         // calm backdrop: the splash art almost fully dimmed, so the buttons stay readable
         out.push(sprite(&tx.splash, SPLASH_ART, stage, 1.0));
         out.push(solid(tx.white, stage, [0.07, 0.09, 0.14], 0.9));
-        out.push(solid(tx.white, [0.0, 0.0, STAGE_W, 190.0], [0.0, 0.0, 0.0], 0.25));
+        out.push(solid(
+            tx.white,
+            [0.0, 0.0, STAGE_W, 190.0],
+            [0.0, 0.0, 0.0],
+            0.25,
+        ));
 
         let title_w = 684.0;
         let title_h = title_w * TITLE_BOARD[3] / TITLE_BOARD[2];
-        out.push(sprite(&tx.trackselect, TITLE_BOARD, [(STAGE_W - title_w) / 2.0, 36.0, title_w, title_h], fade));
+        out.push(sprite(
+            &tx.trackselect,
+            TITLE_BOARD,
+            [(STAGE_W - title_w) / 2.0, 36.0, title_w, title_h],
+            fade,
+        ));
 
         for (i, event) in Event::ALL.iter().enumerate() {
             let hovered = self.hover == Some(Hit::Tile(i));
             let pressed = self.pressed == Some(Hit::Tile(i));
-            let grow = if !event.playable() { 1.0 } else if pressed { 0.95 } else if hovered { 1.06 } else { 1.0 };
+            let grow = if !event.playable() {
+                1.0
+            } else if pressed {
+                0.95
+            } else if hovered {
+                1.06
+            } else {
+                1.0
+            };
             let rect = grown(tile_rect(i), grow);
             if event.playable() {
-                out.push(sprite(&tx.trackselect, if hovered { BUTTON_ON } else { BUTTON_FRAME }, rect, fade));
+                out.push(sprite(
+                    &tx.trackselect,
+                    if hovered { BUTTON_ON } else { BUTTON_FRAME },
+                    rect,
+                    fade,
+                ));
                 out.push(sprite(&tx.trackselect, event.art(), rect, fade));
             } else {
                 out.push(sprite(&tx.trackselect, BUTTON_FRAME, rect, 0.4 * fade));
                 out.push(sprite(&tx.trackselect, event.art(), rect, 0.4 * fade));
-                let lock = [rect[0] + rect[2] / 2.0 - 45.0, rect[1] + rect[3] / 2.0 - 52.0, 90.0, 102.0];
+                let lock = [
+                    rect[0] + rect[2] / 2.0 - 45.0,
+                    rect[1] + rect[3] / 2.0 - 52.0,
+                    90.0,
+                    102.0,
+                ];
                 out.push(sprite(&tx.trackselect, LOCK_ICON, lock, fade));
             }
         }
 
         // text: heading on the title board, a label under every tile
         let title_cy = 36.0 + title_h / 2.0;
-        tx.title_font.draw_centered("SELECT EVENT", STAGE_W / 2.0, title_cy, 0.9, [0.25, 0.16, 0.08, fade], &mut out);
+        tx.title_font.draw_centered(
+            "SELECT EVENT",
+            STAGE_W / 2.0,
+            title_cy,
+            0.9,
+            [0.25, 0.16, 0.08, fade],
+            &mut out,
+        );
         for (i, event) in Event::ALL.iter().enumerate() {
             let r = tile_rect(i);
-            let (label, alpha) = if event.playable() { (event.label(), fade) } else { (event.label(), 0.5 * fade) };
-            tx.body_font.draw_centered(label, r[0] + r[2] / 2.0, r[1] + r[3] + 42.0, 1.15, [1.0, 1.0, 1.0, alpha], &mut out);
+            let (label, alpha) = if event.playable() {
+                (event.label(), fade)
+            } else {
+                (event.label(), 0.5 * fade)
+            };
+            tx.body_font.draw_centered(
+                label,
+                r[0] + r[2] / 2.0,
+                r[1] + r[3] + 42.0,
+                1.15,
+                [1.0, 1.0, 1.0, alpha],
+                &mut out,
+            );
         }
 
-        let back_grow = if self.pressed == Some(Hit::Back) { 0.92 } else if self.hover == Some(Hit::Back) { 1.1 } else { 1.0 };
-        out.push(sprite(&tx.trackselect, BACK_ARROW, grown(back_rect(), back_grow), fade));
+        let back_grow = if self.pressed == Some(Hit::Back) {
+            0.92
+        } else if self.hover == Some(Hit::Back) {
+            1.1
+        } else {
+            1.0
+        };
+        out.push(sprite(
+            &tx.trackselect,
+            BACK_ARROW,
+            grown(back_rect(), back_grow),
+            fade,
+        ));
         out
     }
 }
